@@ -21,7 +21,7 @@
           </a>
         </h1>
       </header>
-      <div ref="prose" class="article-prose" @mouseup="onMouseUp" @click="onProseClick" @keydown="onProseKey" />
+      <div ref="prose" class="article-prose" @mouseup="onMouseUp" @click="onProseClick" @keydown="onProseKey" v-html="articleContent" />
 
       <p v-if="tractionOf(detail.item)" class="traction">{{ tractionOf(detail.item) }}</p>
       <section v-if="quotesOf(detail.item).length" class="commentary">
@@ -125,6 +125,7 @@ const highlights = computed(() => detail.value ? (library.highlights[detail.valu
 const highlightKey = computed(() => highlights.value.map((entry) => `${entry.id}:${entry.quote}:${entry.note}:${entry.color}`).join('|'))
 const liveHighlight = computed(() => highlights.value.find((entry) => entry.id === editor.value?.id) ?? null)
 const noteCount = computed(() => highlights.value.filter((entry) => entry.note.trim()).length)
+const articleContent = computed(() => detail.value ? articleHtml(detail.value.item, detail.value.source) : '')
 const from = computed<'feed' | 'later' | 'read'>(() => {
   const value = route.query.from
   if (value === 'later' || value === 'read' || value === 'feed') return value
@@ -162,7 +163,7 @@ async function load() {
 
 async function renderArticle() {
   if (!detail.value || !prose.value) return
-  prose.value.innerHTML = articleHtml(detail.value.item, detail.value.source)
+  prose.value.innerHTML = articleContent.value
   applyHighlights(prose.value, highlights.value)
   resizeObserver?.disconnect()
   resizeObserver = new ResizeObserver(() => prose.value && layoutNotes(prose.value))
@@ -231,12 +232,23 @@ function toggleInlineNote(target: HTMLElement) {
   return true
 }
 
-function focusFirstNote() {
+function focusFirstNote(event: MouseEvent) {
+  const firstHighlight = highlights.value.find((entry) => entry.note.trim())
+  if (!firstHighlight) return
   const first = prose.value?.querySelector<HTMLElement>('mark[data-has-note="true"]')
-  if (!first) return
-  first.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  if (window.matchMedia('(max-width: 979px)').matches) toggleInlineNote(first)
-  else first.focus({ preventScroll: true })
+  if (first) {
+    first.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (window.matchMedia('(max-width: 979px)').matches) {
+      toggleInlineNote(first)
+      return
+    }
+    const note = noteFor(first)
+    const rect = (note ?? first).getBoundingClientRect()
+    openEditor(firstHighlight.id, rect.bottom + 10, rect.left)
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  openEditor(firstHighlight.id, rect.bottom + 10, rect.left - 130)
 }
 
 function onProseClick(event: MouseEvent) {
@@ -315,7 +327,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 watch(() => route.params.id, load, { immediate: true })
-watch([() => detail.value?.item.id, highlightKey], async ([articleId], [oldArticleId]) => {
+watch([() => detail.value?.item.id, articleContent, highlightKey], async ([articleId], [oldArticleId]) => {
   await nextTick()
   await renderArticle()
   if (articleId && articleId !== oldArticleId) restoreProgress()
