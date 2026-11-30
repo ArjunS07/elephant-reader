@@ -25,7 +25,7 @@
 
       <p v-if="tractionOf(detail.item)" class="traction">{{ tractionOf(detail.item) }}</p>
       <section v-if="quotesOf(detail.item).length" class="commentary">
-        <h2>From the discussion</h2>
+        <h2>Discussion</h2>
         <figure v-for="(quote, index) in quotesOf(detail.item)" :key="index">
           <blockquote>{{ quote.text }}</blockquote>
           <figcaption>
@@ -214,6 +214,8 @@ function createHighlight(color: HighlightColor, withNote: boolean) {
 }
 
 function openEditor(noteId: string, top: number, left: number) {
+  selection.value = null
+  window.getSelection()?.removeAllRanges()
   editor.value = { id: noteId, top: Math.min(window.innerHeight - 260, Math.max(8, top)), left: Math.min(window.innerWidth - 300, Math.max(8, left)) }
   nextTick(() => noteInput.value?.focus())
 }
