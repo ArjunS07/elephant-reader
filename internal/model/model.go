@@ -79,6 +79,7 @@ type Highlight struct {
 	Prefix    string `json:"prefix"`
 	Suffix    string `json:"suffix"`
 	Note      string `json:"note"`
+	Color     string `json:"color"`
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
 }

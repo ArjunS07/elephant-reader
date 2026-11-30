@@ -26,16 +26,20 @@ export function quotesOf(item: Item): DiscussionQuote[] {
 }
 
 export function tractionOf(item: Item): string | undefined {
-  if (item.tractionNote) return item.tractionNote
-  if (item.metadata.kind === 'paper') return item.metadata.tractionNote
+  if (item.tractionNote) return withoutDotSeparators(item.tractionNote)
+  if (item.metadata.kind === 'paper' && item.metadata.tractionNote) return withoutDotSeparators(item.metadata.tractionNote)
   return undefined
+}
+
+function withoutDotSeparators(value: string): string {
+  return value.replace(/\s*·\s*/g, ', ')
 }
 
 export function labLine(item: Item): string | null {
   if (item.metadata.kind !== 'paper') return null
   const parts = [...(item.metadata.affiliations ?? [])]
   if (item.metadata.venue) parts.push(item.metadata.venue)
-  return parts.length ? parts.join(' · ') : null
+  return parts.length ? parts.join(', ') : null
 }
 
 export function speakerAffiliation(quote: DiscussionQuote): string | undefined {

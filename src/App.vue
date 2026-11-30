@@ -1,0 +1,87 @@
+<template>
+  <main v-if="gate !== 'open'" class="gate">
+    <div class="gate-card">
+      <div class="gate-mark">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M5 19V13.5C5 9.5 8 7 12.5 7H16.5C19.8 7 22 9.2 22 12.2V16.5C22 18.2 23 19 24.3 19C25 19 25.5 18.5 25.5 17.8M5 19H9V15.5H13.5V19H17.5V14.5M13 10.5C11.2 10.5 10.5 12 10.8 13.8C11.1 15 12.3 15.3 13.5 14.5" />
+          <circle cx="18.2" cy="11.2" r="0.85" fill="currentColor" stroke="none" />
+        </svg>
+        <span>elephant</span>
+      </div>
+      <form v-if="gate === 'locked'" @submit.prevent="unlock">
+        <label>
+          <span>Passphrase</span>
+          <input
+            v-model="passphrase"
+            type="password"
+            name="passphrase"
+            autocomplete="current-password"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            autofocus
+          />
+        </label>
+        <button type="submit" :disabled="pending">{{ pending ? 'Checking' : 'Unlock' }}</button>
+        <p class="gate-error" role="status">{{ error }}</p>
+      </form>
+    </div>
+  </main>
+  <div v-else class="app-shell">
+    <AppHeader />
+    <RouterView v-slot="{ Component }">
+      <component :is="Component" />
+    </RouterView>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ApiError, createSession, getSession, onUnauthorized } from './api.ts'
+import AppHeader from './components/AppHeader.vue'
+
+type Gate = 'checking' | 'locked' | 'open'
+
+const gate = ref<Gate>('checking')
+const passphrase = ref('')
+const error = ref('')
+const pending = ref(false)
+let stopUnauthorized = () => undefined
+
+async function unlock() {
+  if (pending.value) return
+  if (!passphrase.value) {
+    error.value = 'Enter the passphrase.'
+    return
+  }
+  pending.value = true
+  error.value = ''
+  try {
+    const status = await createSession(passphrase.value)
+    if (status.authRequired && !status.authenticated) {
+      error.value = 'That passphrase did not match.'
+      return
+    }
+    passphrase.value = ''
+    gate.value = 'open'
+  } catch (reason) {
+    if (reason instanceof ApiError && reason.status === 401) error.value = 'That passphrase did not match.'
+    else if (reason instanceof ApiError && reason.status === 429) error.value = 'Too many attempts. Try again in a few minutes.'
+    else error.value = 'The library could not be reached.'
+  } finally {
+    pending.value = false
+  }
+}
+
+onMounted(async () => {
+  stopUnauthorized = onUnauthorized(() => { gate.value = 'locked' })
+  try {
+    const status = await getSession()
+    gate.value = status.authRequired && !status.authenticated ? 'locked' : 'open'
+  } catch (reason) {
+    gate.value = reason instanceof ApiError && reason.status === 401 ? 'locked' : 'open'
+  }
+})
+
+onBeforeUnmount(() => stopUnauthorized())
+</script>

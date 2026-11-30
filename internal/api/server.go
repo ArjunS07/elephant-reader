@@ -288,6 +288,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		Prefix string `json:"prefix"`
 		Suffix string `json:"suffix"`
 		Note   string `json:"note"`
+		Color  string `json:"color"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -300,6 +301,13 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 	if body.ID == "" {
 		body.ID = "hl_" + time.Now().UTC().Format("20060102150405.000000000")
 	}
+	if body.Color == "" {
+		body.Color = "amber"
+	}
+	if !validHighlightColor(body.Color) {
+		writeError(w, http.StatusBadRequest, "invalid highlight color")
+		return
+	}
 	highlight, err := s.Store.AddHighlight(model.Highlight{
 		ID:     body.ID,
 		ItemID: r.PathValue("id"),
@@ -307,6 +315,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		Prefix: body.Prefix,
 		Suffix: body.Suffix,
 		Note:   body.Note,
+		Color:  body.Color,
 	})
 	if err != nil {
 		writeStoreError(w, err)
@@ -317,18 +326,32 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) patchHighlight(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Note string `json:"note"`
+		Note  *string `json:"note"`
+		Color *string `json:"color"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	highlight, err := s.Store.PatchHighlight(r.PathValue("id"), body.Note)
+	if body.Color != nil && !validHighlightColor(*body.Color) {
+		writeError(w, http.StatusBadRequest, "invalid highlight color")
+		return
+	}
+	highlight, err := s.Store.PatchHighlight(r.PathValue("id"), body.Note, body.Color)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, highlight)
+}
+
+func validHighlightColor(color string) bool {
+	switch color {
+	case "amber", "coral", "sage", "lavender", "plum":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) deleteHighlight(w http.ResponseWriter, r *http.Request) {

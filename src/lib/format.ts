@@ -50,7 +50,11 @@ const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'overcast:'])
 export function safeUrl(input: string | null | undefined): string | null {
   if (input == null) return null
   const trimmed = input.trim()
-  if (!trimmed || /[\u0000-\u001F\u007F\s]/.test(trimmed)) return null
+  const unsafe = [...trimmed].some((character) => {
+    const code = character.charCodeAt(0)
+    return code <= 31 || code === 127 || /\s/u.test(character)
+  })
+  if (!trimmed || unsafe) return null
   let url: URL
   try {
     url = new URL(trimmed)

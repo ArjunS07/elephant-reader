@@ -59,6 +59,7 @@ func (s *Store) Migrate() error {
 		{"sources", "last_error", "TEXT"},
 		{"sources", "last_status", "TEXT"},
 		{"items", "content_hash", "TEXT"},
+		{"highlights", "color", "TEXT NOT NULL DEFAULT 'amber'"},
 	} {
 		if err := s.addColumn(col.table, col.column, col.decl); err != nil {
 			return err

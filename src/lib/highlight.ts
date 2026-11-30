@@ -75,10 +75,11 @@ function rangeFromOffsets(nodes: IndexedText[], start: number, end: number): Ran
   return range
 }
 
-function wrap(range: Range, id: string): HTMLElement {
+function wrap(range: Range, id: string, color: Highlight['color']): HTMLElement {
   const mark = document.createElement('mark')
   mark.className = 'quote-mark'
   mark.dataset.hid = id
+  mark.dataset.color = color
   try {
     range.surroundContents(mark)
   } catch {
@@ -91,7 +92,7 @@ function wrap(range: Range, id: string): HTMLElement {
 
 export function layoutNotes(root: HTMLElement) {
   const notes = [...root.querySelectorAll<HTMLElement>('.margin-note')]
-  const wide = window.matchMedia('(min-width: 1120px)').matches
+  const wide = window.matchMedia('(min-width: 1100px)').matches
   if (!wide) {
     for (const note of notes) note.style.top = ''
     return
@@ -127,13 +128,28 @@ export function applyHighlights(root: HTMLElement, highlights: Highlight[]) {
     const { nodes } = collectText(root)
     const range = rangeFromOffsets(nodes, entry.start, entry.end)
     if (!range) continue
-    const mark = wrap(range, entry.highlight.id)
+    const mark = wrap(range, entry.highlight.id, entry.highlight.color || 'amber')
     const noteText = entry.highlight.note.trim()
     if (!noteText) continue
+    const noteNumber = String(located.length - located.indexOf(entry)).padStart(2, '0')
+    mark.dataset.hasNote = 'true'
+    mark.dataset.noteNumber = noteNumber
+    mark.setAttribute('role', 'button')
+    mark.setAttribute('tabindex', '0')
+    mark.setAttribute('aria-expanded', 'false')
     const note = document.createElement('span')
     note.className = 'margin-note'
     note.dataset.hid = entry.highlight.id
-    note.textContent = noteText
+    note.dataset.noteNumber = noteNumber
+    note.dataset.color = entry.highlight.color || 'amber'
+    const copy = document.createElement('span')
+    copy.className = 'margin-note-copy'
+    copy.textContent = noteText
+    const edit = document.createElement('button')
+    edit.className = 'margin-note-edit'
+    edit.type = 'button'
+    edit.textContent = 'Edit'
+    note.append(copy, edit)
     const block = mark.closest('p, li, blockquote, h1, h2, h3')
     if (block) block.appendChild(note)
     else mark.insertAdjacentElement('afterend', note)

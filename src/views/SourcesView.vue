@@ -1,0 +1,169 @@
+<template>
+  <main class="page">
+    <header class="page-title split-title sources-title">
+      <h1>Sources</h1>
+      <div class="toolbar-actions">
+        <button type="button" class="button secondary" @click="adding = !adding">{{ adding ? 'Cancel' : 'Add source' }}</button>
+        <button type="button" class="button secondary" @click="fileInput?.click()">Import</button>
+        <button type="button" class="button secondary" :disabled="busy === 'all'" @click="runSync()">{{ busy === 'all' ? 'Syncing…' : 'Sync all' }}</button>
+        <input ref="fileInput" type="file" hidden accept=".csv,.opml,.xml,text/csv,text/xml,application/xml" @change="onFile" />
+      </div>
+    </header>
+
+    <form v-if="adding" class="source-form" @submit.prevent="save">
+      <div class="form-grid">
+        <label><span>Name</span><input v-model="name" required placeholder="Source name" /></label>
+        <label><span>Feed URL</span><input v-model="feedUrl" type="url" placeholder="https://example.com/feed.xml" /></label>
+      </div>
+      <div class="form-footer">
+        <div class="filter-row">
+          <button v-for="entry in addTypes" :key="entry.id" type="button" :aria-pressed="kind === entry.id" @click="kind = entry.id">{{ entry.id }}</button>
+        </div>
+        <button class="button primary" type="submit">Add source</button>
+      </div>
+    </form>
+
+    <div class="source-controls">
+      <div class="filter-row" role="tablist" aria-label="Source categories">
+        <button v-for="tabName in visibleTabs" :key="tabName" type="button" role="tab" :aria-pressed="activeTab === tabName" @click="tab = tabName">
+          {{ tabName }} <span>{{ counts[tabName] }}</span>
+        </button>
+      </div>
+      <label class="search-box compact">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
+        <input v-model="query" type="search" placeholder="Filter sources" aria-label="Filter sources" />
+      </label>
+    </div>
+
+    <p v-if="!ready && !sources.length" class="status-line">Loading sources…</p>
+    <p v-if="error" class="status-line error">{{ error }}</p>
+    <p v-if="notice" class="status-line success">{{ notice }}</p>
+    <div class="source-list">
+      <article v-for="source in visibleSources" :key="source.id" class="source-row" :class="{ paused: !source.enabled }">
+        <RouterLink :to="{ name: 'feed', query: { source: source.id } }" class="source-copy">
+          <strong>{{ source.name }}</strong>
+          <span v-if="cue(source)">{{ cue(source) }}</span>
+        </RouterLink>
+        <div class="source-actions">
+          <template v-if="pendingDelete === source.id">
+            <span>Delete?</span>
+            <button type="button" class="danger-link" :disabled="busy === source.id" @click="remove(source)">Confirm</button>
+            <button type="button" :disabled="busy === source.id" @click="pendingDelete = ''">Cancel</button>
+          </template>
+          <template v-else>
+            <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Enabled' : 'Paused' }}</button>
+            <button type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
+            <button type="button" class="danger-link" @click="pendingDelete = source.id">Delete</button>
+          </template>
+        </div>
+      </article>
+    </div>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { createSource, deleteSource, importSources, syncAll, syncSource } from '../api.ts'
+import { hostname, relativeTime } from '../lib/format.ts'
+import { sourceInFolder, sourceTabNames } from '../lib/folders.ts'
+import { useLibrary } from '../lib/store.ts'
+import type { Source } from '../types.ts'
+
+const addTypes = [
+  { id: 'Papers', sourceType: 'papers', folder: 'Papers', openMode: 'reader' },
+  { id: 'RSS', sourceType: 'rss', folder: 'RSS', openMode: 'reader' },
+  { id: 'Newsletters', sourceType: 'newsletter', folder: 'Newsletters', openMode: 'reader' },
+  { id: 'HN', sourceType: 'hn', folder: 'HN', openMode: 'external' },
+  { id: 'Podcasts', sourceType: 'podcast', folder: 'Podcasts', openMode: 'deeplink' },
+  { id: 'Video', sourceType: 'youtube', folder: 'Video', openMode: 'external' },
+  { id: 'Briefings', sourceType: 'snapshot', folder: 'Briefings', openMode: 'external' },
+] as const
+
+const { sources, ready, reloadSources, toggleSource } = useLibrary()
+const tab = ref('All')
+const query = ref('')
+const adding = ref(false)
+const name = ref('')
+const feedUrl = ref('')
+const kind = ref<typeof addTypes[number]['id']>('RSS')
+const notice = ref('')
+const error = ref('')
+const busy = ref('')
+const pendingDelete = ref('')
+const fileInput = ref<HTMLInputElement | null>(null)
+
+function cue(source: Source) {
+  const details = [source.lastError?.trim() || source.emailAlias || (source.feedUrl ? hostname(source.feedUrl) : ''), relativeTime(source.lastFetchedAt)]
+  return details.filter(Boolean).join(', ')
+}
+const visibleTabs = computed(() => sourceTabNames(sources.value))
+const activeTab = computed(() => visibleTabs.value.includes(tab.value) ? tab.value : 'All')
+const counts = computed(() => Object.fromEntries(visibleTabs.value.map((value) => [value, sources.value.filter((source) => sourceInFolder(source, value)).length])))
+const visibleSources = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  return sources.value.filter((source) => sourceInFolder(source, activeTab.value) && (!needle || [source.name, source.feedUrl, source.emailAlias, source.folder].join(' ').toLowerCase().includes(needle)))
+})
+
+function youtubeFeed(value: string) {
+  try {
+    const url = new URL(value)
+    const parts = url.pathname.split('/').filter(Boolean)
+    const index = parts.indexOf('channel')
+    if (index >= 0 && parts[index + 1]) return `https://www.youtube.com/feeds/videos.xml?channel_id=${parts[index + 1]}`
+  } catch { /* server will validate */ }
+  return value
+}
+
+async function save() {
+  const spec = addTypes.find((entry) => entry.id === kind.value) ?? addTypes[1]
+  error.value = ''
+  try {
+    const url = spec.sourceType === 'youtube' ? youtubeFeed(feedUrl.value.trim()) : feedUrl.value.trim()
+    await createSource({ name: name.value.trim(), sourceType: spec.sourceType, folder: spec.folder, defaultOpenMode: spec.openMode, defaultQueue: 'feed', feedUrl: url })
+    notice.value = `Added ${name.value.trim()}`
+    name.value = ''
+    feedUrl.value = ''
+    adding.value = false
+    await reloadSources()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Could not add source'
+  }
+}
+
+async function runSync(id?: string) {
+  busy.value = id ?? 'all'
+  error.value = ''
+  try {
+    const result = id ? await syncSource(id) : await syncAll()
+    notice.value = `Synced ${result.synced}; ${result.itemsAdded} new, ${result.notModified} unchanged, ${result.failed} failed.`
+    await reloadSources()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Could not sync'
+  } finally { busy.value = '' }
+}
+
+async function remove(source: Source) {
+  busy.value = source.id
+  try {
+    await deleteSource(source.id)
+    pendingDelete.value = ''
+    await reloadSources()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Could not delete source'
+  } finally { busy.value = '' }
+}
+
+async function onFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    const result = await importSources(file)
+    notice.value = `Added ${result.added} sources; ${result.skipped} skipped.`
+    await reloadSources()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Could not import sources'
+  }
+}
+</script>

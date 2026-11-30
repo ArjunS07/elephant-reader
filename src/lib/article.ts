@@ -16,14 +16,14 @@ export function byline(item: Item, source: Source | undefined, when = item.publi
     parts.push(`${item.metadata.points} pts`)
     parts.push(`${item.metadata.commentCount} comments`)
   }
-  return parts.join(' · ')
+  return parts.join(', ')
 }
 
 export function articleHtml(item: Item, source: Source | undefined): string {
   if (item.metadata.kind === 'paper') {
     const paper = item.metadata
     const authors = (paper.authors ?? []).filter(Boolean).join(', ')
-    const affiliation = [...(paper.affiliations ?? []), paper.venue].filter(Boolean).join(' · ')
+    const affiliation = [...(paper.affiliations ?? []), paper.venue].filter(Boolean).join(', ')
     const links = (paper.links ?? [])
       .map((link) => {
         const label = escapeHtml(link.label)

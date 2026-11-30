@@ -1,19 +1,19 @@
 # elephant
 
-A reading client for papers, newsletters, RSS, and the links you meant to finish. The interface is a Vite React app. The API and SQLite database are a Go server.
+A reading client for papers, newsletters, RSS, and the links you meant to finish. The interface is a Vue 3 + Vite app. The API and SQLite database are a Go server.
 
-## Run
+## Run locally
 
-Two processes in development:
+Install dependencies once, then start the complete local stack:
 
 ```bash
-go run ./cmd/elephant seed
-go run ./cmd/elephant serve
 npm install
 npm run dev
 ```
 
-The API listens on `:8080`. Vite listens on `:4731` and proxies `/v1` there. Open `http://127.0.0.1:4731`.
+`npm run dev` builds the deployment Go binary, migrates and seeds `data/elephant-dev.db`, starts the API on `:8080`, waits for its health check, and then starts Vite on `:4731`. Vite proxies `/v1` to that API. Open `http://127.0.0.1:4731`.
+
+The development database is a persistent SQLite database using the production schema, migrations, WAL mode, FTS index, and API. Browser storage is not used as a second database. Set `DATABASE_PATH` to use another SQLite file.
 
 Production is one process. Build the UI, then serve it from the Go binary:
 

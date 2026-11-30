@@ -275,7 +275,7 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	res = do(t, server, http.MethodPatch, "/v1/items/"+paper.ID+"/state", auth, map[string]any{"readAt": "2026-11-27T01:00:00Z"})
 	res.Body.Close()
 	res = do(t, server, http.MethodPost, "/v1/items/"+paper.ID+"/highlights", auth, map[string]any{
-		"id": "hl1", "quote": "friction cone", "prefix": "A ", "suffix": " stays", "note": "pencil mark in the margin",
+		"id": "hl1", "quote": "friction cone", "prefix": "A ", "suffix": " stays", "note": "pencil mark in the margin", "color": "sage",
 	})
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("highlight %d", res.StatusCode)

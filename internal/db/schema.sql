@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS highlights (
   prefix TEXT NOT NULL DEFAULT '',
   suffix TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT 'amber',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

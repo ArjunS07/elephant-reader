@@ -783,7 +783,7 @@ func (s *Store) GetItem(id string) (model.Item, model.Source, model.UserItemStat
 
 func (s *Store) ListHighlights(itemID string) ([]model.Highlight, error) {
 	rows, err := s.SQL.Query(`
-SELECT id, item_id, quote, prefix, suffix, note, created_at, updated_at
+SELECT id, item_id, quote, prefix, suffix, note, color, created_at, updated_at
 FROM highlights WHERE item_id = ? ORDER BY created_at, id
 `, itemID)
 	if err != nil {
@@ -793,7 +793,7 @@ FROM highlights WHERE item_id = ? ORDER BY created_at, id
 	var out []model.Highlight
 	for rows.Next() {
 		var h model.Highlight
-		if err := rows.Scan(&h.ID, &h.ItemID, &h.Quote, &h.Prefix, &h.Suffix, &h.Note, &h.CreatedAt, &h.UpdatedAt); err != nil {
+		if err := rows.Scan(&h.ID, &h.ItemID, &h.Quote, &h.Prefix, &h.Suffix, &h.Note, &h.Color, &h.CreatedAt, &h.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
@@ -806,6 +806,9 @@ FROM highlights WHERE item_id = ? ORDER BY created_at, id
 
 func (s *Store) AddHighlight(h model.Highlight) (model.Highlight, error) {
 	now := Now()
+	if h.Color == "" {
+		h.Color = "amber"
+	}
 	if h.CreatedAt == "" {
 		h.CreatedAt = now
 	}
@@ -819,9 +822,9 @@ func (s *Store) AddHighlight(h model.Highlight) (model.Highlight, error) {
 			return err
 		}
 		if _, err := tx.Exec(`
-INSERT INTO highlights (id, item_id, quote, prefix, suffix, note, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-`, h.ID, h.ItemID, h.Quote, h.Prefix, h.Suffix, h.Note, h.CreatedAt, h.UpdatedAt); err != nil {
+INSERT INTO highlights (id, item_id, quote, prefix, suffix, note, color, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`, h.ID, h.ItemID, h.Quote, h.Prefix, h.Suffix, h.Note, h.Color, h.CreatedAt, h.UpdatedAt); err != nil {
 			return err
 		}
 		return reindexTx(tx, h.ItemID)
@@ -835,15 +838,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 func (s *Store) GetHighlight(id string) (model.Highlight, error) {
 	var h model.Highlight
 	err := s.SQL.QueryRow(`
-SELECT id, item_id, quote, prefix, suffix, note, created_at, updated_at FROM highlights WHERE id = ?
-`, id).Scan(&h.ID, &h.ItemID, &h.Quote, &h.Prefix, &h.Suffix, &h.Note, &h.CreatedAt, &h.UpdatedAt)
+SELECT id, item_id, quote, prefix, suffix, note, color, created_at, updated_at FROM highlights WHERE id = ?
+`, id).Scan(&h.ID, &h.ItemID, &h.Quote, &h.Prefix, &h.Suffix, &h.Note, &h.Color, &h.CreatedAt, &h.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Highlight{}, ErrNotFound
 	}
 	return h, err
 }
 
-func (s *Store) PatchHighlight(id, note string) (model.Highlight, error) {
+func (s *Store) PatchHighlight(id string, note, color *string) (model.Highlight, error) {
 	now := Now()
 	var itemID string
 	err := s.withTx(func(tx *sql.Tx) error {
@@ -853,8 +856,18 @@ func (s *Store) PatchHighlight(id, note string) (model.Highlight, error) {
 			}
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE highlights SET note = ?, updated_at = ? WHERE id = ?`, note, now, id); err != nil {
-			return err
+		if note != nil {
+			if _, err := tx.Exec(`UPDATE highlights SET note = ?, updated_at = ? WHERE id = ?`, *note, now, id); err != nil {
+				return err
+			}
+		}
+		if color != nil {
+			if _, err := tx.Exec(`UPDATE highlights SET color = ?, updated_at = ? WHERE id = ?`, *color, now, id); err != nil {
+				return err
+			}
+		}
+		if note == nil && color == nil {
+			return nil
 		}
 		return reindexTx(tx, itemID)
 	})

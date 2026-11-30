@@ -1,7 +1,5 @@
 import type { ColumnAlign, ColumnWidth, FontFamily, ThemeName, UserPreferences } from '../types.ts'
 
-export const PREFS_KEY = 'elephant.prefs'
-
 export const COLUMN_WIDTH: Record<ColumnWidth, string> = {
   cozy: '600px',
   standard: '672px',
@@ -53,19 +51,4 @@ export function applyPrefs(prefs: UserPreferences) {
   root.style.setProperty('--reading-leading', String(prefs.lineHeight))
   root.style.setProperty('--column', COLUMN_WIDTH[prefs.columnWidth])
   root.dataset.align = prefs.align
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
-  } catch {
-    /* private mode or a full disk */
-  }
-}
-
-export function loadPrefs(): UserPreferences {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY) ?? localStorage.getItem('field.prefs')
-    if (!raw) return defaultPrefs
-    return sanitizePrefs(JSON.parse(raw) as Partial<UserPreferences>)
-  } catch {
-    return defaultPrefs
-  }
 }

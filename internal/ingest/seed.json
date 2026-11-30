@@ -672,7 +672,7 @@
       "actionUrl": "https://digest.example/news/sparse-week",
       "contentMarkdown": "Three open sparse models landed within two days. The scores moved a little. The routing notes moved more.\n\nThe cluster is not a leaderboard story. It is a serving story: which experts wake on proofs, which stay cold, and who is willing to say the checkpoint is unsure.",
       "plainText": "Three open sparse models landed within two days. The scores moved a little. The routing notes moved more.",
-      "tractionNote": "5.1k likes, 4.5k bookmarks · RTed by Sophie Wang",
+      "tractionNote": "5.1k likes and 4.5k bookmarks; reposted by Sophie Wang",
       "discussionQuotes": [
         {
           "speaker": "Sophie Wang",
@@ -801,6 +801,7 @@
       "prefix": "he states I had fused together. ",
       "suffix": " Treat the budget as a contract ",
       "note": "This is the product claim, not the profiler claim.",
+      "color": "amber",
       "createdAt": "2026-11-21T15:10:00.000Z",
       "updatedAt": "2026-11-21T15:10:00.000Z"
     },
@@ -811,6 +812,7 @@
       "prefix": "park a long essay for a Sunday. ",
       "suffix": " Search then lies, and the archi",
       "note": "Saved is not the same as read.",
+      "color": "sage",
       "createdAt": "2026-11-21T15:14:00.000Z",
       "updatedAt": "2026-11-21T15:14:00.000Z"
     },
@@ -821,6 +823,7 @@
       "prefix": "ace more than I want a summary. ",
       "suffix": " The row will be stale by Thursd",
       "note": "Keep this next to the eval section when I rewrite it.",
+      "color": "lavender",
       "createdAt": "2026-11-24T21:02:00.000Z",
       "updatedAt": "2026-11-24T21:02:00.000Z"
     }

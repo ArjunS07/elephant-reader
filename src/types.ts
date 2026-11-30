@@ -12,6 +12,8 @@ export type ColumnWidth = 'cozy' | 'standard' | 'wide'
 
 export type ColumnAlign = 'left' | 'center'
 
+export type HighlightColor = 'amber' | 'coral' | 'sage' | 'lavender' | 'plum'
+
 export interface Source {
   id: string
   name: string
@@ -126,6 +128,7 @@ export interface Highlight {
   prefix: string
   suffix: string
   note: string
+  color: HighlightColor
   createdAt: string
   updatedAt: string
 }

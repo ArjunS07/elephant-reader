@@ -93,8 +93,8 @@ export function createHighlight(itemId: string, highlight: Omit<Highlight, 'crea
   return request(`/v1/items/${itemId}/highlights`, { method: 'POST', body: JSON.stringify(highlight) })
 }
 
-export function patchHighlight(id: string, note: string): Promise<Highlight> {
-  return request(`/v1/highlights/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) })
+export function patchHighlight(id: string, patch: Partial<Pick<Highlight, 'note' | 'color'>>): Promise<Highlight> {
+  return request(`/v1/highlights/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
 export function deleteHighlight(id: string): Promise<void> {
