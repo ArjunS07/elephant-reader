@@ -1,0 +1,22 @@
+body { min-height: 100vh; padding: 3.5rem 1.5rem; }
+.card { width: min(26rem, 100%); margin: 0 auto; }
+.lede { margin: .5rem 0 1.6rem; color: var(--secondary); }
+form { display: grid; gap: .9rem; }
+label { display: grid; gap: .3rem; }
+label span { color: var(--muted); font-size: 12px; }
+input { width: 100%; padding: .5rem 0; border: 0; border-bottom: 1px solid var(--border); outline: 0; background: transparent; }
+input:focus { border-color: var(--fg); }
+.hint { margin: 0; color: var(--muted); font-size: 12px; }
+code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.row { display: flex; align-items: center; gap: .8rem; margin-top: .3rem; }
+.row .action { margin-left: -.1rem; }
+.status { margin: 0; color: var(--secondary); font-size: 12px; }
+.status.error { color: var(--danger); }
+.status.ok { color: var(--fg); }
+.section { margin-top: 2.2rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
+.section h2 { margin: 0 0 .6rem; color: var(--secondary); font-size: 12px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
+.section p { margin: 0; font-size: 13px; }
+.shortcuts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.2rem; margin: 0 0 .7rem; font-size: 13px; }
+.shortcuts dt { color: var(--fg); }
+.shortcuts dd { margin: 0; }
+.link { padding: 0; font-size: 13px; }

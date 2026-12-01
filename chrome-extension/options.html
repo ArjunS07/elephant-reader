@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="warm">
+  <head>
+    <meta charset="utf-8" />
+    <title>elephant settings</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="card">
+      <span class="brand">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M5 19V13.5C5 9.5 8 7 12.5 7H16.5C19.8 7 22 9.2 22 12.2V16.5C22 18.2 23 19 24.3 19C25 19 25.5 18.5 25.5 17.8M5 19H9V15.5H13.5V19H17.5V14.5M13 10.5C11.2 10.5 10.5 12 10.8 13.8C11.1 15 12.3 15.3 13.5 14.5" />
+          <circle cx="18.2" cy="11.2" r="0.85" fill="currentColor" stroke="none" />
+        </svg>
+        <span>elephant</span>
+      </span>
+      <p class="lede">Send pages from Chrome to your library.</p>
+
+      <form id="form" autocomplete="off">
+        <label>
+          <span>Server</span>
+          <input id="server" type="url" required spellcheck="false" placeholder="https://elephant-reader-arjun.fly.dev" />
+        </label>
+        <label>
+          <span>API token</span>
+          <input id="token" type="password" spellcheck="false" placeholder="ELEPHANT_API_TOKEN" />
+        </label>
+        <p class="hint">The token is the server's <code>ELEPHANT_API_TOKEN</code>. It is kept on this computer only and sent only to the server above.</p>
+        <div class="row">
+          <button id="save" class="action primary" type="submit">Save and connect</button>
+          <p id="status" class="status" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+
+      <section class="section">
+        <h2>Shortcuts</h2>
+        <dl id="shortcuts" class="shortcuts"></dl>
+        <button id="edit-shortcuts" class="link" type="button">Change shortcuts</button>
+      </section>
+
+      <section class="section">
+        <h2>Right-click</h2>
+        <p class="muted">Right-click a page for <em>Read later</em> or <em>Read now in elephant</em>, or right-click a link for <em>Read link later</em>.</p>
+      </section>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

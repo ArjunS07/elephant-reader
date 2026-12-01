@@ -1,0 +1,16 @@
+body { width: 340px; }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: .6rem .7rem .55rem .9rem; border-bottom: 1px solid var(--border); }
+main { padding: .85rem .9rem .8rem; }
+.page { min-height: 3.1rem; }
+.title { display: -webkit-box; margin: 0; overflow: hidden; color: var(--fg); font-size: 15px; font-weight: 500; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.host { margin: .2rem 0 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.actions, .done-actions { display: flex; align-items: center; gap: .35rem; margin-top: .8rem; }
+.actions .action:first-child, .done-actions .action:first-child { margin-left: -.1rem; }
+.done { margin-top: .8rem; }
+.done-text { display: flex; align-items: center; gap: .4rem; margin: 0; color: var(--fg); font-size: 13px; }
+.done-text::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.done-actions { margin-top: .45rem; }
+.status { min-height: 1.2em; margin: .55rem 0 0; color: var(--secondary); font-size: 12px; }
+.status:empty { display: none; }
+.status.error { color: var(--danger); }
+.foot { display: flex; gap: 1rem; padding: .5rem .9rem .6rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }

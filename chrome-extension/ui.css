@@ -1,0 +1,73 @@
+/* Tokens mirror src/styles.css so the extension reads as part of elephant. */
+:root {
+  --bg: #fff;
+  --surface: #f7f7fa;
+  --fg: #34363a;
+  --secondary: #686d78;
+  --muted: #9298a5;
+  --accent: #3445fd;
+  --accent-hover: #5260ff;
+  --accent-soft: #eaedfc;
+  --border: #e5e7ec;
+  --danger: #bf3f44;
+  color-scheme: light;
+}
+html[data-theme="warm"] {
+  --bg: #f8f2e2;
+  --surface: #efe7d2;
+  --fg: #302b24;
+  --secondary: #686052;
+  --muted: #8f8573;
+  --accent: #8a4b2b;
+  --accent-hover: #6d3921;
+  --accent-soft: #eadfca;
+  --border: #e1d7bd;
+}
+html[data-theme="dark"] {
+  --bg: #19181f;
+  --surface: #24232c;
+  --fg: #e7e7ea;
+  --secondary: #aaaab3;
+  --muted: #797985;
+  --accent: #7c86ff;
+  --accent-hover: #9aa1ff;
+  --accent-soft: #2c304f;
+  --border: #302f39;
+  --danger: #f07b7f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input { color: inherit; font: inherit; }
+button { border: 0; background: transparent; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+:focus { outline: 0; }
+:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.brand { display: inline-flex; align-items: center; gap: .4rem; color: var(--accent); font-family: Bitter, Georgia, serif; font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.brand svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+.icon-button { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 2px; color: var(--muted); transition: color 45ms ease, background-color 45ms ease; }
+.icon-button:hover { color: var(--fg); background: var(--surface); }
+.icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+
+.action { padding: .48rem .7rem; border-radius: 2px; color: var(--secondary); font-size: 13px; white-space: nowrap; transition: color 45ms ease, background-color 45ms ease; }
+.action:hover { color: var(--fg); background: var(--surface); }
+.action.primary { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.action.primary:hover { color: var(--accent-hover); }
+.action:disabled { color: var(--muted); background: transparent; cursor: default; }
+.action.primary:disabled { background: var(--surface); }
+
+.link { color: var(--accent); }
+.link:hover { color: var(--accent-hover); }
+.error { color: var(--danger); }
+.muted { color: var(--muted); }
+kbd { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--secondary); }

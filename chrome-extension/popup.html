@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="warm">
+  <head>
+    <meta charset="utf-8" />
+    <title>elephant</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <span class="brand">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M5 19V13.5C5 9.5 8 7 12.5 7H16.5C19.8 7 22 9.2 22 12.2V16.5C22 18.2 23 19 24.3 19C25 19 25.5 18.5 25.5 17.8M5 19H9V15.5H13.5V19H17.5V14.5M13 10.5C11.2 10.5 10.5 12 10.8 13.8C11.1 15 12.3 15.3 13.5 14.5" />
+          <circle cx="18.2" cy="11.2" r="0.85" fill="currentColor" stroke="none" />
+        </svg>
+        <span>elephant</span>
+      </span>
+      <button id="settings" class="icon-button" type="button" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 6h9M15 6h2M3 14h2M8 14h9" />
+          <circle cx="13.5" cy="6" r="1.6" />
+          <circle cx="6.5" cy="14" r="1.6" />
+        </svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="page">
+        <p id="title" class="title">…</p>
+        <p id="host" class="host"></p>
+      </section>
+
+      <section id="actions" class="actions">
+        <button id="later" class="action primary" type="button">Read later</button>
+        <button id="read" class="action" type="button">Read now</button>
+      </section>
+
+      <section id="done" class="done" hidden>
+        <p id="done-text" class="done-text"></p>
+        <div class="done-actions">
+          <a id="open" class="action" href="#" target="_blank" rel="noopener">Open in elephant</a>
+          <button id="undo" class="action" type="button">Undo</button>
+        </div>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </main>
+
+    <footer class="foot">
+      <span><kbd id="key-later">Alt+Shift+L</kbd> later</span>
+      <span><kbd id="key-read">Alt+Shift+R</kbd> read now</span>
+    </footer>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -60,6 +60,10 @@ go build ./...
 npm run build
 ```
 
+## Chrome extension
+
+`chrome-extension/` sends the current page to elephant, to read later or to read now. Load it unpacked from `chrome://extensions`, then enter the server URL and `ELEPHANT_API_TOKEN` on its settings page. It uses `POST /v1/ingest` with the bearer token and needs no server changes or CORS setting. Details are in `chrome-extension/README.md`.
+
 ## Environment
 
 | Variable | Default | |
@@ -80,3 +84,4 @@ npm run build
 - `internal/ingest` upserts items, parses feeds, and accepts newsletter mail
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
 - `src/api.ts` is the only frontend call into `/v1`
+- `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`
