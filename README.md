@@ -30,6 +30,13 @@ elephant import subscriptions.opml
 elephant import takeout.csv youtube
 ```
 
+An Instapaper CSV export becomes items in an `Instapaper` source. Unread rows go to Later, Archive rows are marked read, and the save time becomes the item date. Each page is fetched and run through the Chrome extension's extractor in jsdom, so articles open in the reader. Pages it can't read (PDFs, paywalls, X, YouTube) stay as links. The script calls `/v1/ingest`, so it works against a running server, and re-running it updates items in place. `--links-only` skips fetching:
+
+```bash
+node scripts/import-instapaper.mjs instapaper-export.csv          # dry run
+ELEPHANT_API_TOKEN=... node scripts/import-instapaper.mjs instapaper-export.csv --send
+```
+
 YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast sources that open in Overcast. Other OPML outlines become RSS sources. A feed URL that already exists is skipped.
 
 ## Deploy on Fly.io
