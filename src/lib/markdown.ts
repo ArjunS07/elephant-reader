@@ -1,4 +1,4 @@
-import { safeUrl } from './format.ts'
+import { isHttpUrl, safeUrl } from './format.ts'
 
 export function escapeHtml(value: string): string {
   return value
@@ -74,8 +74,19 @@ function inline(raw: string): string {
   return text
 }
 
+// A line that is only an image: ![alt](https://...)
+const IMAGE_LINE = /^!\[([^\]\n]*)\]\((\S+)\)$/
+
+function imageHtml(alt: string, src: string): string {
+  if (!isHttpUrl(src)) return ''
+  const safe = safeUrl(src)
+  if (!safe) return ''
+  return `<figure class="article-image"><img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></figure>`
+}
+
 function isBlockStart(line: string): boolean {
   return (
+    IMAGE_LINE.test(line.trim()) ||
     line.startsWith('```') ||
     line.startsWith('### ') ||
     line.startsWith('## ') ||
@@ -103,6 +114,12 @@ export function markdownToHtml(source: string): string {
       }
       if (i < lines.length) i += 1
       html.push(`<pre><code>${escapeHtml(buf.join('\n'))}</code></pre>`)
+      continue
+    }
+    const image = IMAGE_LINE.exec(line.trim())
+    if (image) {
+      html.push(imageHtml(image[1] ?? '', image[2] ?? ''))
+      i += 1
       continue
     }
     if (line.startsWith('### ')) {

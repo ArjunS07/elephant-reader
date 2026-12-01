@@ -296,6 +296,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .article blockquote { margin: 1.25rem 0; padding-left: 1rem; border-left: 2px solid var(--border); color: var(--secondary); font-family: inherit; font-style: normal; }
 .article pre { overflow-x: auto; margin: 1.2rem 0; padding: .8rem; border: 1px solid var(--border); border-radius: 2px; background: var(--surface); font: .78em/1.55 "Geist Mono", monospace; }
 .article code { font-family: "Geist Mono", monospace; font-size: .86em; }
+.article-image { margin: 1.6rem 0; }
+.article-image img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 2px; }
+.article-image + p > em:only-child { display: block; color: var(--muted); font-family: Inter, system-ui, sans-serif; font-size: 13px; font-style: normal; text-align: center; }
 .article ul, .article ol { padding-left: 1.2rem; }
 .article li { margin: .35rem 0; }
 .paper-links a { margin-right: 1rem; }
