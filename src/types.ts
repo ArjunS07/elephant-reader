@@ -6,7 +6,7 @@ export type OpenMode = 'reader' | 'external' | 'deeplink'
 
 export type ThemeName = 'light' | 'warm' | 'dark'
 
-export type FontFamily = 'inter' | 'lora' | 'newsreader'
+export type FontFamily = 'inter' | 'lora' | 'newsreader' | 'bitter' | 'charter' | 'atkinson'
 
 export type ColumnWidth = 'cozy' | 'standard' | 'wide'
 

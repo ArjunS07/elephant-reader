@@ -57,6 +57,10 @@ html[data-theme="dark"] {
 
 html[data-font="lora"] { --reading-font: Lora, Georgia, serif; }
 html[data-font="newsreader"] { --reading-font: Newsreader, "Iowan Old Style", Georgia, serif; }
+html[data-font="bitter"] { --reading-font: Bitter, Georgia, serif; }
+/* Charter ships with macOS and iOS. Sitka Text is the Windows reading serif. */
+html[data-font="charter"] { --reading-font: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif; }
+html[data-font="atkinson"] { --reading-font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Inter, system-ui, sans-serif; }
 
 * { box-sizing: border-box; }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }

@@ -168,7 +168,12 @@ func ValidTheme(v string) bool {
 }
 
 func ValidFont(v string) bool {
-	return v == "inter" || v == "lora" || v == "newsreader"
+	switch v {
+	case "inter", "lora", "newsreader", "bitter", "charter", "atkinson":
+		return true
+	default:
+		return false
+	}
 }
 
 func ValidWidth(v string) bool {

@@ -68,7 +68,14 @@ const section = computed(() => {
   return first
 })
 const themes = [{ value: 'light', label: 'Light' }, { value: 'warm', label: 'Warm' }, { value: 'dark', label: 'Dark' }]
-const fonts = [{ value: 'inter', label: 'Inter' }, { value: 'lora', label: 'Lora' }, { value: 'newsreader', label: 'Newsreader' }]
+const fonts = [
+  { value: 'inter', label: 'Inter', font: 'Inter, system-ui, sans-serif' },
+  { value: 'lora', label: 'Lora', font: 'Lora, Georgia, serif' },
+  { value: 'newsreader', label: 'Newsreader', font: 'Newsreader, Georgia, serif' },
+  { value: 'bitter', label: 'Bitter', font: 'Bitter, Georgia, serif' },
+  { value: 'charter', label: 'Charter', font: 'Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif' },
+  { value: 'atkinson', label: 'Atkinson', font: '"Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Inter, sans-serif' },
+]
 const widths = [{ value: 'cozy', label: 'Cozy' }, { value: 'standard', label: 'Standard' }, { value: 'wide', label: 'Wide' }]
 const aligns = [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }]
 

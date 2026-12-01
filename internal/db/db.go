@@ -73,10 +73,50 @@ func (s *Store) Migrate() error {
 	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS items_source_canonical ON items(source_id, canonical_url)`); err != nil {
 		return err
 	}
+	if err := s.relaxFontCheck(); err != nil {
+		return err
+	}
 	if err := s.rebuildFTSOnce(); err != nil {
 		return err
 	}
 	return s.purgeYouTubeShorts()
+}
+
+// relaxFontCheck drops the CHECK on user_preferences.font_family from
+// databases created before fonts were validated only by model.ValidFont.
+// SQLite cannot drop a CHECK in place, so the one-row table is rebuilt. The
+// test is the table's own DDL, so this is a no-op once it has run.
+func (s *Store) relaxFontCheck() error {
+	var ddl string
+	if err := s.SQL.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_preferences'`).Scan(&ddl); err != nil {
+		return err
+	}
+	if !strings.Contains(ddl, "font_family IN") {
+		return nil
+	}
+	return s.withTx(func(tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`CREATE TABLE user_preferences_next (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  theme TEXT NOT NULL DEFAULT 'warm' CHECK (theme IN ('light', 'warm', 'dark')),
+  font_family TEXT NOT NULL DEFAULT 'inter',
+  font_size REAL NOT NULL DEFAULT 18,
+  line_height REAL NOT NULL DEFAULT 1.65,
+  column_width TEXT NOT NULL DEFAULT 'standard' CHECK (column_width IN ('cozy', 'standard', 'wide')),
+  align TEXT NOT NULL DEFAULT 'left' CHECK (align IN ('left', 'center')),
+  updated_at TEXT NOT NULL
+)`,
+			`INSERT INTO user_preferences_next (id, theme, font_family, font_size, line_height, column_width, align, updated_at)
+SELECT id, theme, font_family, font_size, line_height, column_width, align, updated_at FROM user_preferences`,
+			`DROP TABLE user_preferences`,
+			`ALTER TABLE user_preferences_next RENAME TO user_preferences`,
+		} {
+			if _, err := tx.Exec(stmt); err != nil {
+				return fmt.Errorf("relax font check: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 // rebuildFTSOnce rewrites items_fts so each row's FTS rowid matches items.rowid.

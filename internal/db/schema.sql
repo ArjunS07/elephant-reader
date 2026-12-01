@@ -80,7 +80,8 @@ CREATE INDEX IF NOT EXISTS highlights_item ON highlights(item_id);
 CREATE TABLE IF NOT EXISTS user_preferences (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   theme TEXT NOT NULL DEFAULT 'warm' CHECK (theme IN ('light', 'warm', 'dark')),
-  font_family TEXT NOT NULL DEFAULT 'inter' CHECK (font_family IN ('inter', 'lora', 'newsreader')),
+  -- No CHECK: model.ValidFont decides, so adding a font needs no migration.
+  font_family TEXT NOT NULL DEFAULT 'inter',
   font_size REAL NOT NULL DEFAULT 18,
   line_height REAL NOT NULL DEFAULT 1.65,
   column_width TEXT NOT NULL DEFAULT 'standard' CHECK (column_width IN ('cozy', 'standard', 'wide')),

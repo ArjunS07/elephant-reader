@@ -30,13 +30,12 @@ function widthOf(value: unknown): ColumnWidth {
   return 'standard'
 }
 
+const FONTS = new Set<FontFamily>(['inter', 'lora', 'newsreader', 'bitter', 'charter', 'atkinson'])
+
 export function sanitizePrefs(input: Partial<UserPreferences> | null | undefined): UserPreferences {
   const theme: ThemeName =
     input?.theme === 'warm' || input?.theme === 'dark' || input?.theme === 'light' ? input.theme : defaultPrefs.theme
-  const fontFamily: FontFamily =
-    input?.fontFamily === 'lora' || input?.fontFamily === 'newsreader' || input?.fontFamily === 'inter'
-      ? input.fontFamily
-      : defaultPrefs.fontFamily
+  const fontFamily: FontFamily = FONTS.has(input?.fontFamily as FontFamily) ? (input?.fontFamily as FontFamily) : defaultPrefs.fontFamily
   const align: ColumnAlign = input?.align === 'center' || input?.align === 'left' ? input.align : defaultPrefs.align
   const fontSize = clamp(Math.round(numberOr(input?.fontSize, defaultPrefs.fontSize)), 15, 20)
   const lineHeight = clamp(Math.round(numberOr(input?.lineHeight, defaultPrefs.lineHeight) * 20) / 20, 1.5, 1.85)

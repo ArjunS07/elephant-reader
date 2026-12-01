@@ -146,6 +146,55 @@ func TestMigratePurgesYouTubeShorts(t *testing.T) {
 	}
 }
 
+func TestMigrateRelaxesFontCheck(t *testing.T) {
+	store := openTestDB(t)
+	// Recreate the table as databases before the "bitter" font had it.
+	for _, stmt := range []string{
+		`DROP TABLE user_preferences`,
+		`CREATE TABLE user_preferences (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  theme TEXT NOT NULL DEFAULT 'warm' CHECK (theme IN ('light', 'warm', 'dark')),
+  font_family TEXT NOT NULL DEFAULT 'inter' CHECK (font_family IN ('inter', 'lora', 'newsreader')),
+  font_size REAL NOT NULL DEFAULT 18,
+  line_height REAL NOT NULL DEFAULT 1.65,
+  column_width TEXT NOT NULL DEFAULT 'standard' CHECK (column_width IN ('cozy', 'standard', 'wide')),
+  align TEXT NOT NULL DEFAULT 'left' CHECK (align IN ('left', 'center')),
+  updated_at TEXT NOT NULL
+)`,
+		`INSERT INTO user_preferences VALUES (1, 'dark', 'lora', 19, 1.7, 'wide', 'center', '2026-11-01T00:00:00Z')`,
+	} {
+		if _, err := store.SQL.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.SQL.Exec(`UPDATE user_preferences SET font_family = 'bitter'`); err == nil {
+		t.Fatal("old schema accepted bitter; the test setup is wrong")
+	}
+	for i := 0; i < 2; i++ {
+		if err := store.Migrate(); err != nil {
+			t.Fatalf("migrate %d: %v", i+1, err)
+		}
+	}
+	prefs, err := store.GetPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.Theme != "dark" || prefs.FontFamily != "lora" || prefs.FontSize != 19 || prefs.ColumnWidth != "wide" || prefs.Align != "center" {
+		t.Fatalf("preferences not kept: %+v", prefs)
+	}
+	prefs.FontFamily = "bitter"
+	saved, err := store.SavePreferences(prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.FontFamily != "bitter" {
+		t.Fatalf("font %q", saved.FontFamily)
+	}
+	if n := countQuery(t, store, `SELECT COUNT(*) FROM user_preferences`); n != 1 {
+		t.Fatalf("rows %d", n)
+	}
+}
+
 func countQuery(t *testing.T, store *Store, query string, args ...any) int {
 	t.Helper()
 	var n int
