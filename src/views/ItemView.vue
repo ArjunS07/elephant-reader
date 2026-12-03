@@ -340,6 +340,9 @@ watch([() => detail.value?.item.id, articleContent, highlightKey], async ([artic
   await renderArticle()
   if (articleId && articleId !== oldArticleId) restoreProgress()
 }, { flush: 'post' })
+watch(() => detail.value?.item.title, (title) => {
+  if (title) document.title = `${title} · elephant`
+})
 watch(editor, (value) => { if (value) nextTick(() => noteInput.value?.focus()) })
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
