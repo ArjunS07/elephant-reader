@@ -67,7 +67,8 @@ function ingestBody(page, mode) {
   if (page.author) body.author = page.author
   if (page.excerpt) body.excerpt = page.excerpt.slice(0, 600)
   if (reader) body.contentMarkdown = markdown
-  if (mode === 'later') body.initialState = { inLater: true }
+  // Read now files the page under Read (which also takes it out of Later).
+  body.initialState = mode === 'later' ? { inLater: true } : { readAt: new Date().toISOString() }
   return body
 }
 

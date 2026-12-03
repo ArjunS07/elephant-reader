@@ -749,6 +749,8 @@ ON CONFLICT(item_id) DO NOTHING
 		if patch.ReadAtSet {
 			read = nullablePtr(patch.ReadAt)
 		}
+		laterWins := patch.InLater != nil && *patch.InLater && !(patch.ReadAtSet && patch.ReadAt != nil && *patch.ReadAt != "")
+		settleShelf(&inLater, &saved, &read, laterWins)
 		if patch.ProgressSet {
 			progress = clampProgress(patch.ReadProgress)
 		}
@@ -1163,11 +1165,31 @@ func stateFromInitial(initial *model.InitialState, now string) (int, sql.NullStr
 	}
 	inLater := 0
 	var saved sql.NullString
-	if initial.InLater != nil && *initial.InLater {
+	read := nullablePtr(initial.ReadAt)
+	if read.Valid && read.String == "" {
+		read = sql.NullString{}
+	}
+	if initial.InLater != nil && *initial.InLater && !read.Valid {
 		inLater = 1
 		saved = sql.NullString{String: now, Valid: true}
 	}
-	return inLater, saved, nullablePtr(initial.ReadAt), 0
+	return inLater, saved, read, 0
+}
+
+// settleShelf keeps Later and Read apart: an item is unread in the feed,
+// saved in Later, or read, never both saved and read. When a change makes
+// both true, the change decides. Saving to Later (laterWins) clears read;
+// otherwise read wins and the item leaves Later.
+func settleShelf(inLater *int, saved, read *sql.NullString, laterWins bool) {
+	if *inLater == 0 || !read.Valid {
+		return
+	}
+	if laterWins {
+		*read = sql.NullString{}
+		return
+	}
+	*inLater = 0
+	*saved = sql.NullString{}
 }
 
 func applyInitialTx(tx *sql.Tx, id string, initial *model.InitialState, now string) error {
@@ -1192,6 +1214,8 @@ func applyInitialTx(tx *sql.Tx, id string, initial *model.InitialState, now stri
 	if initial.ReadAt != nil {
 		read = sql.NullString{String: *initial.ReadAt, Valid: *initial.ReadAt != ""}
 	}
+	laterWins := initial.InLater != nil && *initial.InLater && (initial.ReadAt == nil || *initial.ReadAt == "")
+	settleShelf(&inLater, &saved, &read, laterWins)
 	_, err := tx.Exec(`
 UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, updated_at = ? WHERE item_id = ?
 `, inLater, saved, read, now, id)

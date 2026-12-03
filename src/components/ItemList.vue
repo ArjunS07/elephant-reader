@@ -34,16 +34,16 @@
       <div class="item-side">
         <time :datetime="eventTime(row)" :title="timeTitle(row)" class="item-time">{{ timeLabel(row) }}</time>
         <div class="item-actions">
-          <button v-if="from === 'feed'" type="button" :class="{ strong: !row.state.inLater }" @click="emitLater(row)">
-            {{ row.state.inLater ? 'Remove from later' : 'Read later' }}
-          </button>
-          <button v-if="from === 'feed' && row.state.readAt" type="button" @click="$emit('unread', row.item.id)">Unread</button>
-          <button v-if="from === 'later'" type="button" @click="$emit('read', row.item.id)">Mark read</button>
-          <button v-if="from === 'later'" type="button" @click="$emit('removeLater', row.item.id)">Remove</button>
-          <button v-if="from === 'read'" type="button" class="strong" @click="$emit('unread', row.item.id)">Mark unread</button>
-          <button v-if="from === 'read'" type="button" @click="emitLater(row)">
-            {{ row.state.inLater ? 'Remove from later' : 'Read later' }}
-          </button>
+          <!-- Read and Later are exclusive: read items offer the way back. -->
+          <template v-if="row.state.readAt">
+            <button type="button" class="strong" @click="$emit('later', row.item.id)">Move to Later</button>
+            <button type="button" @click="$emit('unread', row.item.id)">Mark unread</button>
+          </template>
+          <template v-else-if="row.state.inLater">
+            <button v-if="from === 'later'" type="button" class="strong" @click="$emit('read', row.item.id)">Mark read</button>
+            <button type="button" @click="$emit('removeLater', row.item.id)">{{ from === 'later' ? 'Remove' : 'Remove from Later' }}</button>
+          </template>
+          <button v-else type="button" class="strong" @click="$emit('later', row.item.id)">Read later</button>
           <a v-if="row.item.discussionUrl" :href="row.item.discussionUrl" target="_blank" rel="noopener noreferrer" aria-label="Discussion" title="Discussion" class="discussion-link">
             <svg viewBox="0 0 16 16"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
           </a>

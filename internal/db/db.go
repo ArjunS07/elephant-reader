@@ -76,6 +76,11 @@ func (s *Store) Migrate() error {
 	if err := s.relaxFontCheck(); err != nil {
 		return err
 	}
+	// Read items leave Later (see settleShelf). Rows saved before that rule
+	// can be both; read wins. Matches nothing once settled.
+	if _, err := s.SQL.Exec(`UPDATE user_item_state SET in_later = 0, saved_at = NULL WHERE in_later = 1 AND read_at IS NOT NULL`); err != nil {
+		return err
+	}
 	if err := s.rebuildFTSOnce(); err != nil {
 		return err
 	}

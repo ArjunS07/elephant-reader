@@ -195,6 +195,77 @@ func TestMigrateRelaxesFontCheck(t *testing.T) {
 	}
 }
 
+func TestReadAndLaterStayApart(t *testing.T) {
+	store := openTestDB(t)
+	if _, err := store.InsertSource(model.Source{
+		ID: "src_m", Name: "Chrome", SourceType: "manual", Folder: "Blogs",
+		DefaultOpenMode: "reader", DefaultQueue: "later", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	readAt := "2026-12-02T00:00:00Z"
+	write := ItemWrite{
+		ID: "item_a", SourceID: "src_m", ExternalID: "a",
+		CanonicalURL: "https://example.com/a", Title: "A",
+		PublishedAt: "2026-12-01T00:00:00Z", PublishedDay: "2026-12-01",
+		OpenMode: "reader", ActionURL: "https://example.com/a",
+		PlainText: "a", Metadata: json.RawMessage(`{"kind":"generic"}`),
+	}
+	item, err := store.InsertItem(write, &model.InitialState{InLater: &yes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateOf := func() model.UserItemState {
+		t.Helper()
+		_, _, state, _, err := store.GetItem(item.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	if s := stateOf(); !s.InLater || s.ReadAt != nil {
+		t.Fatalf("saved: %+v", s)
+	}
+
+	// Marking read takes the item out of Later.
+	if s, err := store.PatchState(item.ID, StatePatch{ReadAtSet: true, ReadAt: &readAt}); err != nil || s.InLater || s.SavedAt != nil || s.ReadAt == nil {
+		t.Fatalf("mark read: %+v %v", s, err)
+	}
+	// Saving to Later clears read.
+	if s, err := store.PatchState(item.ID, StatePatch{InLater: &yes}); err != nil || !s.InLater || s.ReadAt != nil {
+		t.Fatalf("move to later: %+v %v", s, err)
+	}
+	// An ingest that marks read (the extension's Read now) also leaves Later.
+	if _, err := store.UpdateItem(item.ID, write, &model.InitialState{ReadAt: &readAt}); err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(); s.InLater || s.ReadAt == nil {
+		t.Fatalf("read now: %+v", s)
+	}
+	// A new item that arrives both saved and read is read.
+	second := write
+	second.ID, second.ExternalID, second.CanonicalURL = "item_b", "b", "https://example.com/b"
+	both, err := store.InsertItem(second, &model.InitialState{InLater: &yes, ReadAt: &readAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, s, _, _ := store.GetItem(both.ID); s.InLater || s.ReadAt == nil {
+		t.Fatalf("new read item: %+v", s)
+	}
+
+	// Rows from before the rule that are both are settled on startup: read wins.
+	if _, err := store.SQL.Exec(`UPDATE user_item_state SET in_later = 1, saved_at = ?, read_at = ? WHERE item_id = ?`, readAt, readAt, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(); s.InLater || s.SavedAt != nil || s.ReadAt == nil {
+		t.Fatalf("migrated: %+v", s)
+	}
+}
+
 func countQuery(t *testing.T, store *Store, query string, args ...any) int {
 	t.Helper()
 	var n int

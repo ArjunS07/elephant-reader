@@ -73,8 +73,9 @@ function updateState(
   settleState(id, previous, api.patchState(id, requestPatch))
 }
 
+// Read and Later are exclusive; the server enforces the same rule.
 function markRead(id: string) {
-  updateState(id, { readAt: new Date().toISOString() })
+  updateState(id, { readAt: new Date().toISOString(), inLater: false, savedAt: null }, { readAt: new Date().toISOString() })
 }
 
 function markUnread(id: string) {
@@ -83,7 +84,7 @@ function markUnread(id: string) {
 
 function saveLater(id: string) {
   const current = states[id] ?? EMPTY
-  updateState(id, { inLater: true, savedAt: current.savedAt ?? new Date().toISOString() }, { inLater: true })
+  updateState(id, { inLater: true, savedAt: current.savedAt ?? new Date().toISOString(), readAt: null }, { inLater: true, readAt: null })
 }
 
 function removeLater(id: string) {

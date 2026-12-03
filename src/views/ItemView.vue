@@ -80,8 +80,14 @@
     </div>
 
     <div v-if="detail && state" class="reader-actions">
-      <button type="button" @click="toggleLater">{{ state.inLater ? 'Remove from later' : 'Read later' }}</button>
-      <button type="button" class="primary-action" @click="toggleRead">{{ state.readAt ? 'Mark unread' : 'Mark read' }}</button>
+      <template v-if="state.readAt">
+        <button type="button" class="primary-action" @click="library.saveLater(detail.item.id)">Move to Later</button>
+        <button type="button" @click="library.markUnread(detail.item.id)">Mark unread</button>
+      </template>
+      <template v-else>
+        <button type="button" @click="toggleLater">{{ state.inLater ? 'Remove from Later' : 'Read later' }}</button>
+        <button type="button" class="primary-action" @click="library.markRead(detail.item.id)">Mark read</button>
+      </template>
     </div>
   </main>
 </template>
