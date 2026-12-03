@@ -52,42 +52,33 @@ function findQuote(text: string, quote: string, prefix: string, suffix: string):
   return { start: best, end: best + quote.length }
 }
 
-function rangeFromOffsets(nodes: IndexedText[], start: number, end: number): Range | null {
-  let startNode: Text | null = null
-  let startOffset = 0
-  let endNode: Text | null = null
-  let endOffset = 0
+// Wrap every text node the highlight covers in its own <mark>, splitting the
+// first and last at the highlight's edges. Elements are never moved, so a
+// highlight that starts a paragraph, crosses paragraphs, or runs through a
+// link or <em> stays inline. (Wrapping one Range in a single <mark> used to
+// fall back to extractContents, which pulled whole <p>s into the inline mark:
+// the text broke onto its own line and no background was painted.)
+function wrap(nodes: IndexedText[], start: number, end: number, id: string, color: Highlight['color']): HTMLElement[] {
+  const marks: HTMLElement[] = []
   for (const entry of nodes) {
+    const nodeStart = entry.start
     const nodeEnd = entry.start + entry.node.data.length
-    if (!startNode && start >= entry.start && start <= nodeEnd) {
-      startNode = entry.node
-      startOffset = start - entry.start
-    }
-    if (!endNode && end >= entry.start && end <= nodeEnd) {
-      endNode = entry.node
-      endOffset = end - entry.start
-    }
+    if (nodeEnd <= start || nodeStart >= end) continue
+    const from = Math.max(start, nodeStart) - nodeStart
+    const to = Math.min(end, nodeEnd) - nodeStart
+    if (!entry.node.data.slice(from, to).trim()) continue
+    let text = entry.node
+    if (to < text.data.length) text.splitText(to)
+    if (from > 0) text = text.splitText(from)
+    const mark = document.createElement('mark')
+    mark.className = 'quote-mark'
+    mark.dataset.hid = id
+    mark.dataset.color = color
+    text.parentNode?.insertBefore(mark, text)
+    mark.appendChild(text)
+    marks.push(mark)
   }
-  if (!startNode || !endNode) return null
-  const range = document.createRange()
-  range.setStart(startNode, startOffset)
-  range.setEnd(endNode, endOffset)
-  return range
-}
-
-function wrap(range: Range, id: string, color: Highlight['color']): HTMLElement {
-  const mark = document.createElement('mark')
-  mark.className = 'quote-mark'
-  mark.dataset.hid = id
-  mark.dataset.color = color
-  try {
-    range.surroundContents(mark)
-  } catch {
-    const contents = range.extractContents()
-    mark.appendChild(contents)
-    range.insertNode(mark)
-  }
-  return mark
+  return marks
 }
 
 export function layoutNotes(root: HTMLElement) {
@@ -126,9 +117,11 @@ export function applyHighlights(root: HTMLElement, highlights: Highlight[]) {
   located.sort((a, b) => b.start - a.start)
   for (const entry of located) {
     const { nodes } = collectText(root)
-    const range = rangeFromOffsets(nodes, entry.start, entry.end)
-    if (!range) continue
-    const mark = wrap(range, entry.highlight.id, entry.highlight.color || 'amber')
+    const marks = wrap(nodes, entry.start, entry.end, entry.highlight.id, entry.highlight.color || 'amber')
+    // The note badge sits after the last piece; the margin note lines up with the first.
+    const mark = marks.at(-1)
+    const first = marks[0]
+    if (!mark || !first) continue
     const noteText = entry.highlight.note.trim()
     if (!noteText) continue
     const noteNumber = String(located.length - located.indexOf(entry)).padStart(2, '0')
@@ -150,7 +143,7 @@ export function applyHighlights(root: HTMLElement, highlights: Highlight[]) {
     edit.type = 'button'
     edit.textContent = 'Edit'
     note.append(copy, edit)
-    const block = mark.closest('p, li, blockquote, h1, h2, h3')
+    const block = first.closest('p, li, blockquote, h1, h2, h3')
     if (block) block.appendChild(note)
     else mark.insertAdjacentElement('afterend', note)
   }
