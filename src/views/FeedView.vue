@@ -82,9 +82,8 @@ async function load() {
     feedCache.set(key, next)
     const canonicalKey = JSON.stringify({ day: next.day, filter: filter.value, source: sourceId.value })
     feedCache.set(canonicalKey, next)
-    if (!day.value && next.day) {
-      await router.replace({ name: 'feed', params: { day: next.day }, query: route.query })
-    }
+    // /feed stays a plain URL that always shows the newest day, so a bookmark
+    // or pinned tab never freezes on the day it was saved.
   } catch (reason) {
     if (id === requestId) error.value = reason instanceof Error ? reason.message : 'Could not load the feed'
   } finally {
@@ -101,7 +100,9 @@ function setFilter(name: string) {
 }
 
 function goDay(nextDay: string) {
-  void router.push({ name: 'feed', params: { day: nextDay }, query: route.query })
+  // The newest day lives at plain /feed; only older days get a dated URL.
+  const latest = nextDay === data.value?.latest
+  void router.push({ name: 'feed', params: { day: latest ? undefined : nextDay }, query: route.query })
 }
 
 watch(() => route.fullPath, load, { immediate: true })
