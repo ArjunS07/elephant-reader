@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,11 +33,6 @@ FROM items i
 JOIN sources src ON src.id = i.source_id
 LEFT JOIN user_item_state st ON st.item_id = i.id
 `
-
-type filter struct {
-	Folder   string
-	SourceID string
-}
 
 func (s *Store) UpsertSource(src model.Source) (model.Source, error) {
 	now := Now()
@@ -328,9 +324,6 @@ func (s *Store) DeleteByExternalIDPrefixExcept(prefix string, keep []string) (in
 	like := prefix + "%"
 	var deleted int64
 	err := s.withTx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`PRAGMA foreign_keys=ON`); err != nil {
-			return err
-		}
 		args := []any{like}
 		notIn := ""
 		if len(kept) > 0 {
@@ -395,10 +388,6 @@ SELECT id FROM sources WHERE source_type = 'manual' AND default_queue = 'later' 
 		Enabled:         true,
 		Config:          map[string]any{},
 	})
-}
-
-func (s *Store) FindItemID(sourceID, externalID, canonical string) (string, error) {
-	return findItemID(s.SQL, sourceID, externalID, canonical)
 }
 
 type rowQuery interface {
@@ -1023,10 +1012,7 @@ WHERE last_fetched_at IS NOT NULL AND last_fetched_at != ''
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, raw.String)
 	if err != nil {
-		parsed, err = time.Parse(time.RFC3339, raw.String)
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	return &parsed, nil
 }
@@ -1151,12 +1137,8 @@ func decorateItem(item *model.Item) {
 		DiscussionQuotes []model.DiscussionQuote `json:"discussionQuotes"`
 	}
 	_ = json.Unmarshal(item.Metadata, &extra)
-	if item.TractionNote == "" {
-		item.TractionNote = extra.TractionNote
-	}
-	if len(item.DiscussionQuotes) == 0 && len(extra.DiscussionQuotes) > 0 {
-		item.DiscussionQuotes = extra.DiscussionQuotes
-	}
+	item.TractionNote = extra.TractionNote
+	item.DiscussionQuotes = extra.DiscussionQuotes
 }
 
 func stateFromInitial(initial *model.InitialState, now string) (int, sql.NullString, sql.NullString, float64) {
@@ -1332,13 +1314,7 @@ func Days(counts map[string]int) (earliest, latest string, days []string) {
 	if len(days) == 0 {
 		return "", "", nil
 	}
-	for i := 1; i < len(days); i++ {
-		j := i
-		for j > 0 && days[j] < days[j-1] {
-			days[j], days[j-1] = days[j-1], days[j]
-			j--
-		}
-	}
+	slices.Sort(days)
 	return days[0], days[len(days)-1], days
 }
 
@@ -1355,24 +1331,11 @@ func NeighborDays(days []string, day string) (prev, next *string) {
 	return prev, next
 }
 
+// MinPoints is the Hacker News score threshold in a source's config.
+// Config is decoded from JSON, so numbers arrive as float64.
 func MinPoints(config map[string]any) int {
-	if config == nil {
-		return 50
-	}
-	switch v := config["minPoints"].(type) {
-	case float64:
-		if v > 0 {
-			return int(v)
-		}
-	case int:
-		if v > 0 {
-			return v
-		}
-	case json.Number:
-		n, _ := v.Int64()
-		if n > 0 {
-			return int(n)
-		}
+	if v, ok := config["minPoints"].(float64); ok && v > 0 {
+		return int(v)
 	}
 	return 50
 }

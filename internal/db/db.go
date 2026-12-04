@@ -22,7 +22,7 @@ func Open(path string, loc *time.Location) (*Store, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)"
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
 	sqlDB, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -41,9 +41,6 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) Migrate() error {
-	if _, err := s.SQL.Exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;`); err != nil {
-		return err
-	}
 	body, err := schemaFS.ReadFile("schema.sql")
 	if err != nil {
 		return err
@@ -68,9 +65,6 @@ func (s *Store) Migrate() error {
 	// Existing databases created a global UNIQUE index on items.canonical_url.
 	// Drop it on every startup; the statement is a no-op once the index is gone.
 	if _, err := s.SQL.Exec(`DROP INDEX IF EXISTS items_canonical_url`); err != nil {
-		return err
-	}
-	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS items_source_canonical ON items(source_id, canonical_url)`); err != nil {
 		return err
 	}
 	if err := s.relaxFontCheck(); err != nil {
@@ -174,9 +168,6 @@ func (s *Store) rebuildFTSOnce() error {
 // by items.rowid. user_item_state and highlights follow items via ON DELETE CASCADE.
 // The statement matches nothing on a clean database and is safe to repeat.
 func (s *Store) purgeYouTubeShorts() error {
-	if _, err := s.SQL.Exec(`PRAGMA foreign_keys=ON`); err != nil {
-		return err
-	}
 	const match = `canonical_url LIKE '%/shorts/%' OR action_url LIKE '%/shorts/%'`
 	return s.withTx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM items_fts WHERE rowid IN (SELECT rowid FROM items WHERE ` + match + `)`); err != nil {

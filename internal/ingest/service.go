@@ -409,7 +409,7 @@ func (s *Service) runSync(ctx context.Context, sourceID string, track bool) (Syn
 			return SyncResult{}, err
 		}
 		for _, source := range all {
-			if source.Enabled && fetchable(source) {
+			if source.Enabled {
 				sources = append(sources, source)
 			}
 		}
@@ -731,7 +731,7 @@ func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt str
 			found = true
 			break
 		}
-		if err != db.ErrNotFound {
+		if !errors.Is(err, db.ErrNotFound) {
 			return model.IngestResult{}, err
 		}
 	}
@@ -781,15 +781,10 @@ func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt str
 	})
 }
 
+// fetchable reports whether sync has anything to fetch for a source:
+// Hacker News always, everything else only with a feed URL.
 func fetchable(source model.Source) bool {
-	switch source.SourceType {
-	case "hn":
-		return true
-	case "rss", "podcast", "youtube":
-		return strings.TrimSpace(source.FeedURL) != ""
-	default:
-		return strings.TrimSpace(source.FeedURL) != ""
-	}
+	return source.SourceType == "hn" || strings.TrimSpace(source.FeedURL) != ""
 }
 
 func mergeMetadata(raw json.RawMessage, traction string, quotes []model.DiscussionQuote) (json.RawMessage, error) {

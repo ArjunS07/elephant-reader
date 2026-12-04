@@ -80,21 +80,21 @@ func TestCanonicalURLIsPerSource(t *testing.T) {
 		t.Fatalf("same-source distinct guid collapsed: %+v %v", third, err)
 	}
 
-	got, err := store.FindItemID("src_hn", "hn-1", link)
+	got, err := findItemID(store.SQL, "src_hn", "hn-1", link)
 	if err != nil || got != first.ID {
 		t.Fatalf("external id lookup %s %v", got, err)
 	}
-	if _, err := store.FindItemID("src_digest", "hn-1", link); err != ErrNotFound {
+	if _, err := findItemID(store.SQL, "src_digest", "hn-1", link); err != ErrNotFound {
 		t.Fatalf("cross-source external id: %v", err)
 	}
-	if _, err := store.FindItemID("src_hn", "missing-guid", link); err != ErrNotFound {
+	if _, err := findItemID(store.SQL, "src_hn", "missing-guid", link); err != ErrNotFound {
 		t.Fatalf("distinct guid fell back to shared url: %v", err)
 	}
-	byURL, err := store.FindItemID("src_digest", "", link)
+	byURL, err := findItemID(store.SQL, "src_digest", "", link)
 	if err != nil || byURL != second.ID {
 		t.Fatalf("same-source url fallback %s %v", byURL, err)
 	}
-	if _, err := store.FindItemID("src_other", "", link); err != ErrNotFound {
+	if _, err := findItemID(store.SQL, "src_other", "", link); err != ErrNotFound {
 		t.Fatalf("url fallback crossed sources: %v", err)
 	}
 

@@ -22,11 +22,6 @@ type Source struct {
 	UpdatedAt       string         `json:"updatedAt"`
 }
 
-type PaperLink struct {
-	Label string `json:"label"`
-	URL   string `json:"url"`
-}
-
 type QuoteReply struct {
 	Text     string `json:"text"`
 	URL      string `json:"url,omitempty"`
@@ -182,16 +177,4 @@ func ValidWidth(v string) bool {
 
 func ValidAlign(v string) bool {
 	return v == "left" || v == "center"
-}
-
-func DefaultPreferences(now string) Preferences {
-	return Preferences{
-		Theme:       "warm",
-		FontFamily:  "inter",
-		FontSize:    18,
-		LineHeight:  1.65,
-		ColumnWidth: "standard",
-		Align:       "left",
-		UpdatedAt:   now,
-	}
 }

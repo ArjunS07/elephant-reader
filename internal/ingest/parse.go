@@ -424,7 +424,7 @@ func cdnHost(host string) bool {
 		"pippa.io",
 	}
 	for _, marker := range markers {
-		if host == marker || strings.HasSuffix(host, "."+marker) || strings.Contains(host, marker) {
+		if strings.Contains(host, marker) {
 			return true
 		}
 	}
@@ -656,7 +656,7 @@ func canonicalZone(token string) (string, bool) {
 			return "", false
 		}
 	}
-	if len(upper) < 1 || len(upper) > 5 {
+	if len(upper) > 5 {
 		return "", false
 	}
 	if upper == "UT" {
