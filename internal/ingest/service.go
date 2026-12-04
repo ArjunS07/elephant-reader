@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"elephant/internal/content"
 	"elephant/internal/db"
 	"elephant/internal/model"
 )
@@ -263,6 +264,16 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 	}
 	if input.ActionURL == "" {
 		input.ActionURL = input.CanonicalURL
+	}
+	if strings.TrimSpace(input.ContentHTML) != "" {
+		article, err := content.FromHTML(input.ContentHTML, input.CanonicalURL)
+		if err != nil {
+			return db.PreparedItem{}, fmt.Errorf("contentHtml: %w", err)
+		}
+		input.ContentMarkdown = article.Markdown
+		if strings.TrimSpace(input.PlainText) == "" {
+			input.PlainText = article.Text
+		}
 	}
 	meta, err := mergeMetadata(input.Metadata, input.TractionNote, input.DiscussionQuotes)
 	if err != nil {
@@ -741,10 +752,10 @@ func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt str
 	markdown := strings.TrimSpace(text)
 	plain := PlainFromMarkdown(markdown)
 	if strings.TrimSpace(htmlBody) != "" {
-		md, extracted := HTMLToText(htmlBody)
-		if strings.TrimSpace(md) != "" {
-			markdown = md
-			plain = extracted
+		// Email is a whole page: extract the letter from the layout and footer.
+		if article, err := content.FromPage(htmlBody, ""); err == nil && article.Markdown != "" {
+			markdown = article.Markdown
+			plain = article.Text
 		}
 	}
 	if strings.TrimSpace(subject) == "" {

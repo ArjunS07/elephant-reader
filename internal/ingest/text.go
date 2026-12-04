@@ -2,116 +2,53 @@ package ingest
 
 import (
 	"encoding/json"
-	"html"
 	"regexp"
 	"strings"
-	"unicode"
 )
 
 var (
-	tagRE     = regexp.MustCompile(`(?is)<[^>]+>`)
-	scriptRE  = regexp.MustCompile(`(?is)<script[\s\S]*?</script>|<style[\s\S]*?</style>`)
-	articleRE = regexp.MustCompile(`(?is)<article[\s\S]*?</article>`)
-	mainRE    = regexp.MustCompile(`(?is)<main[\s\S]*?</main>`)
-	bodyRE    = regexp.MustCompile(`(?is)<body[\s\S]*?</body>`)
-	linkRE    = regexp.MustCompile(`(?is)<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)</a>`)
-	mdLinkRE  = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
-	codeRE    = regexp.MustCompile("(?s)```[\\s\\S]*?```")
-	inlineRE  = regexp.MustCompile("`([^`]+)`")
-	urlRE     = regexp.MustCompile(`https?://\S+`)
-	privacyRE = regexp.MustCompile(`(?i)\bsee\s+\S+\s+for\s+privacy(?:\s+and\s+opt-out)?\s+information\.?`)
-	headingRE = regexp.MustCompile(`(?i)<h([1-6])[^>]*>`)
-	imageRE   = regexp.MustCompile(`!\[[^\]]*]\([^)]*\)`)
-	mdHeadRE  = regexp.MustCompile(`(?m)^#{1,6}\s+`)
-	mdQuoteRE = regexp.MustCompile(`(?m)^>\s?`)
-	mdListRE  = regexp.MustCompile(`(?m)^[-*]\s+`)
+	mdLinkRE    = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
+	codeRE      = regexp.MustCompile("(?s)```[\\s\\S]*?```")
+	inlineRE    = regexp.MustCompile("`([^`]+)`")
+	urlRE       = regexp.MustCompile(`https?://\S+`)
+	privacyRE   = regexp.MustCompile(`(?i)\bsee\s+\S+\s+for\s+privacy(?:\s+and\s+opt-out)?\s+information\.?`)
+	imageRE     = regexp.MustCompile(`!\[[^\]]*]\([^)]*\)`)
+	mdHeadRE    = regexp.MustCompile(`(?m)^#{1,6}\s+`)
+	mdQuoteRE   = regexp.MustCompile(`(?m)^>\s?`)
+	mdListRE    = regexp.MustCompile(`(?m)^(?:[-*+]|\d+[.)])\s+`)
+	strongRE    = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
+	emRE        = regexp.MustCompile(`\*([^*\n]+)\*`)
+	underlineRE = regexp.MustCompile(`(^|\W)_{1,2}([^_\n]+?)_{1,2}(\W|$)`)
+	strikeRE    = regexp.MustCompile(`~~([^~\n]+)~~`)
+	escapeRE    = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~>])")
+	escapedRE   = regexp.MustCompile(`[\x{E000}-\x{E07F}]`)
 )
 
-func HTMLToText(source string) (markdown string, plain string) {
-	fragment := source
-	if match := articleRE.FindString(source); match != "" {
-		fragment = match
-	} else if match := mainRE.FindString(source); match != "" {
-		fragment = match
-	} else if match := bodyRE.FindString(source); match != "" {
-		fragment = match
-	}
-	fragment = scriptRE.ReplaceAllString(fragment, " ")
-	fragment = linkRE.ReplaceAllStringFunc(fragment, func(tag string) string {
-		parts := linkRE.FindStringSubmatch(tag)
-		if len(parts) < 3 {
-			return tag
-		}
-		label := strings.TrimSpace(plainFragment(parts[2]))
-		if label == "" {
-			label = parts[1]
-		}
-		return "[" + label + "](" + parts[1] + ")"
-	})
-	replacer := strings.NewReplacer(
-		"<br>", "\n",
-		"<br/>", "\n",
-		"<br />", "\n",
-		"</p>", "\n\n",
-		"</div>", "\n\n",
-		"</h1>", "\n\n",
-		"</h2>", "\n\n",
-		"</h3>", "\n\n",
-		"</h4>", "\n\n",
-		"</h5>", "\n\n",
-		"</h6>", "\n\n",
-		"</li>", "\n",
-		"</blockquote>", "\n\n",
-		"<li>", "- ",
-		"<blockquote>", "> ",
-	)
-	fragment = replacer.Replace(fragment)
-	// The reader renders "## " and "### " headings (src/lib/markdown.ts).
-	fragment = headingRE.ReplaceAllStringFunc(fragment, func(tag string) string {
-		if level := headingRE.FindStringSubmatch(tag)[1]; level == "1" || level == "2" {
-			return "\n\n## "
-		}
-		return "\n\n### "
-	})
-	fragment = tagRE.ReplaceAllString(fragment, "")
-	fragment = html.UnescapeString(fragment)
-	lines := strings.Split(fragment, "\n")
-	var cleaned []string
-	blank := false
-	for _, line := range lines {
-		line = strings.TrimRightFunc(line, unicode.IsSpace)
-		line = strings.TrimSpace(line)
-		if line == "" {
-			if !blank && len(cleaned) > 0 {
-				cleaned = append(cleaned, "")
-			}
-			blank = true
-			continue
-		}
-		blank = false
-		cleaned = append(cleaned, line)
-	}
-	markdown = strings.TrimSpace(strings.Join(cleaned, "\n"))
-	plain = PlainFromMarkdown(markdown)
-	return markdown, plain
+// Backslash-escaped characters are held as private-use runes while the
+// markdown is stripped, so an escaped \* is not taken for emphasis.
+func protectEscapes(text string) string {
+	return escapeRE.ReplaceAllStringFunc(text, func(m string) string { return string(rune(0xE000 + int(m[1]))) })
 }
 
-func plainFragment(source string) string {
-	source = scriptRE.ReplaceAllString(source, " ")
-	source = tagRE.ReplaceAllString(source, " ")
-	return strings.Join(strings.Fields(html.UnescapeString(source)), " ")
+func restoreEscapes(text string) string {
+	return escapedRE.ReplaceAllStringFunc(text, func(m string) string { return string(rune([]rune(m)[0] - 0xE000)) })
 }
 
 func PlainFromMarkdown(source string) string {
 	text := codeRE.ReplaceAllString(source, " ")
+	text = protectEscapes(text)
 	text = inlineRE.ReplaceAllString(text, "$1")
 	text = imageRE.ReplaceAllString(text, " ")
 	text = mdLinkRE.ReplaceAllString(text, "$1")
 	text = mdHeadRE.ReplaceAllString(text, "")
 	text = mdQuoteRE.ReplaceAllString(text, "")
 	text = mdListRE.ReplaceAllString(text, "")
-	text = strings.ReplaceAll(text, "*", "")
-	text = strings.ReplaceAll(text, "_", "")
+	// Strip emphasis markers, not every * and _: snake_case and 2*3 stay intact.
+	text = strongRE.ReplaceAllString(text, "$1")
+	text = emRE.ReplaceAllString(text, "$1")
+	text = underlineRE.ReplaceAllString(text, "$1$2$3")
+	text = strikeRE.ReplaceAllString(text, "$1")
+	text = restoreEscapes(text)
 	return strings.Join(strings.Fields(text), " ")
 }
 

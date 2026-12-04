@@ -112,17 +112,20 @@ type InitialState struct {
 }
 
 type IngestItem struct {
-	ID               string            `json:"id,omitempty"`
-	SourceID         string            `json:"sourceId,omitempty"`
-	ExternalID       string            `json:"externalId,omitempty"`
-	CanonicalURL     string            `json:"canonicalUrl"`
-	DiscussionURL    string            `json:"discussionUrl,omitempty"`
-	Title            string            `json:"title"`
-	Author           string            `json:"author,omitempty"`
-	PublishedAt      string            `json:"publishedAt,omitempty"`
-	OpenMode         string            `json:"openMode,omitempty"`
-	ActionURL        string            `json:"actionUrl,omitempty"`
-	ContentMarkdown  string            `json:"contentMarkdown,omitempty"`
+	ID              string `json:"id,omitempty"`
+	SourceID        string `json:"sourceId,omitempty"`
+	ExternalID      string `json:"externalId,omitempty"`
+	CanonicalURL    string `json:"canonicalUrl"`
+	DiscussionURL   string `json:"discussionUrl,omitempty"`
+	Title           string `json:"title"`
+	Author          string `json:"author,omitempty"`
+	PublishedAt     string `json:"publishedAt,omitempty"`
+	OpenMode        string `json:"openMode,omitempty"`
+	ActionURL       string `json:"actionUrl,omitempty"`
+	ContentMarkdown string `json:"contentMarkdown,omitempty"`
+	// ContentHTML is article HTML to convert into ContentMarkdown on ingest.
+	// It replaces ContentMarkdown when both are sent.
+	ContentHTML      string            `json:"contentHtml,omitempty"`
 	PlainText        string            `json:"plainText,omitempty"`
 	Excerpt          string            `json:"excerpt,omitempty"`
 	TractionNote     string            `json:"tractionNote,omitempty"`

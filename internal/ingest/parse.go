@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"elephant/internal/content"
 	"elephant/internal/model"
 )
 
@@ -310,7 +311,9 @@ func EntriesToItems(source model.Source, entries []FeedEntry) []model.IngestItem
 				external = link
 			}
 		}
-		markdown, plain := HTMLToText(entry.HTML)
+		// A conversion error leaves the item without content; the title stands in.
+		article, _ := content.FromHTML(entry.HTML, link)
+		markdown, plain := article.Markdown, article.Text
 		if plain == "" {
 			plain = strings.TrimSpace(entry.Title)
 		}

@@ -89,6 +89,7 @@ npm run build
 - `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync
 - `internal/api` is the `/v1` HTTP API and the SPA fallback
 - `internal/ingest` upserts items, parses feeds, and accepts newsletter mail
+- `internal/content` converts article HTML to the stored markdown (CommonMark with tables) for feeds, newsletters, the extension, and imports. Fixtures and expected output are in `internal/content/testdata`; after a deliberate change run `go test ./internal/content -update` and review the diff
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
 - `src/api.ts` is the only frontend call into `/v1`
 - `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`

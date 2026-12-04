@@ -550,13 +550,16 @@ func openParseDB(t *testing.T) *db.Store {
 	return store
 }
 
-func TestHTMLToTextHeadings(t *testing.T) {
-	markdown, plain := HTMLToText(`<article><h2 class="title">Section one</h2><p>Body text.</p><h4>Detail</h4><p>More.</p></article>`)
-	want := "## Section one\n\nBody text.\n\n### Detail\n\nMore."
-	if markdown != want {
-		t.Fatalf("markdown = %q, want %q", markdown, want)
+func TestPlainFromMarkdown(t *testing.T) {
+	cases := map[string]string{
+		"Some **bold**, *italic* and `x_y` with snake_case_name.":      "Some bold, italic and x_y with snake_case_name.",
+		"## Title\n\n1. one\n2. two\n- three\n\n> quote _under_ way":     "Title one two three quote under way",
+		"~~gone~~ \\*literal\\* [link](https://x.y) ![img](https://i)": "gone *literal* link",
+		"a\\_b and \\[x\\]": "a_b and [x]",
 	}
-	if plain != "Section one Body text. Detail More." {
-		t.Fatalf("plain = %q", plain)
+	for in, want := range cases {
+		if got := PlainFromMarkdown(in); got != want {
+			t.Errorf("PlainFromMarkdown(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

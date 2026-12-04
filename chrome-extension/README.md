@@ -6,7 +6,7 @@ Send the page you're on to elephant, to read later or to read now.
 - **Read now** saves the page under Read and opens it in elephant's reader in the next tab. From the reader, **Move to Later** puts it back in Later.
 - **Undo** in the popup takes a just-saved page back out of Later.
 
-The page is cleaned up with Mozilla Readability in the tab, turned into the markdown subset `src/lib/markdown.ts` renders, and sent to `POST /v1/ingest`. Saved pages land in the `Chrome` manual source (`src_chrome`, created on first save if missing) and open in the reader. When the article text can't be read (PDFs, the Chrome Web Store, very short pages) the link is saved and opens externally. Saving the same URL again updates the existing item.
+The page is cleaned up with Mozilla Readability in the tab, and the cleaned HTML is sent to `POST /v1/ingest` as `contentHtml`. The server converts it to markdown with the same code as feeds and newsletters (`internal/content`). Saved pages land in the `Chrome` manual source (`src_chrome`, created on first save if missing) and open in the reader. When the article text can't be read (PDFs, the Chrome Web Store, very short pages) the link is saved and opens externally. Saving the same URL again updates the existing item.
 
 ## Install
 
@@ -32,7 +32,7 @@ Shortcuts can be changed at `chrome://extensions/shortcuts`. Shortcut and right-
 ## How it works
 
 - `background.js` is the service worker. It captures the tab, calls the API, and keeps working after the popup closes.
-- `extract.js` runs in the tab after `vendor/Readability.js` (Apache 2.0, v0.6.0) and returns title, author, site, description, and markdown. Tracking parameters (`utm_*`, `fbclid`, …) are stripped from the URL. The page's canonical URL is used when it points at the same site.
+- `extract.js` runs in the tab after `vendor/Readability.js` (Apache 2.0, v0.6.0) and returns title, author, site, description, and the cleaned article HTML. Tracking parameters (`utm_*`, `fbclid`, …) are stripped from the URL. The page's canonical URL is used when it points at the same site.
 - `lib/api.js` holds settings and the `/v1` client. Requests use `Authorization: Bearer <token>` and never send cookies. The token is in `chrome.storage.local`, so it is not synced to other Chrome profiles.
 - Permissions: `activeTab` and `scripting` read the current tab only when you save it. There is no access to other sites. `storage` keeps settings, and `contextMenus` adds the right-click items. Host access is the elephant server only.
 - The popup and settings page use the app's light, warm, and dark tokens and follow the theme saved in elephant's preferences.
