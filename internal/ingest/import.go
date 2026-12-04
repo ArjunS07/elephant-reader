@@ -113,7 +113,7 @@ func DetectFormat(name, hint string, data []byte) string {
 		return "opml"
 	}
 	trimmed := bytes.TrimSpace(data)
-	if bytes.HasPrefix(trimmed, []byte("<")) || bytes.HasPrefix(bytes.ToLower(trimmed), []byte("<?xml")) {
+	if bytes.HasPrefix(trimmed, []byte("<")) {
 		return "opml"
 	}
 	return "youtube"
@@ -170,13 +170,11 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 		name string
 		feed bool
 	}
-	var stack []frame
-	var outlines []struct {
-		name     string
-		xmlURL   string
-		overcast string
-		parent   string
+	type outline struct {
+		name, xmlURL, overcast, parent string
 	}
+	var stack []frame
+	var outlines []outline
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -211,12 +209,7 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 				}
 			}
 			if xmlURL != "" {
-				outlines = append(outlines, struct {
-					name     string
-					xmlURL   string
-					overcast string
-					parent   string
-				}{text, xmlURL, overcastID, parent})
+				outlines = append(outlines, outline{text, xmlURL, overcastID, parent})
 				stack = append(stack, frame{name: text, feed: true})
 			} else {
 				stack = append(stack, frame{name: text})
@@ -282,7 +275,6 @@ func enrichOvercast(ctx context.Context, drafts []sourceDraft, lookup func(conte
 	}
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
-	var mu sync.Mutex
 	for i := range drafts {
 		if !drafts[i].Overcast {
 			continue
@@ -295,11 +287,6 @@ func enrichOvercast(ctx context.Context, drafts []sourceDraft, lookup func(conte
 			job, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
 			itunesID, err := lookup(job, drafts[i].Name, drafts[i].FeedURL)
-			mu.Lock()
-			defer mu.Unlock()
-			if drafts[i].Config == nil {
-				drafts[i].Config = map[string]any{}
-			}
 			if err == nil && strings.TrimSpace(itunesID) != "" {
 				id := strings.TrimSpace(itunesID)
 				drafts[i].Config["itunesId"] = id

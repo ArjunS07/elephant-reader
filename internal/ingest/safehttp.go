@@ -159,42 +159,16 @@ func blockedHost(host string) bool {
 	return false
 }
 
-var blockedNets = mustCIDRs([]string{
-	"0.0.0.0/8",
-	"10.0.0.0/8",
-	"127.0.0.0/8",
-	"169.254.0.0/16",
-	"172.16.0.0/12",
-	"192.168.0.0/16",
-	"::1/128",
-	"fc00::/7",
-	"fe80::/10",
-	"fdaa::/8",
-})
+// thisNetwork is 0.0.0.0/8. IsUnspecified only matches 0.0.0.0 itself.
+var thisNetwork = &net.IPNet{IP: net.IPv4(0, 0, 0, 0), Mask: net.CIDRMask(8, 32)}
 
-func mustCIDRs(cidrs []string) []*net.IPNet {
-	out := make([]*net.IPNet, 0, len(cidrs))
-	for _, cidr := range cidrs {
-		_, network, err := net.ParseCIDR(cidr)
-		if err != nil {
-			panic(err)
-		}
-		out = append(out, network)
-	}
-	return out
-}
-
+// blockedIP rejects loopback, unspecified, link-local, and private
+// addresses. IsPrivate covers 10/8, 172.16/12, 192.168/16, and fc00::/7,
+// which includes Fly's private fdaa::/8 network.
 func blockedIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
-	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
-		return true
-	}
-	for _, network := range blockedNets {
-		if network.Contains(ip) {
-			return true
-		}
-	}
-	return false
+	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsPrivate() || thisNetwork.Contains(ip)
 }

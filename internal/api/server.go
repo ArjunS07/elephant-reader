@@ -1,12 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -389,7 +392,7 @@ func (s *Server) importSources(w http.ResponseWriter, r *http.Request) {
 	} else {
 		var err error
 		data, err = io.ReadAll(io.LimitReader(r.Body, 8<<20))
-		if err != nil || len(bytesTrimSpace(data)) == 0 {
+		if err != nil || len(bytes.TrimSpace(data)) == 0 {
 			writeError(w, http.StatusBadRequest, "empty body")
 			return
 		}
@@ -400,10 +403,6 @@ func (s *Server) importSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-func bytesTrimSpace(data []byte) []byte {
-	return []byte(strings.TrimSpace(string(data)))
 }
 
 func (s *Server) listSources(w http.ResponseWriter, _ *http.Request) {
@@ -795,22 +794,11 @@ func validDay(day string) bool {
 }
 
 func atoiDefault(v string, fallback int) int {
-	if v == "" {
+	n, err := strconv.Atoi(v)
+	if err != nil {
 		return fallback
 	}
-	n := 0
-	sign := 1
-	for _, r := range v {
-		if r == '-' && n == 0 {
-			sign = -1
-			continue
-		}
-		if r < '0' || r > '9' {
-			return fallback
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n * sign
+	return n
 }
 
 func clamp(v, min, max float64) float64 {
@@ -824,9 +812,5 @@ func clamp(v, min, max float64) float64 {
 }
 
 func roundStep(v, step float64) float64 {
-	if step == 0 {
-		return v
-	}
-	n := float64(int((v/step)+0.5)) * step
-	return n
+	return math.Round(v/step) * step
 }

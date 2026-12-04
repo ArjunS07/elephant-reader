@@ -20,6 +20,11 @@ var (
 	inlineRE  = regexp.MustCompile("`([^`]+)`")
 	urlRE     = regexp.MustCompile(`https?://\S+`)
 	privacyRE = regexp.MustCompile(`(?i)\bsee\s+\S+\s+for\s+privacy(?:\s+and\s+opt-out)?\s+information\.?`)
+	headingRE = regexp.MustCompile(`(?i)<h([1-6])[^>]*>`)
+	imageRE   = regexp.MustCompile(`!\[[^\]]*]\([^)]*\)`)
+	mdHeadRE  = regexp.MustCompile(`(?m)^#{1,6}\s+`)
+	mdQuoteRE = regexp.MustCompile(`(?m)^>\s?`)
+	mdListRE  = regexp.MustCompile(`(?m)^[-*]\s+`)
 )
 
 func HTMLToText(source string) (markdown string, plain string) {
@@ -58,7 +63,7 @@ func HTMLToText(source string) (markdown string, plain string) {
 		"<blockquote>", "> ",
 	)
 	fragment = replacer.Replace(fragment)
-	fragment = regexp.MustCompile(`(?i)<h([1-6])[^>]*>`).ReplaceAllString(fragment, "${1} ")
+	fragment = headingRE.ReplaceAllString(fragment, "${1} ")
 	fragment = tagRE.ReplaceAllString(fragment, "")
 	fragment = html.UnescapeString(fragment)
 	lines := strings.Split(fragment, "\n")
@@ -91,11 +96,11 @@ func plainFragment(source string) string {
 func PlainFromMarkdown(source string) string {
 	text := codeRE.ReplaceAllString(source, " ")
 	text = inlineRE.ReplaceAllString(text, "$1")
-	text = regexp.MustCompile(`!\[[^\]]*]\([^)]*\)`).ReplaceAllString(text, " ")
+	text = imageRE.ReplaceAllString(text, " ")
 	text = mdLinkRE.ReplaceAllString(text, "$1")
-	text = regexp.MustCompile(`(?m)^#{1,6}\s+`).ReplaceAllString(text, "")
-	text = regexp.MustCompile(`(?m)^>\s?`).ReplaceAllString(text, "")
-	text = regexp.MustCompile(`(?m)^[-*]\s+`).ReplaceAllString(text, "")
+	text = mdHeadRE.ReplaceAllString(text, "")
+	text = mdQuoteRE.ReplaceAllString(text, "")
+	text = mdListRE.ReplaceAllString(text, "")
 	text = strings.ReplaceAll(text, "*", "")
 	text = strings.ReplaceAll(text, "_", "")
 	return strings.Join(strings.Fields(text), " ")

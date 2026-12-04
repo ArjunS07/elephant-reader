@@ -34,22 +34,33 @@ JOIN sources src ON src.id = i.source_id
 LEFT JOIN user_item_state st ON st.item_id = i.id
 `
 
+const sourceColumns = `id, name, source_type, folder, default_open_mode, default_queue,
+  feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, last_error, last_status, created_at, updated_at`
+
+// encodeSource returns the config_json and enabled column values for src.
+func encodeSource(src model.Source) (string, int, error) {
+	if src.Config == nil {
+		src.Config = map[string]any{}
+	}
+	config, err := json.Marshal(src.Config)
+	if err != nil {
+		return "", 0, err
+	}
+	if src.Enabled {
+		return string(config), 1, nil
+	}
+	return string(config), 0, nil
+}
+
 func (s *Store) UpsertSource(src model.Source) (model.Source, error) {
 	now := Now()
 	if src.CreatedAt == "" {
 		src.CreatedAt = now
 	}
 	src.UpdatedAt = now
-	if src.Config == nil {
-		src.Config = map[string]any{}
-	}
-	config, err := json.Marshal(src.Config)
+	config, enabled, err := encodeSource(src)
 	if err != nil {
 		return model.Source{}, err
-	}
-	enabled := 0
-	if src.Enabled {
-		enabled = 1
 	}
 	_, err = s.SQL.Exec(`
 INSERT INTO sources (
@@ -70,7 +81,7 @@ ON CONFLICT(id) DO UPDATE SET
   config_json = excluded.config_json,
   updated_at = excluded.updated_at
 `, src.ID, src.Name, src.SourceType, src.Folder, src.DefaultOpenMode, src.DefaultQueue,
-		NullString(src.FeedURL), NullString(src.EmailAlias), string(config), enabled, nil, NullString(src.ETag), NullString(src.LastModified), src.CreatedAt, src.UpdatedAt)
+		NullString(src.FeedURL), NullString(src.EmailAlias), config, enabled, nil, NullString(src.ETag), NullString(src.LastModified), src.CreatedAt, src.UpdatedAt)
 	if err != nil {
 		return model.Source{}, err
 	}
@@ -83,16 +94,9 @@ func (s *Store) InsertSource(src model.Source) (model.Source, error) {
 		src.CreatedAt = now
 	}
 	src.UpdatedAt = now
-	if src.Config == nil {
-		src.Config = map[string]any{}
-	}
-	config, err := json.Marshal(src.Config)
+	config, enabled, err := encodeSource(src)
 	if err != nil {
 		return model.Source{}, err
-	}
-	enabled := 0
-	if src.Enabled {
-		enabled = 1
 	}
 	_, err = s.SQL.Exec(`
 INSERT INTO sources (
@@ -100,7 +104,7 @@ INSERT INTO sources (
   feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, created_at, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
 `, src.ID, src.Name, src.SourceType, src.Folder, src.DefaultOpenMode, src.DefaultQueue,
-		NullString(src.FeedURL), NullString(src.EmailAlias), string(config), enabled, NullString(src.ETag), NullString(src.LastModified), src.CreatedAt, src.UpdatedAt)
+		NullString(src.FeedURL), NullString(src.EmailAlias), config, enabled, NullString(src.ETag), NullString(src.LastModified), src.CreatedAt, src.UpdatedAt)
 	if err != nil {
 		return model.Source{}, err
 	}
@@ -108,12 +112,7 @@ INSERT INTO sources (
 }
 
 func (s *Store) ListSources() ([]model.Source, error) {
-	rows, err := s.SQL.Query(`
-SELECT id, name, source_type, folder, default_open_mode, default_queue,
-  feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, last_error, last_status, created_at, updated_at
-FROM sources
-ORDER BY name COLLATE NOCASE, id
-`)
+	rows, err := s.SQL.Query(`SELECT ` + sourceColumns + ` FROM sources ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -133,11 +132,7 @@ ORDER BY name COLLATE NOCASE, id
 }
 
 func (s *Store) GetSource(id string) (model.Source, error) {
-	row := s.SQL.QueryRow(`
-SELECT id, name, source_type, folder, default_open_mode, default_queue,
-  feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, last_error, last_status, created_at, updated_at
-FROM sources WHERE id = ?
-`, id)
+	row := s.SQL.QueryRow(`SELECT `+sourceColumns+` FROM sources WHERE id = ?`, id)
 	src, err := scanSource(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Source{}, ErrNotFound
@@ -146,11 +141,7 @@ FROM sources WHERE id = ?
 }
 
 func (s *Store) FindSourceByAlias(alias string) (model.Source, error) {
-	row := s.SQL.QueryRow(`
-SELECT id, name, source_type, folder, default_open_mode, default_queue,
-  feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, last_error, last_status, created_at, updated_at
-FROM sources WHERE lower(email_alias) = lower(?)
-`, strings.TrimSpace(alias))
+	row := s.SQL.QueryRow(`SELECT `+sourceColumns+` FROM sources WHERE lower(email_alias) = lower(?)`, strings.TrimSpace(alias))
 	src, err := scanSource(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Source{}, ErrNotFound
@@ -241,16 +232,9 @@ func (s *Store) PatchSource(id string, patch SourcePatch) (model.Source, error) 
 		current.LastStatus = deref(patch.LastStatus)
 		current.LastError = deref(patch.LastError)
 	}
-	if current.Config == nil {
-		current.Config = map[string]any{}
-	}
-	config, err := json.Marshal(current.Config)
+	config, enabled, err := encodeSource(current)
 	if err != nil {
 		return model.Source{}, err
-	}
-	enabled := 0
-	if current.Enabled {
-		enabled = 1
 	}
 	now := Now()
 	_, err = s.SQL.Exec(`
@@ -260,7 +244,7 @@ UPDATE sources SET
   last_fetched_at = ?, etag = ?, last_modified = ?, last_error = ?, last_status = ?, updated_at = ?
 WHERE id = ?
 `, current.Name, current.Folder, current.DefaultOpenMode, current.DefaultQueue,
-		NullString(current.FeedURL), NullString(current.EmailAlias), string(config), enabled,
+		NullString(current.FeedURL), NullString(current.EmailAlias), config, enabled,
 		nullablePtr(current.LastFetchedAt), NullString(current.ETag), NullString(current.LastModified),
 		NullString(current.LastError), NullString(current.LastStatus), now, id)
 	if err != nil {
@@ -494,27 +478,10 @@ func (s *Store) InsertItem(item ItemWrite, initial *model.InitialState) (model.I
 	return results[0].Item, nil
 }
 
+// UpdateItem rewrites an item through the same upsert as ingest.
 func (s *Store) UpdateItem(id string, item ItemWrite, initial *model.InitialState) (model.Item, error) {
 	item.ID = id
-	existing, err := findItemID(s.SQL, item.SourceID, item.ExternalID, "")
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return model.Item{}, err
-	}
-	if existing == "" {
-		existing = id
-	}
-	var created bool
-	err = s.withTx(func(tx *sql.Tx) error {
-		var err error
-		existing, created, err = upsertTx(tx, PreparedItem{Write: item, Initial: initial})
-		return err
-	})
-	if err != nil {
-		return model.Item{}, err
-	}
-	_ = created
-	got, _, _, _, err := s.GetItem(existing)
-	return got, err
+	return s.InsertItem(item, initial)
 }
 
 func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
@@ -546,45 +513,29 @@ func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
 			if _, err := tx.Exec(`UPDATE items SET content_hash = ? WHERE id = ? AND (content_hash IS NULL OR content_hash != ?)`, hash, existing, hash); err != nil {
 				return "", false, err
 			}
-			if item.Initial != nil {
-				if _, err := tx.Exec(`
-INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, updated_at)
-VALUES (?, 0, NULL, NULL, 0, ?)
-ON CONFLICT(item_id) DO NOTHING
-`, existing, now); err != nil {
-					return "", false, err
-				}
-				if err := applyInitialTx(tx, existing, item.Initial, now); err != nil {
-					return "", false, err
-				}
-			}
-			return existing, false, nil
-		}
-		if _, err := tx.Exec(`
+		} else {
+			if _, err := tx.Exec(`
 UPDATE items SET
   discussion_url = ?, title = ?, author = ?, published_at = ?, published_day = ?,
   open_mode = ?, action_url = ?, content_markdown = ?, plain_text = ?, excerpt = ?,
   metadata_json = ?, content_hash = ?, updated_at = ?
 WHERE id = ?
 `, NullString(write.DiscussionURL), write.Title, write.Author, write.PublishedAt, write.PublishedDay,
-			write.OpenMode, write.ActionURL, NullString(write.ContentMarkdown), write.PlainText, NullString(write.Excerpt),
-			string(write.Metadata), hash, now, existing); err != nil {
-			return "", false, err
+				write.OpenMode, write.ActionURL, NullString(write.ContentMarkdown), write.PlainText, NullString(write.Excerpt),
+				string(write.Metadata), hash, now, existing); err != nil {
+				return "", false, err
+			}
+			if err := reindexTx(tx, existing); err != nil {
+				return "", false, err
+			}
 		}
-		if _, err := tx.Exec(`
-INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, updated_at)
-VALUES (?, 0, NULL, NULL, 0, ?)
-ON CONFLICT(item_id) DO NOTHING
-`, existing, now); err != nil {
+		if err := ensureStateTx(tx, existing, now); err != nil {
 			return "", false, err
 		}
 		if item.Initial != nil {
 			if err := applyInitialTx(tx, existing, item.Initial, now); err != nil {
 				return "", false, err
 			}
-		}
-		if err := reindexTx(tx, existing); err != nil {
-			return "", false, err
 		}
 		return existing, false, nil
 	}
@@ -673,6 +624,16 @@ func nullEq(stored sql.NullString, value string) bool {
 	return got == value
 }
 
+// ensureStateTx creates the item's state row if it has none.
+func ensureStateTx(tx *sql.Tx, id, now string) error {
+	_, err := tx.Exec(`
+INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, updated_at)
+VALUES (?, 0, NULL, NULL, 0, ?)
+ON CONFLICT(item_id) DO NOTHING
+`, id, now)
+	return err
+}
+
 func (s *Store) PutState(id string, state model.UserItemState) error {
 	now := Now()
 	inLater := 0
@@ -710,11 +671,7 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 	}
 	now := Now()
 	err := s.withTx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`
-INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, updated_at)
-VALUES (?, 0, NULL, NULL, 0, ?)
-ON CONFLICT(item_id) DO NOTHING
-`, id, now); err != nil {
+		if err := ensureStateTx(tx, id, now); err != nil {
 			return err
 		}
 		var inLater int
@@ -1055,29 +1012,42 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
+// sourceScan receives a source's nullable columns during a scan.
+type sourceScan struct {
+	feed, alias, config, fetched, etag, modified, lastError, lastStatus sql.NullString
+	enabled                                                             int
+}
+
+// dest lists scan destinations in sourceColumns order.
+func (n *sourceScan) dest(src *model.Source) []any {
+	return []any{
+		&src.ID, &src.Name, &src.SourceType, &src.Folder, &src.DefaultOpenMode, &src.DefaultQueue,
+		&n.feed, &n.alias, &n.config, &n.enabled, &n.fetched, &n.etag, &n.modified, &n.lastError, &n.lastStatus, &src.CreatedAt, &src.UpdatedAt,
+	}
+}
+
+func (n *sourceScan) fill(src *model.Source) {
+	src.FeedURL = StringOf(n.feed)
+	src.EmailAlias = StringOf(n.alias)
+	src.Enabled = n.enabled == 1
+	src.LastFetchedAt = StringPtr(n.fetched)
+	src.ETag = StringOf(n.etag)
+	src.LastModified = StringOf(n.modified)
+	src.LastError = StringOf(n.lastError)
+	src.LastStatus = StringOf(n.lastStatus)
+	src.Config = map[string]any{}
+	if n.config.Valid && n.config.String != "" {
+		_ = json.Unmarshal([]byte(n.config.String), &src.Config)
+	}
+}
+
 func scanSource(sc scanner) (model.Source, error) {
 	var src model.Source
-	var feed, alias, config, fetched, etag, modified, lastError, lastStatus sql.NullString
-	var enabled int
-	err := sc.Scan(
-		&src.ID, &src.Name, &src.SourceType, &src.Folder, &src.DefaultOpenMode, &src.DefaultQueue,
-		&feed, &alias, &config, &enabled, &fetched, &etag, &modified, &lastError, &lastStatus, &src.CreatedAt, &src.UpdatedAt,
-	)
-	if err != nil {
+	var n sourceScan
+	if err := sc.Scan(n.dest(&src)...); err != nil {
 		return model.Source{}, err
 	}
-	src.FeedURL = StringOf(feed)
-	src.EmailAlias = StringOf(alias)
-	src.Enabled = enabled == 1
-	src.LastFetchedAt = StringPtr(fetched)
-	src.ETag = StringOf(etag)
-	src.LastModified = StringOf(modified)
-	src.LastError = StringOf(lastError)
-	src.LastStatus = StringOf(lastStatus)
-	src.Config = map[string]any{}
-	if config.Valid && config.String != "" {
-		_ = json.Unmarshal([]byte(config.String), &src.Config)
-	}
+	n.fill(&src)
 	return src, nil
 }
 
@@ -1085,20 +1055,19 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 	var item model.Item
 	var discussion, markdown, excerpt, meta sql.NullString
 	var source model.Source
-	var feed, alias, config, fetched, etag, modified, lastError, lastStatus sql.NullString
-	var enabled, inLater int
+	var src sourceScan
+	var inLater int
 	var saved, read sql.NullString
 	var progress float64
 	var count int
-	err := sc.Scan(
+	dest := []any{
 		&item.ID, &item.SourceID, &item.ExternalID, &item.CanonicalURL, &discussion,
 		&item.Title, &item.Author, &item.PublishedAt, &item.PublishedDay, &item.OpenMode, &item.ActionURL,
 		&markdown, &item.PlainText, &excerpt, &meta, &item.CreatedAt, &item.UpdatedAt,
-		&source.ID, &source.Name, &source.SourceType, &source.Folder, &source.DefaultOpenMode, &source.DefaultQueue,
-		&feed, &alias, &config, &enabled, &fetched, &etag, &modified, &lastError, &lastStatus, &source.CreatedAt, &source.UpdatedAt,
-		&inLater, &saved, &read, &progress, &count,
-	)
-	if err != nil {
+	}
+	dest = append(dest, src.dest(&source)...)
+	dest = append(dest, &inLater, &saved, &read, &progress, &count)
+	if err := sc.Scan(dest...); err != nil {
 		return model.Item{}, model.Source{}, model.UserItemState{}, 0, err
 	}
 	item.DiscussionURL = StringOf(discussion)
@@ -1110,18 +1079,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 		item.Metadata = json.RawMessage(`{"kind":"generic"}`)
 	}
 	decorateItem(&item)
-	source.FeedURL = StringOf(feed)
-	source.EmailAlias = StringOf(alias)
-	source.Enabled = enabled == 1
-	source.LastFetchedAt = StringPtr(fetched)
-	source.ETag = StringOf(etag)
-	source.LastModified = StringOf(modified)
-	source.LastError = StringOf(lastError)
-	source.LastStatus = StringOf(lastStatus)
-	source.Config = map[string]any{}
-	if config.Valid && config.String != "" {
-		_ = json.Unmarshal([]byte(config.String), &source.Config)
-	}
+	src.fill(&source)
 	state := model.UserItemState{
 		InLater:      inLater == 1,
 		SavedAt:      StringPtr(saved),
