@@ -452,10 +452,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if body.ID == "" {
-		body.ID = "src_" + strings.ReplaceAll(ingest.Slug(body.Name), "-", "")
-		if body.ID == "src_" {
-			body.ID = "src_manual"
-		}
+		body.ID = s.newSourceID(body.Name)
 	}
 	enabled := true
 	if body.Enabled != nil {
@@ -478,6 +475,22 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, source)
+}
+
+// newSourceID derives an id from the name, adding a number when a source
+// already has it ("src_hn", "src_hn2", ...).
+func (s *Server) newSourceID(name string) string {
+	base := "src_" + strings.ReplaceAll(ingest.Slug(name), "-", "")
+	if base == "src_" {
+		base = "src_manual"
+	}
+	id := base
+	for n := 2; ; n++ {
+		if _, err := s.Store.GetSource(id); errors.Is(err, db.ErrNotFound) {
+			return id
+		}
+		id = base + strconv.Itoa(n)
+	}
 }
 
 func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
