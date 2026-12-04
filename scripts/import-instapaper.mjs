@@ -149,6 +149,9 @@ function clip(text, max) {
   return `${flat.slice(0, cut > max / 2 ? cut : max - 1)}…`
 }
 
+// Items whose CSV row had no title; the fetched page's title replaces the fallback.
+const untitled = new WeakSet()
+
 export function toItems(rows) {
   const [header, ...body] = rows
   const col = Object.fromEntries(header.map((name, i) => [name.trim().toLowerCase(), i]))
@@ -189,7 +192,7 @@ export function toItems(rows) {
       metadata,
       initialState: archived ? { inLater: false, readAt: savedAt } : { inLater: true },
     }
-    if (!title) Object.defineProperty(item, 'untitled', { value: true })
+    if (!title) untitled.add(item)
     if (selection) item.excerpt = clip(selection, 600)
     const previous = byUrl.get(url)
     if (!previous || previous.publishedAt < item.publishedAt) byUrl.set(url, item)
@@ -262,17 +265,17 @@ async function enrich(item, extract) {
   const target = arxiv ? `https://arxiv.org/abs/${arxiv}` : item.canonicalUrl
   const page = await fetchHtml(target)
   if (page.error) return page.error
-  let page2
+  let article
   try {
-    page2 = extract(page.html, page.finalUrl)
+    article = extract(page.html, page.finalUrl)
   } catch (error) {
     return `extract failed: ${error.message}`
   }
-  if (page2?.title && item.untitled) item.title = clip(page2.title, 500)
-  if (page2?.author && !item.author) item.author = clip(page2.author, 200)
-  if (!item.excerpt && page2?.excerpt) item.excerpt = clip(page2.excerpt, 600)
-  if (page2?.siteName) item.metadata.siteName = page2.siteName
-  const markdown = page2?.markdown || ''
+  if (article?.title && untitled.has(item)) item.title = clip(article.title, 500)
+  if (article?.author && !item.author) item.author = clip(article.author, 200)
+  if (!item.excerpt && article?.excerpt) item.excerpt = clip(article.excerpt, 600)
+  if (article?.siteName) item.metadata.siteName = article.siteName
+  const markdown = article?.markdown || ''
   if (markdown.length < MIN_READER_CHARS) return 'no article text'
   item.contentMarkdown = markdown
   item.openMode = 'reader'

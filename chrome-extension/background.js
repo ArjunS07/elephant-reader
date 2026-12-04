@@ -67,7 +67,8 @@ function ingestBody(page, mode) {
   if (page.author) body.author = page.author
   if (page.excerpt) body.excerpt = page.excerpt.slice(0, 600)
   if (reader) body.contentMarkdown = markdown
-  // Read now files the page under Read (which also takes it out of Later).
+  // The server keeps Read and Later apart: saving to Later clears read, and
+  // Read now takes the page out of Later.
   body.initialState = mode === 'later' ? { inLater: true } : { readAt: new Date().toISOString() }
   return body
 }
@@ -78,14 +79,7 @@ async function send(page, mode, tab) {
   const response = await request('/v1/ingest', { method: 'POST', body: ingestBody(page, mode), settings })
   const item = response.items?.[0]
   if (!item) throw new ApiError(500, 'elephant did not return the saved item.')
-  if (mode === 'later') {
-    // An item already marked read stays out of Later until read_at is cleared.
-    await request(`/v1/items/${encodeURIComponent(item.id)}/state`, {
-      method: 'PATCH',
-      body: { inLater: true, readAt: null },
-      settings,
-    })
-  } else {
+  if (mode === 'read') {
     await chrome.tabs.create({
       url: itemUrl(settings.server, item.id),
       index: tab ? tab.index + 1 : undefined,
