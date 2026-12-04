@@ -910,7 +910,7 @@ ORDER BY st.saved_at DESC, i.id DESC
 	return collectRows(rows)
 }
 
-// Search returns every matching item, read or unread.
+// Search returns every matching item, read or unread. Read searches read items only.
 func (s *Store) Search(match string, limit, offset int) ([]model.ItemRow, error) {
 	limit, offset = clampPage(limit, offset)
 	query := rowSelect + ` WHERE 1 = 1`

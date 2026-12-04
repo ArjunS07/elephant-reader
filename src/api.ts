@@ -57,9 +57,12 @@ export function later(): Promise<RowModel[]> {
   return request<{ items: RowModel[] }>('/v1/later').then((body) => body.items)
 }
 
-export function read(q = '', limit = 80): Promise<RowModel[]> {
+export type SearchScope = 'read' | 'all'
+
+export function read(q = '', scope: SearchScope = 'read', limit = 80): Promise<RowModel[]> {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
+  if (q.trim() && scope === 'all') params.set('scope', 'all')
   return request<{ items: RowModel[] }>(`/v1/read?${params}`).then((body) => body.items)
 }
 

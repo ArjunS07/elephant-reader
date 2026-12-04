@@ -213,12 +213,13 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// scope=all searches every item; the default searches what you have read.
 	var items []model.ItemRow
 	var err error
-	if match != "" {
+	if match != "" && r.URL.Query().Get("scope") == "all" {
 		items, err = s.Store.Search(match, limit, offset)
 	} else {
-		items, err = s.Store.Read("", limit, offset)
+		items, err = s.Store.Read(match, limit, offset)
 	}
 	if err != nil {
 		writeStoreError(w, err)

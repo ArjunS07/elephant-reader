@@ -264,13 +264,18 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	}
 
 	paper := ingested.Items[0]
-	res = do(t, server, http.MethodGet, "/v1/read?q=friction", auth, nil)
+	res = do(t, server, http.MethodGet, "/v1/read?q=friction&scope=all", auth, nil)
 	var unread struct {
 		Items []model.ItemRow `json:"items"`
 	}
 	decode(t, res, &unread)
 	if len(unread.Items) != 1 || unread.Items[0].Item.ID != paper.ID || unread.Items[0].State.ReadAt != nil {
 		t.Fatalf("unread search %+v", unread.Items)
+	}
+	res = do(t, server, http.MethodGet, "/v1/read?q=friction", auth, nil)
+	decode(t, res, &unread)
+	if len(unread.Items) != 0 {
+		t.Fatalf("default search returned an unread item %+v", unread.Items)
 	}
 	res = do(t, server, http.MethodPatch, "/v1/items/"+paper.ID+"/state", auth, map[string]any{"readAt": "2026-11-27T01:00:00Z"})
 	res.Body.Close()
