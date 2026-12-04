@@ -1,5 +1,6 @@
 import { ApiError, getSettings, itemUrl, request } from './lib/api.js'
 
+// Pages with less article text than this are saved as links.
 const MIN_READER_CHARS = 280
 
 // ---- capture ------------------------------------------------------------
@@ -9,7 +10,7 @@ function savable(url) {
 }
 
 async function capturePage(tab) {
-  const fallback = { ok: false, url: tab.url, title: tab.title || tab.url, markdown: '' }
+  const fallback = { ok: false, url: tab.url, title: tab.title || tab.url, html: '' }
   try {
     const [injection] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -46,14 +47,13 @@ async function captureLink(tab, linkUrl) {
     const url = new URL(linkUrl)
     title = (url.hostname.replace(/^www\./, '') + url.pathname).replace(/\/$/, '')
   }
-  return { ok: false, url: linkUrl, title: title.slice(0, 500), markdown: '' }
+  return { ok: false, url: linkUrl, title: title.slice(0, 500), html: '' }
 }
 
 // ---- send ---------------------------------------------------------------
 
 function ingestBody(page, mode) {
-  const markdown = page.markdown || ''
-  const reader = markdown.length >= MIN_READER_CHARS
+  const reader = Boolean(page.html) && (page.textLength || 0) >= MIN_READER_CHARS
   const metadata = { kind: 'generic', savedWith: 'chrome-extension' }
   if (page.siteName) metadata.siteName = page.siteName
   if (page.publishedTime) metadata.originalPublishedAt = page.publishedTime
@@ -66,7 +66,7 @@ function ingestBody(page, mode) {
   }
   if (page.author) body.author = page.author
   if (page.excerpt) body.excerpt = page.excerpt.slice(0, 600)
-  if (reader) body.contentMarkdown = markdown
+  if (reader) body.contentHtml = page.html
   // The server keeps Read and Later apart: saving to Later clears read, and
   // Read now takes the page out of Later.
   body.initialState = mode === 'later' ? { inLater: true } : { readAt: new Date().toISOString() }

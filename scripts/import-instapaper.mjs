@@ -6,8 +6,8 @@
 //
 // Each page is fetched and run through the Chrome extension's extractor
 // (chrome-extension/vendor/Readability.js + chrome-extension/extract.js) in
-// jsdom, so imported articles open in elephant's reader exactly like pages
-// saved from Chrome. Pages that can't be read (PDFs, paywalls, X, YouTube,
+// jsdom. The cleaned HTML goes to the server, which converts it like pages
+// saved from Chrome, so imported articles open in elephant's reader. Pages that can't be read (PDFs, paywalls, X, YouTube,
 // pages that need JavaScript) are kept as links that open the original.
 //
 // Items go into an "Instapaper" manual source (src_instapaper, created if
@@ -275,9 +275,8 @@ async function enrich(item, extract) {
   if (article?.author && !item.author) item.author = clip(article.author, 200)
   if (!item.excerpt && article?.excerpt) item.excerpt = clip(article.excerpt, 600)
   if (article?.siteName) item.metadata.siteName = article.siteName
-  const markdown = article?.markdown || ''
-  if (markdown.length < MIN_READER_CHARS) return 'no article text'
-  item.contentMarkdown = markdown
+  if (!article?.html || (article.textLength || 0) < MIN_READER_CHARS) return 'no article text'
+  item.contentHtml = article.html
   item.openMode = 'reader'
   return ''
 }
