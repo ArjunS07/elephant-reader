@@ -283,7 +283,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .notes-link { display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .35rem; color: var(--muted); background: transparent; cursor: pointer; font: 11px/1 "Geist Mono", monospace; }
 .notes-link:hover { color: var(--fg); background: var(--surface); }
 .notes-link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
-.article h1, .article h2, .article h3 { font-family: Bitter, Georgia, serif; letter-spacing: -.02em; line-height: 1.22; }
+.article h1, .article h2, .article h3, .article h4, .article h5, .article h6 { font-family: Bitter, Georgia, serif; letter-spacing: -.02em; line-height: 1.22; }
 .article h1 { display: flex; align-items: flex-start; gap: .6rem; margin: 0; font-size: clamp(1.5rem, calc(var(--reading-size) * 1.45), 1.85rem); }
 .article h2 { margin: 1.9rem 0 .5rem; font-size: clamp(1.2rem, calc(var(--reading-size) * 1.25), 1.4rem); }
 .article h3 { margin: 1.5rem 0 .4rem; font-size: clamp(1.05rem, calc(var(--reading-size) * 1.1), 1.2rem); }
@@ -300,9 +300,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .article blockquote { margin: 1.25rem 0; padding-left: 1rem; border-left: 2px solid var(--border); color: var(--secondary); font-family: inherit; font-style: normal; }
 .article pre { overflow-x: auto; margin: 1.2rem 0; padding: .8rem; border: 1px solid var(--border); border-radius: 2px; background: var(--surface); font: .78em/1.55 "Geist Mono", monospace; }
 .article code { font-family: "Geist Mono", monospace; font-size: .86em; }
-.article-image { margin: 1.6rem 0; }
-.article-image img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 2px; }
-.article-image + p > em:only-child { display: block; color: var(--muted); font-family: Inter, system-ui, sans-serif; font-size: 13px; font-style: normal; text-align: center; }
+.article h4, .article h5, .article h6 { margin: 1.3rem 0 .35rem; font-size: 1em; }
+.article-prose img { display: block; max-width: 100%; height: auto; margin: 1.6rem auto; border-radius: 2px; }
+/* An italic line right after an image is its caption. */
+.article-prose p:has(> img:only-child) + p > em:only-child { display: block; margin-top: -.9rem; color: var(--muted); font-family: Inter, system-ui, sans-serif; font-size: 13px; font-style: normal; text-align: center; }
+.article-prose hr { margin: 2rem 0; border: 0; border-top: 1px solid var(--border); }
+.article-prose .table-scroll { overflow-x: auto; margin: 1.3rem 0; }
+.article-prose table { min-width: 100%; border-collapse: collapse; font-size: .9em; font-variant-numeric: tabular-nums; }
+.article-prose th, .article-prose td { padding: .4rem .7rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.article-prose th { color: var(--secondary); font-weight: 600; }
 .article ul, .article ol { padding-left: 1.2rem; }
 .article li { margin: .35rem 0; }
 .paper-links a { margin-right: 1rem; }
