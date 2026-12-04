@@ -63,7 +63,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { createSource, deleteSource, importSources, syncAll, syncSource } from '../api.ts'
+import { createSource, deleteSource, importSources, syncAll, syncSource, syncStatus } from '../api.ts'
 import { hostname, relativeTime } from '../lib/format.ts'
 import { sourceInFolder, sourceTabNames } from '../lib/folders.ts'
 import { useLibrary } from '../lib/store.ts'
@@ -134,8 +134,19 @@ async function runSync(id?: string) {
   busy.value = id ?? 'all'
   error.value = ''
   try {
-    const result = id ? await syncSource(id) : await syncAll()
-    notice.value = `Synced ${result.synced}; ${result.itemsAdded} new, ${result.notModified} unchanged, ${result.failed} failed.`
+    if (id) {
+      const result = await syncSource(id)
+      notice.value = `Synced ${result.synced}; ${result.itemsAdded} new, ${result.notModified} unchanged, ${result.failed} failed.`
+    } else {
+      // Sync all runs in the background on the server; follow it to the end.
+      let status = await syncAll()
+      while (status.running) {
+        notice.value = `Syncing ${status.completed + status.failed} of ${status.total} sources…`
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        status = await syncStatus()
+      }
+      notice.value = `Synced ${status.completed} of ${status.total} sources${status.failed ? `; ${status.failed} failed` : ''}.`
+    }
     await reloadSources()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Could not sync'

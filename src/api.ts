@@ -113,8 +113,21 @@ export function syncSource(id: string): Promise<{ synced: number; notModified: n
   return request(`/v1/sources/${id}/sync`, { method: 'POST' })
 }
 
-export function syncAll(): Promise<{ synced: number; notModified: number; failed: number; itemsAdded: number }> {
+export interface SyncStatus {
+  running: boolean
+  total: number
+  completed: number
+  failed: number
+  errors: string[]
+}
+
+// Starts a background sync of every source and returns its status.
+export function syncAll(): Promise<SyncStatus> {
   return request('/v1/sync', { method: 'POST' })
+}
+
+export function syncStatus(): Promise<SyncStatus> {
+  return request('/v1/sync/status')
 }
 
 export function importSources(file: File): Promise<{ added: number; skipped: number; total: number }> {
