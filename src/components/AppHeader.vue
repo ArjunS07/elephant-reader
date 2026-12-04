@@ -64,8 +64,7 @@ const links = [
 const isReader = computed(() => route.name === 'item')
 const section = computed(() => {
   if (route.name === 'item') return typeof route.query.from === 'string' ? `/${route.query.from}` : '/feed'
-  const first = `/${route.path.split('/')[1] ?? ''}`
-  return first
+  return `/${route.path.split('/')[1] ?? ''}`
 })
 const themes = [{ value: 'light', label: 'Light' }, { value: 'warm', label: 'Warm' }, { value: 'dark', label: 'Dark' }]
 const fonts = [

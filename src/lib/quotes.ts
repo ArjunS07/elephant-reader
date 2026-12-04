@@ -1,28 +1,10 @@
-import type { DiscussionQuote, Item, QuoteKind } from '../types.ts'
-
-const WATCHLIST = new Set([
-  'Lena Voss',
-  'Rafael Ito',
-  'Priya Raman',
-  'Jonah Adler',
-  'Mei-Ling Zhou',
-  'Samuel Okonkwo',
-  'Anika Shah',
-  'Tom Berger',
-  'Hanae Ito',
-  'Mara Ellison',
-  'Theo Park',
-  'Sophie Wang',
-  'Chelsea Finn',
-])
+import type { DiscussionQuote, Item } from '../types.ts'
 
 export function quotesOf(item: Item): DiscussionQuote[] {
   const shared = item.discussionQuotes ?? []
-  if (item.metadata.kind === 'paper') {
-    return shared.length ? shared : (item.metadata.discussionQuotes ?? [])
-  }
-  if (item.metadata.kind === 'generic') return shared.length ? shared : (item.metadata.discussionQuotes ?? [])
-  return shared
+  if (shared.length) return shared
+  if (item.metadata.kind === 'paper' || item.metadata.kind === 'generic') return item.metadata.discussionQuotes ?? []
+  return []
 }
 
 export function tractionOf(item: Item): string | undefined {
@@ -40,16 +22,4 @@ export function labLine(item: Item): string | null {
   const parts = [...(item.metadata.affiliations ?? [])]
   if (item.metadata.venue) parts.push(item.metadata.venue)
   return parts.length ? parts.join(', ') : null
-}
-
-export function speakerAffiliation(quote: DiscussionQuote): string | undefined {
-  if (!quote.affiliation || WATCHLIST.has(quote.speaker)) return undefined
-  return quote.affiliation
-}
-
-export function kindLabel(kind: QuoteKind | undefined): string | null {
-  if (kind === 'qt') return 'QT'
-  if (kind === 'reply') return 'Reply'
-  if (kind === 'self-reply') return 'Self-reply'
-  return null
 }

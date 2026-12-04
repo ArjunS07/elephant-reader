@@ -63,7 +63,6 @@ html[data-font="charter"] { --reading-font: Charter, "Bitstream Charter", "Sitka
 html[data-font="atkinson"] { --reading-font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Inter, system-ui, sans-serif; }
 
 * { box-sizing: border-box; }
-.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 html { min-height: 100%; background: var(--bg); scroll-padding-top: 72px; }
 body {
   margin: 0;

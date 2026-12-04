@@ -33,10 +33,6 @@ export function formatDayHeading(key: string): string {
   return `${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[month - 1]} ${day}`
 }
 
-export function monthLabel(year: number, month: number): string {
-  return `${MONTHS[month - 1]} ${year}`
-}
-
 export function hostname(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -65,13 +61,6 @@ export function safeUrl(input: string | null | undefined): string | null {
   if (!ALLOWED_PROTOCOLS.has(protocol)) return null
   if ((protocol === 'http:' || protocol === 'https:') && !url.hostname) return null
   return trimmed
-}
-
-export function normalizeUrl(input: string): string | null {
-  const trimmed = input.trim()
-  if (!trimmed) return null
-  const withProto = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
-  return safeUrl(withProto)
 }
 
 export function isHttpUrl(url: string): boolean {

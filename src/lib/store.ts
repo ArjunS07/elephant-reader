@@ -1,7 +1,6 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
 import type { FeedResponse, Highlight, Source, UserItemState, UserPreferences } from '../types.ts'
-import { hostname, normalizeUrl } from './format.ts'
 import { applyPrefs, defaultPrefs, sanitizePrefs } from './preferences.ts'
 
 const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0 }
@@ -161,11 +160,11 @@ function setPrefs(patch: Partial<UserPreferences>) {
   preferenceTimer = window.setTimeout(() => {
     const snapshot = { ...prefs.value }
     api.patchPreferences(snapshot)
-    .then((saved) => {
-      if (revision !== preferenceRevision) return
-      prefs.value = sanitizePrefs(saved)
-      applyPrefs(prefs.value)
-    })
+      .then((saved) => {
+        if (revision !== preferenceRevision) return
+        prefs.value = sanitizePrefs(saved)
+        applyPrefs(prefs.value)
+      })
       .catch(() => undefined)
   }, 160)
 }
@@ -179,23 +178,6 @@ async function toggleSource(id: string) {
   if (!source) return
   const next = await api.patchSource(id, { enabled: !source.enabled })
   sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
-}
-
-async function capture(input: { url: string; title: string; mode: 'later' | 'read' }) {
-  const canonical = normalizeUrl(input.url)
-  if (!canonical) return false
-  const now = new Date().toISOString()
-  await api.ingest({
-    canonicalUrl: canonical,
-    title: input.title.trim() || hostname(canonical),
-    author: hostname(canonical),
-    publishedAt: now,
-    openMode: 'external',
-    actionUrl: canonical,
-    plainText: '',
-    initialState: input.mode === 'later' ? { inLater: true } : { readAt: now },
-  })
-  return true
 }
 
 export function useLibrary() {
@@ -221,6 +203,5 @@ export function useLibrary() {
     setPrefs,
     reloadSources,
     toggleSource,
-    capture,
   }
 }

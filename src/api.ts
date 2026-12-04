@@ -44,14 +44,6 @@ export function createSession(passphrase: string): Promise<SessionStatus> {
   return request('/v1/session', { method: 'POST', body: JSON.stringify({ passphrase }) })
 }
 
-export function deleteSession(): Promise<void> {
-  return request('/v1/session', { method: 'DELETE' })
-}
-
-export function health(): Promise<{ ok: boolean }> {
-  return request('/v1/health')
-}
-
 export function feed(query: { day?: string; folder?: string; sourceId?: string }): Promise<FeedResponse> {
   const params = new URLSearchParams()
   if (query.day) params.set('day', query.day)
@@ -129,10 +121,6 @@ export function importSources(file: File): Promise<{ added: number; skipped: num
   const body = new FormData()
   body.append('file', file)
   return request('/v1/sources/import', { method: 'POST', body })
-}
-
-export function ingest(body: Record<string, unknown> | { items: Record<string, unknown>[] }): Promise<{ items: Item[] }> {
-  return request('/v1/ingest', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export function preferences(): Promise<UserPreferences> {
