@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS items (
 -- Identity is (source_id, external_id). This index only speeds same-source URL lookups.
 CREATE INDEX IF NOT EXISTS items_source_canonical ON items(source_id, canonical_url);
 CREATE INDEX IF NOT EXISTS items_published_day ON items(published_day);
-CREATE INDEX IF NOT EXISTS items_source_id ON items(source_id);
 
 CREATE TABLE IF NOT EXISTS user_item_state (
   item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,

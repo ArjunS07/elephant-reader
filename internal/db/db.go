@@ -67,6 +67,11 @@ func (s *Store) Migrate() error {
 	if _, err := s.SQL.Exec(`DROP INDEX IF EXISTS items_canonical_url`); err != nil {
 		return err
 	}
+	// items_source_id duplicated the leading column of UNIQUE(source_id,
+	// external_id) and items_source_canonical, which serve the same lookups.
+	if _, err := s.SQL.Exec(`DROP INDEX IF EXISTS items_source_id`); err != nil {
+		return err
+	}
 	if err := s.relaxFontCheck(); err != nil {
 		return err
 	}
