@@ -57,13 +57,22 @@ func HTMLToText(source string) (markdown string, plain string) {
 		"</h1>", "\n\n",
 		"</h2>", "\n\n",
 		"</h3>", "\n\n",
+		"</h4>", "\n\n",
+		"</h5>", "\n\n",
+		"</h6>", "\n\n",
 		"</li>", "\n",
 		"</blockquote>", "\n\n",
 		"<li>", "- ",
 		"<blockquote>", "> ",
 	)
 	fragment = replacer.Replace(fragment)
-	fragment = headingRE.ReplaceAllString(fragment, "${1} ")
+	// The reader renders "## " and "### " headings (src/lib/markdown.ts).
+	fragment = headingRE.ReplaceAllStringFunc(fragment, func(tag string) string {
+		if level := headingRE.FindStringSubmatch(tag)[1]; level == "1" || level == "2" {
+			return "\n\n## "
+		}
+		return "\n\n### "
+	})
 	fragment = tagRE.ReplaceAllString(fragment, "")
 	fragment = html.UnescapeString(fragment)
 	lines := strings.Split(fragment, "\n")

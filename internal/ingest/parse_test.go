@@ -549,3 +549,14 @@ func openParseDB(t *testing.T) *db.Store {
 	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
+
+func TestHTMLToTextHeadings(t *testing.T) {
+	markdown, plain := HTMLToText(`<article><h2 class="title">Section one</h2><p>Body text.</p><h4>Detail</h4><p>More.</p></article>`)
+	want := "## Section one\n\nBody text.\n\n### Detail\n\nMore."
+	if markdown != want {
+		t.Fatalf("markdown = %q, want %q", markdown, want)
+	}
+	if plain != "Section one Body text. Detail More." {
+		t.Fatalf("plain = %q", plain)
+	}
+}
