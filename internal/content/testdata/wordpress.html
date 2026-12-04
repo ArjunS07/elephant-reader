@@ -1,0 +1,14 @@
+<p class="has-drop-cap">Last week I rewrote our <em>build</em> pipeline. Here is what changed.</p>
+<h2 class="wp-block-heading" id="why">Why bother</h2>
+<p>The old setup took 14 minutes per run &amp; failed about once a day.</p>
+<figure class="wp-block-image size-large"><img decoding="async" loading="lazy" width="1024" height="576" src="data:image/svg+xml,%3Csvg%3E" data-lazy-src="/wp-content/uploads/2026/11/graph-1024x576.png" srcset="/wp-content/uploads/2026/11/graph-300x169.png 300w, /wp-content/uploads/2026/11/graph-1024x576.png 1024w, /wp-content/uploads/2026/11/graph.png 1600w" alt="Build times before and after"><figcaption class="wp-element-caption">Build times, in minutes</figcaption></figure>
+<h3 class="wp-block-heading">Steps</h3>
+<ol class="wp-block-list"><li>Cache the module downloads</li><li>Split tests by package<ul><li>unit</li><li>integration</li></ul></li><li>Run the linters in parallel</li></ol>
+<pre class="wp-block-code"><code>steps:
+  - run: go test ./...
+    env:
+      GOFLAGS: -mod=readonly</code></pre>
+<table class="wp-block-table"><thead><tr><th>Stage</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Lint</td><td>3m</td><td>40s</td></tr><tr><td>Test</td><td>9m</td><td>4m</td></tr></tbody></table>
+<p>Questions? <a href="mailto:me@example.com">Email me</a> or read <a href="../2026/10/ci-notes/">last month’s notes</a>.</p>
+<p>The post <a rel="nofollow" href="https://example.com/p/fixture">Rewriting CI</a> appeared first on <a rel="nofollow" href="https://example.com">Example Blog</a>.</p>
+<img src="https://example.com/wp-content/plugins/stats/pixel.gif?p=42" width="1" height="1" alt="">
