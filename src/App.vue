@@ -10,7 +10,7 @@
       </div>
       <form v-if="gate === 'locked'" @submit.prevent="unlock">
         <label>
-          <span>Passphrase</span>
+          <span>Passphrase or API token</span>
           <input
             v-model="passphrase"
             type="password"
@@ -36,8 +36,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { ApiError, createSession, getSession, onUnauthorized } from './api.ts'
+import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { ApiError, createSession, deleteSession, getSession, onUnauthorized } from './api.ts'
 import AppHeader from './components/AppHeader.vue'
 
 type Gate = 'checking' | 'locked' | 'open'
@@ -46,12 +46,19 @@ const gate = ref<Gate>('checking')
 const passphrase = ref('')
 const error = ref('')
 const pending = ref(false)
+const authRequired = ref(false)
 let stopUnauthorized = () => undefined
+
+async function signOut() {
+  await deleteSession().catch(() => undefined)
+  gate.value = 'locked'
+}
+provide('session', { authRequired, signOut })
 
 async function unlock() {
   if (pending.value) return
   if (!passphrase.value) {
-    error.value = 'Enter the passphrase.'
+    error.value = 'Enter your passphrase or API token.'
     return
   }
   pending.value = true
@@ -59,13 +66,13 @@ async function unlock() {
   try {
     const status = await createSession(passphrase.value)
     if (status.authRequired && !status.authenticated) {
-      error.value = 'That passphrase did not match.'
+      error.value = 'That key did not match.'
       return
     }
     passphrase.value = ''
     gate.value = 'open'
   } catch (reason) {
-    if (reason instanceof ApiError && reason.status === 401) error.value = 'That passphrase did not match.'
+    if (reason instanceof ApiError && reason.status === 401) error.value = 'That key did not match.'
     else if (reason instanceof ApiError && reason.status === 429) error.value = 'Too many attempts. Try again in a few minutes.'
     else error.value = 'The library could not be reached.'
   } finally {
@@ -77,9 +84,11 @@ onMounted(async () => {
   stopUnauthorized = onUnauthorized(() => { gate.value = 'locked' })
   try {
     const status = await getSession()
+    authRequired.value = status.authRequired
     gate.value = status.authRequired && !status.authenticated ? 'locked' : 'open'
   } catch (reason) {
-    gate.value = reason instanceof ApiError && reason.status === 401 ? 'locked' : 'open'
+    authRequired.value = reason instanceof ApiError && reason.status === 401
+    gate.value = authRequired.value ? 'locked' : 'open'
   }
 })
 

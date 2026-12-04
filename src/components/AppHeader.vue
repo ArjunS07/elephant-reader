@@ -38,6 +38,10 @@
               <SettingChoice label="Width" :options="widths" :value="prefs.columnWidth" @change="setPrefs({ columnWidth: $event as ColumnWidth })" />
             </template>
             <SettingChoice label="Align" :options="aligns" :value="prefs.align" @change="setPrefs({ align: $event as ColumnAlign })" />
+            <div v-if="session?.authRequired.value" class="setting-row session-row">
+              <span>Account</span>
+              <button type="button" @click="session.signOut()">Sign out</button>
+            </div>
           </div>
         </div>
       </div>
@@ -46,11 +50,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLibrary } from '../lib/store.ts'
 import type { ColumnAlign, ColumnWidth, FontFamily, ThemeName } from '../types.ts'
 import SettingChoice from './SettingChoice.vue'
+
+const session = inject<{ authRequired: Ref<boolean>; signOut: () => Promise<void> }>('session')
 
 const route = useRoute()
 const { prefs, setPrefs } = useLibrary()

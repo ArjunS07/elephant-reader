@@ -153,7 +153,9 @@ func (s *Server) postSession(w http.ResponseWriter, r *http.Request) {
 	if candidate == "" {
 		candidate = body.Token
 	}
-	if candidate == "" || !secretEqual(candidate, s.loginSecret()) {
+	// The API token signs in too, so one key works for the browser and the
+	// extension. It grants nothing new: it already authorizes every request.
+	if candidate == "" || !(secretEqual(candidate, s.loginSecret()) || secretEqual(candidate, s.Token)) {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}

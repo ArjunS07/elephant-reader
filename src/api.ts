@@ -40,6 +40,10 @@ export function getSession(): Promise<SessionStatus> {
   return request('/v1/session')
 }
 
+export function deleteSession(): Promise<void> {
+  return request('/v1/session', { method: 'DELETE' })
+}
+
 export function createSession(passphrase: string): Promise<SessionStatus> {
   return request('/v1/session', { method: 'POST', body: JSON.stringify({ passphrase }) })
 }

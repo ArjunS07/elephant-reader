@@ -148,6 +148,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .setting-row { display: grid; grid-template-columns: 4.25rem 1fr; align-items: center; gap: .7rem; margin: .45rem 0; color: var(--muted); font-size: 12px; }
 .choice-row { display: flex; flex-wrap: wrap; gap: .35rem; }
+.session-row { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--border); }
+.session-row button { justify-self: start; padding: .25rem .4rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-size: 13px; }
+.session-row button:hover { color: var(--danger); background: var(--surface); }
 .choice-row button { padding: .25rem .4rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-size: 13px; }
 .choice-row button:hover { background: var(--surface); color: var(--fg); }
 .choice-row button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }

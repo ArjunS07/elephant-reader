@@ -101,9 +101,9 @@ func TestSessionCookieAndBearer(t *testing.T) {
 	if bad.Code != http.StatusUnauthorized {
 		t.Fatalf("bad passphrase %d", bad.Code)
 	}
-	tokenAsPass := sessionRequest(handler, http.MethodPost, "/v1/session", "127.0.0.1:8080", `{"token":"api-token"}`, nil)
-	if tokenAsPass.Code != http.StatusUnauthorized {
-		t.Fatalf("api token is not the passphrase %d", tokenAsPass.Code)
+	tokenLogin := sessionRequest(handler, http.MethodPost, "/v1/session", "127.0.0.1:8080", `{"passphrase":"api-token"}`, nil)
+	if tokenLogin.Code != http.StatusOK || len(tokenLogin.Result().Cookies()) != 1 {
+		t.Fatalf("api token login %d", tokenLogin.Code)
 	}
 
 	login := sessionRequest(handler, http.MethodPost, "/v1/session", "127.0.0.1:8080", `{"passphrase":"correct horse"}`, nil)
