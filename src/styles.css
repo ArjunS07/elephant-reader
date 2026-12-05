@@ -251,6 +251,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .calendar-grid button.selected { color: var(--bg); background: var(--fg); font-weight: 600; }
 .calendar-grid button:disabled { opacity: .18; cursor: default; }
 .day-count { margin-left: auto; font-family: "Geist Mono", monospace; }
+.feed-tools { display: flex; align-items: center; justify-content: flex-end; gap: .15rem; margin-top: .35rem; }
+.feed-tools button { padding: .3rem .5rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-size: 13px; }
+.feed-tools button:hover:not(:disabled) { color: var(--fg); background: var(--surface); }
+.feed-tools button:disabled { color: var(--muted); cursor: default; }
+.feed-updated { margin-right: auto; color: var(--muted); font-size: 12px; }
 
 .search-box { position: relative; display: block; width: min(260px, 100%); }
 .search-box svg { position: absolute; top: 50%; left: .7rem; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 1.5; }

@@ -22,11 +22,6 @@ export function isDayKey(value: string | undefined): value is string {
   return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value))
 }
 
-export function shiftDay(key: string, delta: number): string {
-  const [year, month, day] = key.split('-').map(Number)
-  return dayKey(new Date(Date.UTC(year, month - 1, day + delta)).toISOString())
-}
-
 export function formatDayHeading(key: string): string {
   const [year, month, day] = key.split('-').map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))

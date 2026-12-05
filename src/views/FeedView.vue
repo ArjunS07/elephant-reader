@@ -11,8 +11,16 @@
         :earliest="data.earliest || data.day"
         :latest="data.latest || data.day"
         :counts="data.counts"
+        :previous="data.prevDay"
+        :next="data.nextDay"
+        :unread="unread.length"
         @day="goDay"
       />
+      <div class="feed-tools">
+        <span v-if="updated" class="feed-updated" :title="newestFetch ?? ''">{{ refreshing ? 'Refreshing…' : `Updated ${updated}` }}</span>
+        <button type="button" :disabled="refreshing" @click="refresh">Refresh</button>
+        <button type="button" :disabled="!unread.length" @click="markAllRead(unread)">Mark all read</button>
+      </div>
     </div>
     <p v-if="loading && !data" class="status-line">Loading…</p>
     <div v-else-if="error && !data" class="error-state">
@@ -34,19 +42,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { feed } from '../api.ts'
+import { feed, syncAll, syncStatus } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
-import { isDayKey } from '../lib/format.ts'
+import { isDayKey, relativeTime } from '../lib/format.ts'
 import { feedFilterNames } from '../lib/folders.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const { sources, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markAllRead, markUnread, reloadSources } = useLibrary()
 const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -66,6 +74,16 @@ const shownFilters = computed(() => filter.value !== 'All' && !filters.value.inc
   : filters.value)
 const cacheKey = computed(() => JSON.stringify({ day: day.value, filter: filter.value, source: sourceId.value }))
 const rows = computed(() => (data.value?.items ?? []).map((row) => ({ ...row, state: stateFor(row.item.id, row.state) })))
+const unread = computed(() => rows.value.filter((row) => !row.state.readAt).map((row) => row.item.id))
+const refreshing = ref(false)
+const clock = ref(Date.now())
+let clockTimer = 0
+// The newest successful fetch of any source the feed is showing.
+const newestFetch = computed(() => {
+  const shown = sourceId.value ? sources.value.filter((source) => source.id === sourceId.value) : sources.value
+  return shown.map((source) => source.lastFetchedAt).filter((at): at is string => !!at).sort().at(-1) ?? null
+})
+const updated = computed(() => relativeTime(newestFetch.value, clock.value))
 
 async function load() {
   const id = ++requestId
@@ -104,6 +122,45 @@ function goDay(nextDay: string) {
   const latest = nextDay === data.value?.latest
   void router.push({ name: 'feed', params: { day: latest ? undefined : nextDay }, query: route.query })
 }
+
+// Runs a sync of every source, waits for it, then reloads the feed.
+async function refresh() {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    let status = await syncAll()
+    while (status.running) {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      status = await syncStatus()
+    }
+    await reloadSources()
+    await load()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Could not refresh'
+  } finally {
+    refreshing.value = false
+  }
+}
+
+// ← and → move between days that have items.
+function onKey(event: KeyboardEvent) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  const target = event.target
+  if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+  const dest = event.key === 'ArrowLeft' ? data.value?.prevDay : event.key === 'ArrowRight' ? data.value?.nextDay : null
+  if (!dest) return
+  event.preventDefault()
+  goDay(dest)
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  clockTimer = window.setInterval(() => { clock.value = Date.now() }, 60_000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  window.clearInterval(clockTimer)
+})
 
 watch(() => route.fullPath, load, { immediate: true })
 </script>

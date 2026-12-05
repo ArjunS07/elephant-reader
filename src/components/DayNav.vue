@@ -1,8 +1,8 @@
 <template>
   <div ref="root" class="day-nav">
-    <button type="button" :disabled="!previous" aria-label="Previous day" @click="previous && $emit('day', previous)">←</button>
+    <button type="button" :disabled="!previous" aria-label="Previous day with items" @click="previous && $emit('day', previous)">←</button>
     <strong>{{ formatDayHeading(day) }}</strong>
-    <button type="button" :disabled="!next" aria-label="Next day" @click="next && $emit('day', next)">→</button>
+    <button type="button" :disabled="!next" aria-label="Next day with items" @click="next && $emit('day', next)">→</button>
     <div class="date-picker">
       <button type="button" aria-label="Choose date" :aria-expanded="pickerOpen" @click="pickerOpen = !pickerOpen">
         <svg viewBox="0 0 20 20"><path d="M4.5 6.5h11M6.5 3.5v3M13.5 3.5v3M4.5 4.5h11v12h-11zM7 9h2M11 9h2M7 12h2M11 12h2" /></svg>
@@ -37,18 +37,25 @@
         </div>
       </div>
     </div>
-    <span class="day-count">{{ count }} {{ count === 1 ? 'item' : 'items' }}</span>
+    <span class="day-count">{{ unread ? `${unread} unread · ` : '' }}{{ count }} {{ count === 1 ? 'item' : 'items' }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { dayKey, formatDayHeading, shiftDay } from '../lib/format.ts'
+import { dayKey, formatDayHeading } from '../lib/format.ts'
 
-const props = defineProps<{ day: string; earliest: string; latest: string; counts: Record<string, number> }>()
+const props = defineProps<{
+  day: string
+  earliest: string
+  latest: string
+  counts: Record<string, number>
+  // The nearest days that have items; the arrows skip empty days.
+  previous: string | null
+  next: string | null
+  unread: number
+}>()
 const emit = defineEmits<{ day: [day: string] }>()
-const previous = computed(() => props.day > props.earliest ? shiftDay(props.day, -1) : '')
-const next = computed(() => props.day < props.latest ? shiftDay(props.day, 1) : '')
 const count = computed(() => props.counts[props.day] ?? 0)
 const root = ref<HTMLElement | null>(null)
 const pickerOpen = ref(false)
