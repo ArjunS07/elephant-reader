@@ -321,3 +321,12 @@ func openSvcDB(t *testing.T) *db.Store {
 	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
+
+func TestSyncInterval(t *testing.T) {
+	for raw, want := range map[string]time.Duration{"": 30 * time.Minute, "2h": 2 * time.Hour, "1m": 5 * time.Minute, "soon": 30 * time.Minute} {
+		t.Setenv("ELEPHANT_SYNC_INTERVAL", raw)
+		if got := SyncInterval(); got != want {
+			t.Errorf("ELEPHANT_SYNC_INTERVAL=%q: %v, want %v", raw, got, want)
+		}
+	}
+}

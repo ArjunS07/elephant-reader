@@ -23,7 +23,7 @@ STATIC_DIR=dist go run ./cmd/elephant seed
 STATIC_DIR=dist go run ./cmd/elephant serve
 ```
 
-`seed` loads the sample library. It is idempotent: running it again refreshes sample documents and does not reset reading state already stored for those items. `sync` fetches enabled RSS, Atom, podcast, YouTube, and Hacker News sources with 12 workers. Unchanged feeds return 304 and are not parsed again.
+`seed` loads the sample library. It is idempotent: running it again refreshes sample documents and does not reset reading state already stored for those items. `sync` fetches enabled RSS, Atom, podcast, YouTube, and Hacker News sources with 4 workers. Unchanged feeds return 304 and are not parsed again.
 
 ```bash
 elephant import subscriptions.opml
@@ -59,7 +59,7 @@ fly ssh console -C "/app/elephant seed"
 fly ssh console -C "/app/elephant sync"
 ```
 
-`sync` is the daily pass for RSS, Atom, podcast, YouTube, and Hacker News. Run it over SSH when you want a refresh. An always-on second process would keep the Machine from sleeping.
+Feeds refresh on their own. While the Machine is awake, the server checks every 15 minutes and syncs once the newest fetch is older than `ELEPHANT_SYNC_INTERVAL` (30 minutes by default); waking from sleep starts the same check. While it sleeps, `.github/workflows/sync.yml` wakes it every hour with `POST /v1/sync` and polls `/v1/sync/status` until the sync finishes, so Fly does not stop the Machine mid-sync. The workflow needs an `ELEPHANT_API_TOKEN` repository secret. Unchanged feeds answer 304, so frequent checks are cheap. Sync all on the Sources page and `elephant sync` over SSH still work any time.
 
 ```bash
 go test ./...
@@ -81,6 +81,8 @@ npm run build
 | `ELEPHANT_PASSPHRASE` | unset | Browser passphrase checked by `POST /v1/session`. Falls back to `ELEPHANT_API_TOKEN` |
 | `ELEPHANT_CORS_ORIGIN` | unset | Optional allowed browser origin. Same-origin requests need nothing, and `*` is ignored |
 | `ELEPHANT_TIMEZONE` | `America/Los_Angeles` | Timezone for `published_day` |
+| `ELEPHANT_SYNC_INTERVAL` | `30m` | How stale feeds may get before the running server syncs them. A Go duration, at least `5m` |
+| `ELEPHANT_SYNC_ON_START` | on | Set to `0` to turn off background syncing: the startup catch-up and the periodic check |
 | `STATIC_DIR` | `dist` | Built frontend. Missing directory still serves the API |
 
 ## Layout

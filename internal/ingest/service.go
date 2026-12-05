@@ -30,7 +30,9 @@ const (
 	maxFeedBytes      = 32 << 20
 	syncAttempts      = 3
 	syncSourceTimeout = 60 * time.Second
-	catchUpStale      = 60 * time.Minute
+	defaultSyncEvery  = 30 * time.Minute
+	minSyncEvery      = 5 * time.Minute
+	freshnessCheck    = 15 * time.Minute
 )
 
 // errYouTubeShort tells callers to drop the item. Shorts are not stored.
@@ -173,11 +175,27 @@ func (s *Service) background() {
 	_, _ = s.runSync(context.Background(), "", true)
 }
 
-// CatchUp starts a background sync when startup sync is enabled and the newest
-// successful fetch is missing or older than an hour.
+// CatchUp starts a background sync when background sync is enabled and the
+// newest successful fetch is missing or older than SyncInterval.
 func (s *Service) CatchUp() {
+	s.syncIfStale(true)
+}
+
+// KeepFresh runs CatchUp's check every 15 minutes for as long as the server
+// runs, so feeds stay current while the machine is awake.
+func (s *Service) KeepFresh() {
+	ticker := time.NewTicker(freshnessCheck)
+	defer ticker.Stop()
+	for range ticker.C {
+		s.syncIfStale(false)
+	}
+}
+
+func (s *Service) syncIfStale(logSkips bool) {
 	if !catchUpEnabled() {
-		log.Printf("sync: catch-up disabled")
+		if logSkips {
+			log.Printf("sync: background sync disabled")
+		}
 		return
 	}
 	newest, err := s.Store.NewestLastFetched()
@@ -185,14 +203,33 @@ func (s *Service) CatchUp() {
 		log.Printf("sync: catch-up skipped: %v", err)
 		return
 	}
-	if newest != nil && time.Since(*newest) < catchUpStale {
-		log.Printf("sync: catch-up skipped, last fetch %s", newest.UTC().Format(time.RFC3339))
+	if newest != nil && time.Since(*newest) < SyncInterval() {
+		if logSkips {
+			log.Printf("sync: catch-up skipped, last fetch %s", newest.UTC().Format(time.RFC3339))
+		}
 		return
 	}
 	log.Printf("sync: starting catch-up")
 	s.StartSync()
 }
 
+// SyncInterval is how old the newest fetch may get before a background sync,
+// from ELEPHANT_SYNC_INTERVAL (a Go duration such as 30m or 2h). It defaults
+// to 30 minutes and is never under 5.
+func SyncInterval() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("ELEPHANT_SYNC_INTERVAL"))
+	if raw == "" {
+		return defaultSyncEvery
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		log.Printf("sync: ignoring ELEPHANT_SYNC_INTERVAL=%q: %v", raw, err)
+		return defaultSyncEvery
+	}
+	return max(d, minSyncEvery)
+}
+
+// catchUpEnabled turns off both the startup catch-up and the periodic check.
 func catchUpEnabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("ELEPHANT_SYNC_ON_START"))) {
 	case "0", "false", "no", "off":

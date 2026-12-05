@@ -97,6 +97,7 @@ func serve(store *db.Store) error {
 		Service:    svc,
 	}), env("STATIC_DIR", "dist"))
 	svc.CatchUp()
+	go svc.KeepFresh()
 	return listen(newHTTPServer(port, handler))
 }
 
