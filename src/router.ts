@@ -24,7 +24,7 @@ const TITLES: Record<string, string> = { feed: 'Feed', later: 'Later', read: 'Re
 router.afterEach((to) => {
   if (to.name === 'item') return
   const name = TITLES[String(to.name ?? '')]
-  document.title = name ? `${name} · elephant` : 'elephant'
+  document.title = name ? `${name} | elephant` : 'elephant'
 })
 
 export default router

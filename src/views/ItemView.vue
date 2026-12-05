@@ -362,7 +362,7 @@ watch([() => detail.value?.item.id, articleContent, highlightKey], async ([artic
   if (articleId && articleId !== oldArticleId) restoreProgress()
 }, { flush: 'post' })
 watch(() => detail.value?.item.title, (title) => {
-  if (title) document.title = `${title} · elephant`
+  if (title) document.title = `${title} | elephant`
 })
 watch(editor, (value) => { if (value) nextTick(() => noteInput.value?.focus()) })
 onMounted(() => {

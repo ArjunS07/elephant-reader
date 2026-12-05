@@ -13,7 +13,6 @@
         :counts="data.counts"
         :previous="data.prevDay"
         :next="data.nextDay"
-        :unread="unread.length"
         @day="goDay"
       />
       <div class="feed-tools">

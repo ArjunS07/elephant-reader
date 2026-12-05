@@ -254,7 +254,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .calendar-grid button.empty { color: var(--muted); background: transparent; font-weight: 400; }
 .calendar-grid button.selected { color: var(--bg); background: var(--fg); font-weight: 600; }
 .calendar-grid button:disabled { opacity: .18; cursor: default; }
-.day-count { margin-left: auto; font-family: "Geist Mono", monospace; }
 .feed-tools { display: flex; align-items: center; justify-content: flex-end; gap: .15rem; margin-top: .35rem; }
 .feed-tools button { padding: .3rem .5rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-size: 13px; }
 .feed-tools button:hover:not(:disabled) { color: var(--fg); background: var(--surface); }
@@ -422,7 +421,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .item-actions { opacity: 1; }
   .item-actions button:first-child { margin-left: -.4rem; }
   .day-nav { padding-right: .2rem; padding-left: .2rem; }
-  .day-count { display: none; }
   .toolbar-actions { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }
   .form-footer { align-items: stretch; flex-direction: column; }

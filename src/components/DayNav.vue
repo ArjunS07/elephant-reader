@@ -37,7 +37,6 @@
         </div>
       </div>
     </div>
-    <span class="day-count">{{ unread ? `${unread} unread · ` : '' }}{{ count }} {{ count === 1 ? 'item' : 'items' }}</span>
   </div>
 </template>
 
@@ -53,10 +52,8 @@ const props = defineProps<{
   // The nearest days that have items; the arrows skip empty days.
   previous: string | null
   next: string | null
-  unread: number
 }>()
 const emit = defineEmits<{ day: [day: string] }>()
-const count = computed(() => props.counts[props.day] ?? 0)
 const root = ref<HTMLElement | null>(null)
 const pickerOpen = ref(false)
 const shownMonth = ref(props.day.slice(0, 7))
