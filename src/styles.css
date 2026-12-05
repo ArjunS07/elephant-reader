@@ -219,6 +219,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .item-actions button.strong { color: var(--accent); }
 .discussion-link { display: inline-grid; width: 30px; height: 30px; place-items: center; border-radius: 2px; color: var(--muted); }
 .discussion-link:hover { color: var(--fg); background: var(--accent-soft); }
+.item-actions .favorite-toggle { display: inline-grid; width: 30px; height: 30px; padding: 0; place-items: center; }
+.favorite-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+.item-actions .favorite-toggle[data-on="true"] { color: var(--accent); }
+.favorite-toggle[data-on="true"] svg { fill: currentColor; }
 .discussion-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 
 .day-nav { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 1.2rem .55rem; color: var(--muted); font-size: 12px; }

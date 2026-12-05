@@ -61,12 +61,14 @@ export function later(): Promise<RowModel[]> {
   return request<{ items: RowModel[] }>('/v1/later').then((body) => body.items)
 }
 
-export type SearchScope = 'read' | 'all'
+// favorites lists favorited items, read or not, and searches within them.
+export type SearchScope = 'read' | 'all' | 'favorites'
 
 export function read(q = '', scope: SearchScope = 'read', limit = 80): Promise<RowModel[]> {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
-  if (q.trim() && scope === 'all') params.set('scope', 'all')
+  if (scope === 'favorites') params.set('scope', 'favorites')
+  else if (q.trim() && scope === 'all') params.set('scope', 'all')
   return request<{ items: RowModel[] }>(`/v1/read?${params}`).then((body) => body.items)
 }
 
@@ -85,10 +87,9 @@ export function markItemsRead(ids: string[]): Promise<{ states: Record<string, U
   return request('/v1/items/read', { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
-export function patchState(
-  id: string,
-  patch: Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>>,
-): Promise<UserItemState> {
+export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean }
+
+export function patchState(id: string, patch: StatePatch): Promise<UserItemState> {
   return request(`/v1/items/${id}/state`, { method: 'PATCH', body: JSON.stringify(patch) })
 }
 

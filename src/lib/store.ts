@@ -3,7 +3,7 @@ import * as api from '../api.ts'
 import type { FeedResponse, Highlight, Source, UserItemState, UserPreferences } from '../types.ts'
 import { applyPrefs, defaultPrefs, sanitizePrefs } from './preferences.ts'
 
-const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0 }
+const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null }
 
 const prefs = ref<UserPreferences>({ ...defaultPrefs })
 const sources = ref<Source[]>([])
@@ -59,7 +59,7 @@ function settleState(id: string, previous: UserItemState, promise: Promise<UserI
 function updateState(
   id: string,
   patch: Partial<UserItemState>,
-  serverPatch?: Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>>,
+  serverPatch?: api.StatePatch,
 ) {
   const previous = states[id] ?? EMPTY
   states[id] = { ...previous, ...patch }
@@ -90,6 +90,12 @@ function markAllRead(ids: string[]) {
     .then(({ states: saved }) => { for (const [id, state] of Object.entries(saved)) states[id] = state })
     .catch(() => { for (const [id, state] of previous) states[id] = state })
     .finally(() => { for (const id of ids) dirtyStates.delete(id) })
+}
+
+function toggleFavorite(id: string) {
+  const current = states[id] ?? EMPTY
+  const favorite = !current.favoritedAt
+  updateState(id, { favoritedAt: favorite ? new Date().toISOString() : null }, { favorite })
 }
 
 function markUnread(id: string) {
@@ -209,6 +215,7 @@ export function useLibrary() {
     markRead,
     markAllRead,
     markUnread,
+    toggleFavorite,
     saveLater,
     removeLater,
     setProgress,

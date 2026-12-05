@@ -119,6 +119,8 @@ export interface UserItemState {
   savedAt: string | null
   readAt: string | null
   readProgress: number
+  // Set while the item is a favorite; independent of Read and Later.
+  favoritedAt: string | null
 }
 
 export interface Highlight {

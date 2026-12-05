@@ -80,6 +80,7 @@
     </div>
 
     <div v-if="detail && state" class="reader-actions">
+      <button type="button" :aria-pressed="state.favoritedAt != null" @click="library.toggleFavorite(detail.item.id)">{{ state.favoritedAt ? '★ Favorited' : '☆ Favorite' }}</button>
       <template v-if="state.readAt">
         <button type="button" class="primary-action" @click="library.saveLater(detail.item.id)">Move to Later</button>
         <button type="button" @click="markUnread">Mark unread</button>
@@ -350,6 +351,7 @@ function onKey(event: KeyboardEvent) {
   else if (event.key === 'k') { event.preventDefault(); go(-1) }
   else if (event.key === 's') { event.preventDefault(); toggleLater() }
   else if (event.key === 'r') { event.preventDefault(); toggleRead() }
+  else if (event.key === 'f') { event.preventDefault(); library.toggleFavorite(detail.value.item.id) }
   else if (event.key === 'o') { event.preventDefault(); openAction(detail.value.item.actionUrl) }
 }
 

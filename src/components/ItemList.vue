@@ -45,6 +45,17 @@
             <button type="button" @click="$emit('removeLater', row.item.id)">{{ from === 'later' ? 'Remove' : 'Remove from Later' }}</button>
           </template>
           <button v-else type="button" class="strong" @click="$emit('later', row.item.id)">Read later</button>
+          <button
+            type="button"
+            class="favorite-toggle"
+            :data-on="row.state.favoritedAt != null"
+            :aria-pressed="row.state.favoritedAt != null"
+            :aria-label="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
+            :title="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
+            @click="toggleFavorite(row.item.id)"
+          >
+            <svg viewBox="0 0 16 16"><path d="m8 2.6 1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.7l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" /></svg>
+          </button>
           <a v-if="row.item.discussionUrl" :href="row.item.discussionUrl" target="_blank" rel="noopener noreferrer" aria-label="Discussion" title="Discussion" class="discussion-link">
             <svg viewBox="0 0 16 16"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
           </a>
@@ -60,6 +71,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { auxiliaryParts, formatDate, openAction, readPercent } from '../lib/format.ts'
 import { labLine } from '../lib/quotes.ts'
+import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
 const props = withDefaults(defineProps<{
@@ -75,6 +87,7 @@ const emit = defineEmits<{
   unread: [id: string]
 }>()
 const router = useRouter()
+const { toggleFavorite } = useLibrary()
 const activeId = ref<string | null>(null)
 
 function itemLink(row: RowModel) {
@@ -169,6 +182,9 @@ function onKey(event: KeyboardEvent) {
   } else if (row && event.key === 'r') {
     event.preventDefault()
     emitRead(row)
+  } else if (row && event.key === 'f') {
+    event.preventDefault()
+    toggleFavorite(row.item.id)
   }
 }
 
