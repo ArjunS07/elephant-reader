@@ -90,7 +90,8 @@ function sourceName(row: RowModel) {
 function eventTime(row: RowModel) {
   if (props.from === 'read') return row.state.readAt ?? row.item.publishedAt
   if (props.from === 'later') return row.state.savedAt ?? row.item.publishedAt
-  return row.item.createdAt ?? row.item.publishedAt
+  // The feed groups and sorts by publish time, so it shows publish time too.
+  return row.item.publishedAt
 }
 
 function timeTitle(row: RowModel) {
