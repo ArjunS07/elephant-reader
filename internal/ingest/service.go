@@ -290,6 +290,11 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 		}
 		published = parsed.UTC()
 	}
+	// A feed's clock or time zone can be wrong. Without this cap, one item
+	// dated in the future would become the feed's newest day and stay there.
+	if now := time.Now().UTC(); published.After(now.Add(time.Hour)) {
+		published = now
+	}
 	if !model.ValidOpenMode(input.OpenMode) {
 		input.OpenMode = source.DefaultOpenMode
 		if !model.ValidOpenMode(input.OpenMode) {
