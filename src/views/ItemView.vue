@@ -82,7 +82,7 @@
     <div v-if="detail && state" class="reader-actions">
       <template v-if="state.readAt">
         <button type="button" class="primary-action" @click="library.saveLater(detail.item.id)">Move to Later</button>
-        <button type="button" @click="library.markUnread(detail.item.id)">Mark unread</button>
+        <button type="button" @click="markUnread">Mark unread</button>
       </template>
       <template v-else>
         <button type="button" @click="toggleLater">{{ state.inLater ? 'Remove from Later' : 'Read later' }}</button>
@@ -122,6 +122,9 @@ let resizeObserver: ResizeObserver | null = null
 let progressTimer = 0
 let scrollArmed = false
 let latestProgress = 0
+// Whether this visit may still mark the article read on its own. Marking it
+// unread by hand turns that off until you open it again.
+let autoRead = false
 let loadId = 0
 const highlightColors: HighlightColor[] = ['amber', 'coral', 'sage', 'lavender', 'plum']
 
@@ -178,12 +181,27 @@ async function renderArticle() {
   requestAnimationFrame(() => prose.value && layoutNotes(prose.value))
 }
 
+// Reaching the end of an article, or opening one too short to scroll, reads it.
+function finishReading() {
+  if (!autoRead || !detail.value || state.value?.readAt) return
+  autoRead = false
+  library.markRead(detail.value.item.id)
+}
+
+function markUnread() {
+  if (!detail.value) return
+  autoRead = false
+  library.markUnread(detail.value.item.id)
+}
+
 function restoreProgress() {
   if (!detail.value) return
   latestProgress = detail.value.state.readProgress
   scrollArmed = false
+  autoRead = !detail.value.state.readAt
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const max = document.documentElement.scrollHeight - window.innerHeight
+    if (max <= 0) finishReading()
     if (latestProgress > 0.02 && latestProgress < 0.98 && max > 0) window.scrollTo({ top: max * latestProgress })
     else window.scrollTo({ top: 0 })
     window.setTimeout(() => { scrollArmed = true }, 80)
@@ -194,6 +212,7 @@ function onScroll() {
   if (!scrollArmed || !detail.value) return
   const max = document.documentElement.scrollHeight - window.innerHeight
   latestProgress = max <= 0 ? 0 : Math.min(1, window.scrollY / max)
+  if (latestProgress >= 0.97) finishReading()
   window.clearTimeout(progressTimer)
   progressTimer = window.setTimeout(() => detail.value && library.setProgress(detail.value.item.id, latestProgress), 240)
 }
@@ -297,7 +316,7 @@ function removeCurrentHighlight() {
 
 function toggleRead() {
   if (!detail.value || !state.value) return
-  if (state.value.readAt) library.markUnread(detail.value.item.id)
+  if (state.value.readAt) markUnread()
   else library.markRead(detail.value.item.id)
 }
 function toggleLater() {
