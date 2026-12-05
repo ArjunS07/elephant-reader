@@ -77,6 +77,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("GET /v1/read", s.read)
 	mux.HandleFunc("GET /v1/items/{id}", s.item)
 	mux.HandleFunc("PATCH /v1/items/{id}/state", s.patchState)
+	mux.HandleFunc("POST /v1/items/read", s.markRead)
 	mux.HandleFunc("POST /v1/items/{id}/highlights", s.addHighlight)
 	mux.HandleFunc("PATCH /v1/highlights/{id}", s.patchHighlight)
 	mux.HandleFunc("DELETE /v1/highlights/{id}", s.deleteHighlight)
@@ -240,6 +241,40 @@ func (s *Server) item(w http.ResponseWriter, r *http.Request) {
 		"state":      state,
 		"highlights": highlights,
 	})
+}
+
+// markRead marks many items read at once, for "Mark all read". It follows the
+// same rules as patching each item: read items leave Later.
+func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs    []string `json:"ids"`
+		ReadAt string   `json:"readAt"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if len(body.IDs) == 0 || len(body.IDs) > 1000 {
+		writeError(w, http.StatusBadRequest, "ids must list 1 to 1000 items")
+		return
+	}
+	if body.ReadAt == "" {
+		body.ReadAt = db.Now()
+	}
+	states := make(map[string]model.UserItemState, len(body.IDs))
+	for _, id := range body.IDs {
+		readAt := body.ReadAt
+		state, err := s.Store.PatchState(id, db.StatePatch{ReadAtSet: true, ReadAt: &readAt})
+		if errors.Is(err, db.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		states[id] = state
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"states": states})
 }
 
 func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {

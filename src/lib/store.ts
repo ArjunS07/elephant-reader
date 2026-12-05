@@ -77,6 +77,21 @@ function markRead(id: string) {
   updateState(id, { readAt: new Date().toISOString(), inLater: false, savedAt: null }, { readAt: new Date().toISOString() })
 }
 
+// Marks every listed item read in one request, for "Mark all read".
+function markAllRead(ids: string[]) {
+  if (!ids.length) return
+  const readAt = new Date().toISOString()
+  const previous = new Map(ids.map((id) => [id, states[id] ?? EMPTY]))
+  for (const id of ids) {
+    states[id] = { ...previous.get(id)!, readAt, inLater: false, savedAt: null }
+    dirtyStates.add(id)
+  }
+  api.markItemsRead(ids)
+    .then(({ states: saved }) => { for (const [id, state] of Object.entries(saved)) states[id] = state })
+    .catch(() => { for (const [id, state] of previous) states[id] = state })
+    .finally(() => { for (const id of ids) dirtyStates.delete(id) })
+}
+
 function markUnread(id: string) {
   updateState(id, { readAt: null })
 }
@@ -192,6 +207,7 @@ export function useLibrary() {
     rememberStates,
     stateFor,
     markRead,
+    markAllRead,
     markUnread,
     saveLater,
     removeLater,

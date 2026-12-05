@@ -277,8 +277,14 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	if len(unread.Items) != 0 {
 		t.Fatalf("default search returned an unread item %+v", unread.Items)
 	}
-	res = do(t, server, http.MethodPatch, "/v1/items/"+paper.ID+"/state", auth, map[string]any{"readAt": "2026-11-27T01:00:00Z"})
-	res.Body.Close()
+	res = do(t, server, http.MethodPost, "/v1/items/read", auth, map[string]any{"ids": []string{paper.ID, "item_missing"}, "readAt": "2026-11-27T01:00:00Z"})
+	var bulk struct {
+		States map[string]model.UserItemState `json:"states"`
+	}
+	decode(t, res, &bulk)
+	if len(bulk.States) != 1 || bulk.States[paper.ID].ReadAt == nil {
+		t.Fatalf("mark read %+v", bulk.States)
+	}
 	res = do(t, server, http.MethodPost, "/v1/items/"+paper.ID+"/highlights", auth, map[string]any{
 		"id": "hl1", "quote": "friction cone", "prefix": "A ", "suffix": " stays", "note": "pencil mark in the margin", "color": "sage",
 	})
