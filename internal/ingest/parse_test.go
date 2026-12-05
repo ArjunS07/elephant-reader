@@ -553,7 +553,7 @@ func openParseDB(t *testing.T) *db.Store {
 func TestPlainFromMarkdown(t *testing.T) {
 	cases := map[string]string{
 		"Some **bold**, *italic* and `x_y` with snake_case_name.":      "Some bold, italic and x_y with snake_case_name.",
-		"## Title\n\n1. one\n2. two\n- three\n\n> quote _under_ way":     "Title one two three quote under way",
+		"## Title\n\n1. one\n2. two\n- three\n\n> quote _under_ way":   "Title one two three quote under way",
 		"~~gone~~ \\*literal\\* [link](https://x.y) ![img](https://i)": "gone *literal* link",
 		"a\\_b and \\[x\\]": "a_b and [x]",
 	}
