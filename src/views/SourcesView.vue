@@ -119,8 +119,15 @@ async function save() {
   error.value = ''
   try {
     const url = spec.sourceType === 'youtube' ? youtubeFeed(feedUrl.value.trim()) : feedUrl.value.trim()
-    await createSource({ name: name.value.trim(), sourceType: spec.sourceType, folder: spec.folder, defaultOpenMode: spec.openMode, defaultQueue: 'feed', feedUrl: url })
-    notice.value = `Added ${name.value.trim()}`
+    const created = await createSource({ name: name.value.trim(), sourceType: spec.sourceType, folder: spec.folder, defaultOpenMode: spec.openMode, defaultQueue: 'feed', feedUrl: url })
+    notice.value = `Added ${created.name}`
+    // Fetch it now rather than at the next scheduled sync.
+    if (created.feedUrl || created.sourceType === 'hn') {
+      void syncSource(created.id).then((result) => {
+        notice.value = `Added ${created.name}: ${result.itemsAdded} ${result.itemsAdded === 1 ? 'item' : 'items'}.`
+        return reloadSources()
+      }, () => undefined)
+    }
     name.value = ''
     feedUrl.value = ''
     adding.value = false
