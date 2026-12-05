@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS user_item_state (
   saved_at TEXT,
   read_at TEXT,
   read_progress REAL NOT NULL DEFAULT 0 CHECK (read_progress >= 0 AND read_progress <= 1),
+  favorited_at TEXT,
   updated_at TEXT NOT NULL
 );
 

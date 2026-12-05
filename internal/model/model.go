@@ -65,6 +65,9 @@ type UserItemState struct {
 	SavedAt      *string `json:"savedAt"`
 	ReadAt       *string `json:"readAt"`
 	ReadProgress float64 `json:"readProgress"`
+	// FavoritedAt is set while the item is a favorite. It is independent of
+	// Read and Later.
+	FavoritedAt *string `json:"favoritedAt"`
 }
 
 type Highlight struct {

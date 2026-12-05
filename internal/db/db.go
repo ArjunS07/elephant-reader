@@ -57,10 +57,15 @@ func (s *Store) Migrate() error {
 		{"sources", "last_status", "TEXT"},
 		{"items", "content_hash", "TEXT"},
 		{"highlights", "color", "TEXT NOT NULL DEFAULT 'amber'"},
+		{"user_item_state", "favorited_at", "TEXT"},
 	} {
 		if err := s.addColumn(col.table, col.column, col.decl); err != nil {
 			return err
 		}
+	}
+	// Partial, so it holds only favorites. Created after the column exists.
+	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS state_favorited ON user_item_state(favorited_at) WHERE favorited_at IS NOT NULL`); err != nil {
+		return err
 	}
 	// Existing databases created a global UNIQUE index on items.canonical_url.
 	// Drop it on every startup; the statement is a no-op once the index is gone.

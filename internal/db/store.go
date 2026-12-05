@@ -27,7 +27,7 @@ SELECT
   i.content_markdown, i.plain_text, i.excerpt, i.metadata_json, i.created_at, i.updated_at,
   src.id, src.name, src.source_type, src.folder, src.default_open_mode, src.default_queue,
   src.feed_url, src.email_alias, src.config_json, src.enabled, src.last_fetched_at, src.etag, src.last_modified, src.last_error, src.last_status, src.created_at, src.updated_at,
-  IFNULL(st.in_later, 0), st.saved_at, st.read_at, IFNULL(st.read_progress, 0),
+  IFNULL(st.in_later, 0), st.saved_at, st.read_at, IFNULL(st.read_progress, 0), st.favorited_at,
   (SELECT COUNT(*) FROM highlights h WHERE h.item_id = i.id)
 FROM items i
 JOIN sources src ON src.id = i.source_id
@@ -641,15 +641,16 @@ func (s *Store) PutState(id string, state model.UserItemState) error {
 		inLater = 1
 	}
 	_, err := s.SQL.Exec(`
-INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO user_item_state (item_id, in_later, saved_at, read_at, read_progress, favorited_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(item_id) DO UPDATE SET
   in_later = excluded.in_later,
   saved_at = excluded.saved_at,
   read_at = excluded.read_at,
   read_progress = excluded.read_progress,
+  favorited_at = excluded.favorited_at,
   updated_at = excluded.updated_at
-`, id, inLater, nullablePtr(state.SavedAt), nullablePtr(state.ReadAt), clampProgress(state.ReadProgress), now)
+`, id, inLater, nullablePtr(state.SavedAt), nullablePtr(state.ReadAt), clampProgress(state.ReadProgress), nullablePtr(state.FavoritedAt), now)
 	return err
 }
 
@@ -659,6 +660,9 @@ type StatePatch struct {
 	ReadAt       *string
 	ProgressSet  bool
 	ReadProgress float64
+	// Favorite sets or clears the favorite. Favoriting again keeps the
+	// original time.
+	Favorite *bool
 }
 
 func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, error) {
@@ -675,11 +679,18 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 			return err
 		}
 		var inLater int
-		var saved, read sql.NullString
+		var saved, read, favorited sql.NullString
 		var progress float64
-		if err := tx.QueryRow(`SELECT in_later, saved_at, read_at, read_progress FROM user_item_state WHERE item_id = ?`, id).
-			Scan(&inLater, &saved, &read, &progress); err != nil {
+		if err := tx.QueryRow(`SELECT in_later, saved_at, read_at, read_progress, favorited_at FROM user_item_state WHERE item_id = ?`, id).
+			Scan(&inLater, &saved, &read, &progress, &favorited); err != nil {
 			return err
+		}
+		if patch.Favorite != nil {
+			if !*patch.Favorite {
+				favorited = sql.NullString{}
+			} else if !favorited.Valid {
+				favorited = sql.NullString{String: now, Valid: true}
+			}
 		}
 		if patch.InLater != nil {
 			if *patch.InLater {
@@ -701,9 +712,9 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 			progress = clampProgress(patch.ReadProgress)
 		}
 		_, err := tx.Exec(`
-UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, read_progress = ?, updated_at = ?
+UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, read_progress = ?, favorited_at = ?, updated_at = ?
 WHERE item_id = ?
-`, inLater, saved, read, progress, now, id)
+`, inLater, saved, read, progress, favorited, now, id)
 		return err
 	})
 	if err != nil {
@@ -929,14 +940,25 @@ func (s *Store) Search(match string, limit, offset int) ([]model.ItemRow, error)
 }
 
 func (s *Store) Read(match string, limit, offset int) ([]model.ItemRow, error) {
+	return s.shelf(` WHERE st.read_at IS NOT NULL`, `st.read_at`, match, limit, offset)
+}
+
+// Favorites returns favorited items, read or not, newest favorite first.
+func (s *Store) Favorites(match string, limit, offset int) ([]model.ItemRow, error) {
+	return s.shelf(` WHERE st.favorited_at IS NOT NULL`, `st.favorited_at`, match, limit, offset)
+}
+
+// shelf lists items matching where, newest first by orderBy, optionally
+// narrowed by a full-text match.
+func (s *Store) shelf(where, orderBy, match string, limit, offset int) ([]model.ItemRow, error) {
 	limit, offset = clampPage(limit, offset)
-	query := rowSelect + ` WHERE st.read_at IS NOT NULL`
+	query := rowSelect + where
 	var args []any
 	if match != "" {
 		query += ` AND i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)`
 		args = append(args, match)
 	}
-	query += ` ORDER BY st.read_at DESC, i.id DESC LIMIT ? OFFSET ?`
+	query += ` ORDER BY ` + orderBy + ` DESC, i.id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 	rows, err := s.SQL.Query(query, args...)
 	if err != nil {
@@ -1057,7 +1079,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 	var source model.Source
 	var src sourceScan
 	var inLater int
-	var saved, read sql.NullString
+	var saved, read, favorited sql.NullString
 	var progress float64
 	var count int
 	dest := []any{
@@ -1066,7 +1088,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 		&markdown, &item.PlainText, &excerpt, &meta, &item.CreatedAt, &item.UpdatedAt,
 	}
 	dest = append(dest, src.dest(&source)...)
-	dest = append(dest, &inLater, &saved, &read, &progress, &count)
+	dest = append(dest, &inLater, &saved, &read, &progress, &favorited, &count)
 	if err := sc.Scan(dest...); err != nil {
 		return model.Item{}, model.Source{}, model.UserItemState{}, 0, err
 	}
@@ -1085,6 +1107,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 		SavedAt:      StringPtr(saved),
 		ReadAt:       StringPtr(read),
 		ReadProgress: progress,
+		FavoritedAt:  StringPtr(favorited),
 	}
 	return item, source, state, count, nil
 }

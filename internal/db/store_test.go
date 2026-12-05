@@ -107,6 +107,25 @@ func TestCanonicalURLIsPerSource(t *testing.T) {
 		t.Fatalf("read archive %d %v", len(readOnly), err)
 	}
 
+	yes, no := true, false
+	faved, err := store.PatchState(first.ID, StatePatch{Favorite: &yes})
+	if err != nil || faved.FavoritedAt == nil || faved.ReadAt != nil || faved.InLater {
+		t.Fatalf("favorite %+v %v", faved, err)
+	}
+	if again, err := store.PatchState(first.ID, StatePatch{Favorite: &yes}); err != nil || *again.FavoritedAt != *faved.FavoritedAt {
+		t.Fatalf("refavorite moved the time %+v %v", again, err)
+	}
+	favorites, err := store.Favorites("", 10, 0)
+	if err != nil || len(favorites) != 1 || favorites[0].Item.ID != first.ID {
+		t.Fatalf("favorites %+v %v", favorites, err)
+	}
+	if none, err := store.Favorites(MatchQuery("nomatchword"), 10, 0); err != nil || len(none) != 0 {
+		t.Fatalf("favorites search %d %v", len(none), err)
+	}
+	if cleared, err := store.PatchState(first.ID, StatePatch{Favorite: &no}); err != nil || cleared.FavoritedAt != nil {
+		t.Fatalf("unfavorite %+v %v", cleared, err)
+	}
+
 	updated, err := store.UpdateItem(first.ID, ItemWrite{
 		ID: first.ID, SourceID: "src_hn", ExternalID: "hn-1", CanonicalURL: link,
 		Title: "HN row revised", Author: "alice", PublishedAt: "2026-11-26T18:00:00Z", PublishedDay: "2026-11-26",

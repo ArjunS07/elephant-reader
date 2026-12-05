@@ -214,12 +214,16 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// scope=all searches every item; the default searches what you have read.
+	// scope=all searches every item; scope=favorites lists favorites, read or
+	// not; the default lists or searches what you have read.
 	var items []model.ItemRow
 	var err error
-	if match != "" && r.URL.Query().Get("scope") == "all" {
+	switch scope := r.URL.Query().Get("scope"); {
+	case scope == "favorites":
+		items, err = s.Store.Favorites(match, limit, offset)
+	case scope == "all" && match != "":
 		items, err = s.Store.Search(match, limit, offset)
-	} else {
+	default:
 		items, err = s.Store.Read(match, limit, offset)
 	}
 	if err != nil {
@@ -302,6 +306,14 @@ func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
 			}
 			patch.ReadAt = &v
 		}
+	}
+	if raw, ok := body["favorite"]; ok {
+		var v bool
+		if err := json.Unmarshal(raw, &v); err != nil {
+			writeError(w, http.StatusBadRequest, "favorite must be a boolean")
+			return
+		}
+		patch.Favorite = &v
 	}
 	if raw, ok := body["readProgress"]; ok {
 		var v float64
