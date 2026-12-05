@@ -491,6 +491,10 @@ func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
 	}
 	hash := contentHash(write)
 	now := Now()
+	key, err := mergeKeyTx(tx, write)
+	if err != nil {
+		return "", false, err
+	}
 	existing, err := findItemID(tx, write.SourceID, write.ExternalID, write.CanonicalURL)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return "", false, err
@@ -504,7 +508,46 @@ func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
 			return "", false, err
 		}
 	}
+	if existing == "" && key != "" {
+		dup, err := findByURLKeyTx(tx, key, write.SourceID)
+		if err != nil {
+			return "", false, err
+		}
+		if dup != "" {
+			if err := fillFromTx(tx, dup, write.DiscussionURL, write.ContentMarkdown, write.PlainText, write.Excerpt, write.OpenMode, now); err != nil {
+				return "", false, err
+			}
+			if err := ensureStateTx(tx, dup, now); err != nil {
+				return "", false, err
+			}
+			if item.Initial != nil {
+				if err := applyInitialTx(tx, dup, item.Initial, now); err != nil {
+					return "", false, err
+				}
+			}
+			return dup, false, nil
+		}
+	}
 	if existing != "" {
+		// An update without article text keeps the text a merged item
+		// brought (see fillFromTx), rather than blanking it.
+		if strings.TrimSpace(write.ContentMarkdown) == "" {
+			var markdown, excerpt sql.NullString
+			var plain, mode string
+			if err := tx.QueryRow(`SELECT content_markdown, plain_text, excerpt, open_mode FROM items WHERE id = ?`, existing).
+				Scan(&markdown, &plain, &excerpt, &mode); err != nil {
+				return "", false, err
+			}
+			if strings.TrimSpace(markdown.String) != "" {
+				write.ContentMarkdown, write.PlainText, write.OpenMode = markdown.String, plain, mode
+				if strings.TrimSpace(write.Excerpt) == "" {
+					write.Excerpt = excerpt.String
+				}
+			}
+		}
+		if _, err := tx.Exec(`UPDATE items SET url_key = ? WHERE id = ? AND url_key IS NOT ?`, NullString(key), existing, NullString(key)); err != nil {
+			return "", false, err
+		}
 		unchanged, err := itemUnchanged(tx, existing, write, hash)
 		if err != nil {
 			return "", false, err
@@ -547,11 +590,11 @@ WHERE id = ?
 INSERT INTO items (
   id, source_id, external_id, canonical_url, discussion_url, title, author,
   published_at, published_day, open_mode, action_url, content_markdown, plain_text,
-  excerpt, metadata_json, content_hash, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  excerpt, metadata_json, content_hash, url_key, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `, id, write.SourceID, write.ExternalID, write.CanonicalURL, NullString(write.DiscussionURL),
 		write.Title, write.Author, write.PublishedAt, write.PublishedDay, write.OpenMode, write.ActionURL,
-		NullString(write.ContentMarkdown), write.PlainText, NullString(write.Excerpt), string(write.Metadata), hash, now, now); err != nil {
+		NullString(write.ContentMarkdown), write.PlainText, NullString(write.Excerpt), string(write.Metadata), hash, NullString(key), now, now); err != nil {
 		return "", false, err
 	}
 	inLater, savedAt, readAt, progress := stateFromInitial(item.Initial, now)

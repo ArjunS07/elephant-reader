@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"elephant/internal/model"
@@ -52,6 +53,9 @@ func TestCanonicalURLIsPerSource(t *testing.T) {
 		}
 	}
 	const link = "https://arxiv.org/abs/2511.18421"
+	// The second source links elsewhere: one link in two sources merges
+	// (see TestCrossSourceItemsMerge).
+	const link2 = "https://example.com/digest/walrus"
 	first, err := store.InsertItem(ItemWrite{
 		ID: "item_hn", SourceID: "src_hn", ExternalID: "hn-1", CanonicalURL: link,
 		Title: "HN row", Author: "alice", PublishedAt: "2026-11-26T18:00:00Z", PublishedDay: "2026-11-26",
@@ -61,15 +65,12 @@ func TestCanonicalURLIsPerSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := store.InsertItem(ItemWrite{
-		ID: "item_digest", SourceID: "src_digest", ExternalID: "digest-1", CanonicalURL: link,
+		ID: "item_digest", SourceID: "src_digest", ExternalID: "digest-1", CanonicalURL: link2,
 		Title: "Digest row", Author: "bob", PublishedAt: "2026-11-26T18:00:00Z", PublishedDay: "2026-11-26",
-		OpenMode: "reader", ActionURL: link, PlainText: "digest walrus", Metadata: []byte(`{"kind":"generic"}`),
+		OpenMode: "reader", ActionURL: link2, PlainText: "digest walrus", Metadata: []byte(`{"kind":"generic"}`),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if first.ID == second.ID {
-		t.Fatal("cross-source url collapsed")
 	}
 	third, err := store.InsertItem(ItemWrite{
 		ID: "item_hn_2", SourceID: "src_hn", ExternalID: "hn-2", CanonicalURL: link,
@@ -90,7 +91,7 @@ func TestCanonicalURLIsPerSource(t *testing.T) {
 	if _, err := findItemID(store.SQL, "src_hn", "missing-guid", link); err != ErrNotFound {
 		t.Fatalf("distinct guid fell back to shared url: %v", err)
 	}
-	byURL, err := findItemID(store.SQL, "src_digest", "", link)
+	byURL, err := findItemID(store.SQL, "src_digest", "", link2)
 	if err != nil || byURL != second.ID {
 		t.Fatalf("same-source url fallback %s %v", byURL, err)
 	}
@@ -226,5 +227,131 @@ func TestValidDigestReplacePrefix(t *testing.T) {
 		if ValidDigestReplacePrefix(p) {
 			t.Fatalf("accepted invalid %q", p)
 		}
+	}
+}
+
+func TestCrossSourceItemsMerge(t *testing.T) {
+	store := openTestDB(t)
+	for _, src := range []model.Source{
+		{ID: "src_hn", Name: "HN", SourceType: "hn", Folder: "HN", DefaultOpenMode: "external", DefaultQueue: "feed", Enabled: true},
+		{ID: "src_blog", Name: "Blog", SourceType: "rss", Folder: "RSS", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true},
+		{ID: "src_saved", Name: "Saved", SourceType: "manual", Folder: "Saved", DefaultOpenMode: "reader", DefaultQueue: "later", Enabled: true},
+		{ID: "src_pod_a", Name: "Pod A", SourceType: "podcast", Folder: "Podcasts", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true},
+		{ID: "src_pod_b", Name: "Pod B", SourceType: "podcast", Folder: "Podcasts", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true},
+	} {
+		if _, err := store.InsertSource(src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hnWrite := ItemWrite{
+		ID: "item_hn", SourceID: "src_hn", ExternalID: "hn-9", CanonicalURL: "https://blog.example/p/post",
+		Title: "A post", PublishedAt: "2026-11-26T18:00:00Z", PublishedDay: "2026-11-26", DiscussionURL: "https://news.ycombinator.com/item?id=9",
+		OpenMode: "external", ActionURL: "https://blog.example/p/post", PlainText: "", Metadata: []byte(`{"kind":"hn"}`),
+	}
+	hn, err := store.InsertItem(hnWrite, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blog, err := store.InsertItem(ItemWrite{
+		ID: "item_blog", SourceID: "src_blog", ExternalID: "guid-1", CanonicalURL: "http://www.blog.example/p/post/?utm_source=rss",
+		Title: "A post (blog)", PublishedAt: "2026-11-26T17:00:00Z", PublishedDay: "2026-11-26",
+		OpenMode: "reader", ActionURL: "https://blog.example/p/post", ContentMarkdown: "Full text about otters.", PlainText: "Full text about otters.",
+		Metadata: []byte(`{}`),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blog.ID != hn.ID {
+		t.Fatalf("blog copy became its own item %s", blog.ID)
+	}
+	if blog.Title != "A post" || blog.OpenMode != "reader" || blog.ContentMarkdown == "" || blog.DiscussionURL == "" {
+		t.Fatalf("merged item %+v", blog)
+	}
+	if n := countQuery(t, store, `SELECT COUNT(*) FROM items`); n != 1 {
+		t.Fatalf("%d items", n)
+	}
+	if hits, err := store.Search(MatchQuery("otters"), 10, 0); err != nil || len(hits) != 1 {
+		t.Fatalf("merged text not indexed %d %v", len(hits), err)
+	}
+
+	// HN's next sync has no text and a new title; the text stays.
+	hnWrite.Title = "A post (updated)"
+	again, err := store.InsertItem(hnWrite, nil)
+	if err != nil || again.ID != hn.ID || again.Title != "A post (updated)" || again.ContentMarkdown == "" || again.OpenMode != "reader" {
+		t.Fatalf("update dropped merged text %+v %v", again, err)
+	}
+
+	// Saving the same link elsewhere puts the one item in Later.
+	later := true
+	saved, err := store.CommitIngest([]PreparedItem{{Write: ItemWrite{
+		ID: "item_saved", SourceID: "src_saved", ExternalID: "https://blog.example/p/post#top", CanonicalURL: "https://blog.example/p/post#top",
+		Title: "Saved", PublishedAt: "2026-11-27T10:00:00Z", PublishedDay: "2026-11-27",
+		OpenMode: "reader", ActionURL: "https://blog.example/p/post", Metadata: []byte(`{}`),
+	}, Initial: &model.InitialState{InLater: &later}}})
+	if err != nil || saved[0].Item.ID != hn.ID || saved[0].Created {
+		t.Fatalf("save %+v %v", saved, err)
+	}
+	if _, _, state, _, err := store.GetItem(hn.ID); err != nil || !state.InLater {
+		t.Fatalf("state %+v %v", state, err)
+	}
+
+	// Podcast episodes share show URLs and never merge.
+	for _, src := range []string{"src_pod_a", "src_pod_b"} {
+		if _, err := store.InsertItem(ItemWrite{
+			ID: "item_" + src, SourceID: src, ExternalID: "ep-1", CanonicalURL: "https://show.example/episodes",
+			Title: "Episode", PublishedAt: "2026-11-26T18:00:00Z", PublishedDay: "2026-11-26",
+			OpenMode: "reader", ActionURL: "https://show.example/episodes", Metadata: []byte(`{}`),
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := countQuery(t, store, `SELECT COUNT(*) FROM items WHERE source_id LIKE 'src_pod_%'`); n != 2 {
+		t.Fatalf("podcast episodes merged: %d", n)
+	}
+}
+
+func TestMigrateMergesExistingDuplicates(t *testing.T) {
+	store := openTestDB(t)
+	for _, id := range []string{"src_a", "src_b"} {
+		if _, err := store.InsertSource(model.Source{
+			ID: id, Name: id, SourceType: "rss", Folder: "RSS", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Rows as an older build wrote them: same link, two sources, no url_key.
+	for i, row := range []struct{ id, source, url, markdown, readAt string }{
+		{"item_a", "src_a", "https://example.com/story", "", ""},
+		{"item_b", "src_b", "https://www.example.com/story/?utm_medium=email", "Story text", "2026-11-28T09:00:00Z"},
+	} {
+		if _, err := store.SQL.Exec(`
+INSERT INTO items (id, source_id, external_id, canonical_url, title, published_at, published_day, open_mode, action_url, content_markdown, plain_text, created_at, updated_at)
+VALUES (?, ?, ?, ?, 'Story', '2026-11-27T09:00:00Z', '2026-11-27', 'external', ?, ?, ?, ?, ?)
+`, row.id, row.source, row.id, row.url, row.url, NullString(row.markdown), row.markdown, fmt.Sprintf("2026-11-27T09:0%d:00Z", i), "2026-11-27T09:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.SQL.Exec(`INSERT INTO user_item_state (item_id, read_at, updated_at) VALUES (?, ?, '2026-11-27T09:00:00Z')`, row.id, NullString(row.readAt)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.SQL.Exec(`INSERT INTO highlights (id, item_id, quote, created_at, updated_at) VALUES (?, ?, 'q', 'x', 'x')`, "hl_"+row.id, row.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.SQL.Exec(`DELETE FROM schema_migrations WHERE id = 'url_key_v1'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	// item_b has the text, so it is kept, with item_a's highlight and both reads.
+	if n := countQuery(t, store, `SELECT COUNT(*) FROM items`); n != 1 {
+		t.Fatalf("%d items after merge", n)
+	}
+	item, _, state, highlights, err := store.GetItem("item_b")
+	if err != nil || item.ContentMarkdown == "" || state.ReadAt == nil || len(highlights) != 2 {
+		t.Fatalf("kept %+v %+v %d %v", item, state, len(highlights), err)
+	}
+	if n := countQuery(t, store, `SELECT COUNT(*) FROM items WHERE url_key IS NULL`); n != 0 {
+		t.Fatalf("%d items without a url key", n)
 	}
 }

@@ -58,10 +58,14 @@ func (s *Store) Migrate() error {
 		{"items", "content_hash", "TEXT"},
 		{"highlights", "color", "TEXT NOT NULL DEFAULT 'amber'"},
 		{"user_item_state", "favorited_at", "TEXT"},
+		{"items", "url_key", "TEXT"},
 	} {
 		if err := s.addColumn(col.table, col.column, col.decl); err != nil {
 			return err
 		}
+	}
+	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS items_url_key ON items(url_key) WHERE url_key IS NOT NULL`); err != nil {
+		return err
 	}
 	// Partial, so it holds only favorites. Created after the column exists.
 	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS state_favorited ON user_item_state(favorited_at) WHERE favorited_at IS NOT NULL`); err != nil {
@@ -86,6 +90,9 @@ func (s *Store) Migrate() error {
 		return err
 	}
 	if err := s.rebuildFTSOnce(); err != nil {
+		return err
+	}
+	if err := s.mergeDuplicatesOnce(); err != nil {
 		return err
 	}
 	return s.purgeYouTubeShorts()
