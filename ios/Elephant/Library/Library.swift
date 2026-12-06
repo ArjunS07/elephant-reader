@@ -125,36 +125,6 @@ final class Library {
         update(id, from: fallback, { $0.readProgress = progress }, patch: .init(readProgress: progress))
     }
 
-    func markAllRead(_ rows: [ItemRow]) {
-        let unread = rows.filter { !state(for: $0).isRead }
-        guard !unread.isEmpty, let client else { return }
-        let at = Self.now()
-        var previous: [String: ItemState] = [:]
-        withAnimation(.snappy(duration: 0.2)) {
-            for row in unread {
-                let current = state(for: row)
-                previous[row.id] = current
-                var next = current
-                next.readAt = at
-                next.inLater = false
-                next.savedAt = nil
-                states[row.id] = next
-                pending.insert(row.id)
-            }
-        }
-        let snapshot = previous
-        Task {
-            defer { for id in snapshot.keys { pending.remove(id) } }
-            do {
-                let saved = try await client.markRead(Array(snapshot.keys))
-                for (id, state) in saved { states[id] = state }
-            } catch {
-                for (id, state) in snapshot { states[id] = state }
-                report(error)
-            }
-        }
-    }
-
     func report(_ error: Error) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }

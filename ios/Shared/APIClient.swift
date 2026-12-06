@@ -137,13 +137,6 @@ struct APIClient: Sendable {
         try await call("PATCH", "v1/items/\(id)/state", body: patch)
     }
 
-    func markRead(_ ids: [String]) async throws -> [String: ItemState] {
-        struct Body: Encodable { var ids: [String] }
-        struct Result: Decodable { var states: [String: ItemState] }
-        let result: Result = try await call("POST", "v1/items/read", body: Body(ids: ids))
-        return result.states
-    }
-
     func createHighlight(_ highlight: Highlight) async throws -> Highlight {
         try await call("POST", "v1/items/\(highlight.itemId)/highlights", body: highlight)
     }

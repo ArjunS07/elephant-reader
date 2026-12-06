@@ -58,10 +58,6 @@ struct FeedView: View {
 
     private var folders: [String] { FolderFilter.names(for: library.sources) }
 
-    private var unreadRows: [ItemRow] {
-        (page?.items ?? []).filter { !library.state(for: $0).isRead && !library.state(for: $0).inLater }
-    }
-
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button { router.showSettings = true } label: {
@@ -73,10 +69,6 @@ struct FeedView: View {
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
             Menu {
-                Button { library.markAllRead(unreadRows) } label: {
-                    Label("Mark All Read", systemImage: "checkmark.circle")
-                }
-                .disabled(unreadRows.isEmpty)
                 Button { Task { await syncAll() } } label: {
                     Label(syncing ? "Syncing…" : "Sync Feeds", systemImage: "arrow.triangle.2.circlepath")
                 }
