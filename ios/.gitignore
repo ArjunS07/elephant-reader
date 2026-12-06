@@ -1,0 +1,7 @@
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+Config/Local.xcconfig
+Elephant/Resources/Fonts/*.ttf
+Elephant/Resources/Fonts/*.otf

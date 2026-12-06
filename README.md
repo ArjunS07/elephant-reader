@@ -95,3 +95,4 @@ npm run build
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
 - `src/api.ts` is the only frontend call into `/v1`
 - `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`
+- `ios` is the native iOS app and its share extension. See `ios/README.md`

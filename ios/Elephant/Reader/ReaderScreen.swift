@@ -1,0 +1,331 @@
+import SwiftUI
+
+/// An item in the reader, with the web app's reader actions in a bottom
+/// toolbar: favorite, Later, Mark read, and share.
+struct ReaderScreen: View {
+    let route: ReaderRoute
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var detail: ItemDetail?
+    @State private var highlights: [Highlight] = []
+    @State private var error: String?
+    @State private var progress: Double?
+    @State private var editing: Highlight?
+    @State private var showAppearance = false
+
+    private var state: ItemState? {
+        detail.map { library.state(id: $0.item.id, fallback: $0.state) }
+    }
+
+    var body: some View {
+        ZStack {
+            palette.bg.ignoresSafeArea()
+            if let detail, let state {
+                ReaderWebView(payload: payload(detail, state), background: palette.bg, onEvent: handle)
+                    .ignoresSafeArea(edges: .bottom)
+            } else if let error {
+                VStack(spacing: 12) {
+                    Text(error).foregroundStyle(palette.secondary)
+                    Button("Try Again") { Task { await load() } }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(detail?.source.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { topBar }
+        .toolbar { bottomBar }
+        .toolbarBackground(palette.bg, for: .bottomBar)
+        .toolbarBackground(palette.bg, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .task { await load() }
+        .onDisappear(perform: saveProgress)
+        .sheet(item: $editing) { highlight in
+            HighlightEditor(highlight: highlight, onSave: saveHighlight, onDelete: deleteHighlight)
+                .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showAppearance) {
+            ReaderAppearanceSheet()
+                .presentationDetents([.height(260)])
+        }
+    }
+
+    private func payload(_ detail: ItemDetail, _ state: ItemState) -> ReaderPayload {
+        let prefs = library.preferences
+        return ReaderPayload(
+            item: detail.item, source: detail.source, state: state, highlights: highlights,
+            theme: prefs.theme, font: prefs.fontFamily, fontSize: prefs.fontSize, lineHeight: prefs.lineHeight)
+    }
+
+    @ToolbarContentBuilder private var topBar: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { showAppearance = true } label: {
+                Text("Aa").font(Typography.display(17, weight: .regular, relativeTo: .body))
+            }
+            .accessibilityLabel("Reading settings")
+            if let detail {
+                Menu {
+                    if let url = URL(string: detail.item.actionUrl) {
+                        Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
+                        ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
+                    }
+                    if let raw = detail.item.discussionUrl, let url = URL(string: raw) {
+                        Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
+                    }
+                    if detail.item.isPodcast, let overcast = ItemRow(item: detail.item, source: detail.source, state: detail.state, highlightCount: 0).overcastURL {
+                        Button { ExternalOpener.openOvercast(overcast, fallback: URL(string: detail.item.actionUrl)) } label: {
+                            Label("Open in Overcast", systemImage: "headphones")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var bottomBar: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            if let detail, let state {
+                let id = detail.item.id
+                Button { library.toggleFavorite(id, from: detail.state) } label: {
+                    Image(systemName: state.isFavorite ? "star.fill" : "star")
+                }
+                .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
+                Spacer()
+                if state.isRead {
+                    Button("Mark Unread") { library.markUnread(id, from: detail.state) }
+                    Spacer()
+                    Button { library.saveLater(id, from: detail.state) } label: {
+                        Text("Move to Later").fontWeight(.medium)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button(state.inLater ? "Remove from Later" : "Read Later") {
+                        if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
+                    }
+                    Spacer()
+                    Button {
+                        library.markRead(id, from: detail.state)
+                        dismiss()
+                    } label: {
+                        Text("Mark Read").fontWeight(.medium)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        guard let client = library.client else { return }
+        do {
+            let next = try await client.item(route.id)
+            library.remember(id: next.item.id, state: next.state)
+            highlights = next.highlights
+            detail = next
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func handle(_ event: ReaderEvent) {
+        guard let detail else { return }
+        switch event {
+        case .progress(let value):
+            progress = value
+        case .finished:
+            // Reaching the end reads the article, like the web reader.
+            if state?.isRead == false { library.markRead(detail.item.id, from: detail.state) }
+        case .highlight(let quote, let prefix, let suffix):
+            let highlight = Highlight(id: UUID().uuidString.lowercased(), itemId: detail.item.id, quote: quote, prefix: prefix, suffix: suffix, note: "", color: "amber")
+            highlights.append(highlight)
+            Task {
+                do { _ = try await library.client?.createHighlight(highlight) } catch {
+                    highlights.removeAll { $0.id == highlight.id }
+                    library.report(error)
+                }
+            }
+        case .tapHighlight(let id):
+            editing = highlights.first { $0.id == id }
+        }
+    }
+
+    private func saveProgress() {
+        guard let detail, let progress else { return }
+        library.setProgress(detail.item.id, progress, from: detail.state)
+    }
+
+    private func saveHighlight(_ highlight: Highlight) {
+        guard let index = highlights.firstIndex(where: { $0.id == highlight.id }) else { return }
+        let previous = highlights[index]
+        highlights[index] = highlight
+        Task {
+            do { _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color) } catch {
+                if let at = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[at] = previous }
+                library.report(error)
+            }
+        }
+    }
+
+    private func deleteHighlight(_ highlight: Highlight) {
+        highlights.removeAll { $0.id == highlight.id }
+        Task {
+            do { try await library.client?.deleteHighlight(highlight.id) } catch {
+                highlights.append(highlight)
+                library.report(error)
+            }
+        }
+    }
+}
+
+/// Edit a highlight's note and color, or remove it.
+struct HighlightEditor: View {
+    @State var highlight: Highlight
+    let onSave: (Highlight) -> Void
+    let onDelete: (Highlight) -> Void
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    struct Swatch: Identifiable {
+        var name: String
+        var fill: Color
+        var edge: Color
+        var id: String { name }
+    }
+
+    /// The web app's highlight colors (src/styles.css).
+    static let colors: [Swatch] = [
+        Swatch(name: "amber", fill: Color(hex: 0xF3D38A), edge: Color(hex: 0xC28A32)),
+        Swatch(name: "coral", fill: Color(hex: 0xEFB0A1), edge: Color(hex: 0xBD705F)),
+        Swatch(name: "sage", fill: Color(hex: 0xB9D2B3), edge: Color(hex: 0x789B70)),
+        Swatch(name: "lavender", fill: Color(hex: 0xC9B9DD), edge: Color(hex: 0x9279AE)),
+        Swatch(name: "plum", fill: Color(hex: 0xD8A8BD), edge: Color(hex: 0xA76483)),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(highlight.quote)
+                    .font(.system(.callout, design: .serif))
+                    .foregroundStyle(palette.secondary)
+                    .lineLimit(4)
+                    .padding(.leading, 10)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(color.edge).frame(width: 2)
+                    }
+                HStack(spacing: 10) {
+                    ForEach(Self.colors) { option in
+                        Button { highlight.color = option.name } label: {
+                            Circle()
+                                .fill(option.fill)
+                                .frame(width: 28, height: 28)
+                                .overlay(Circle().strokeBorder(option.edge, lineWidth: highlight.color == option.name ? 2 : 0))
+                        }
+                        .accessibilityLabel(option.name)
+                    }
+                }
+                TextField("Add a thought about this passage…", text: $highlight.note, axis: .vertical)
+                    .lineLimit(3...8)
+                    .padding(10)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 4))
+                Button("Remove Highlight", role: .destructive) {
+                    onDelete(highlight)
+                    dismiss()
+                }
+                .font(.footnote)
+                Spacer()
+            }
+            .padding()
+            .background(palette.raised)
+            .navigationTitle("Highlight")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        onSave(highlight)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private var color: Swatch {
+        Self.colors.first { $0.name == highlight.color } ?? Self.colors[0]
+    }
+}
+
+/// Theme, font and size, synced with the web app's Aa menu.
+struct ReaderAppearanceSheet: View {
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+
+    private let fonts = ["charter", "newsreader", "lora", "bitter", "inter", "atkinson"]
+
+    var body: some View {
+        let prefs = library.preferences
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                ForEach(["light", "warm", "dark"], id: \.self) { name in
+                    let option = Palette.named(name)
+                    Button { Task { await library.setPreference("theme", .string(name)) } } label: {
+                        Text(name.capitalized)
+                            .font(.footnote)
+                            .foregroundStyle(option.fg)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(option.bg, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prefs.theme == name ? option.accent : option.border, lineWidth: prefs.theme == name ? 2 : 1))
+                    }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(fonts, id: \.self) { id in
+                        let label = id.prefix(1).uppercased() + id.dropFirst()
+                        let on = prefs.fontFamily == id
+                        Button { Task { await library.setPreference("fontFamily", .string(id)) } } label: {
+                            Text(label)
+                                .font(.footnote)
+                                .foregroundStyle(on ? palette.accent : palette.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(on ? palette.accentSoft : palette.surface, in: RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                }
+            }
+            HStack {
+                Image(systemName: "textformat.size.smaller")
+                Slider(value: Binding(
+                    get: { prefs.fontSize },
+                    set: { value in library.preferences.fontSize = value }
+                ), in: 15...20, step: 1, onEditingChanged: { editing in
+                    if !editing { Task { await library.setPreference("fontSize", .number(library.preferences.fontSize)) } }
+                })
+                Image(systemName: "textformat.size.larger")
+            }
+            .foregroundStyle(palette.secondary)
+            HStack {
+                Image(systemName: "line.3.horizontal")
+                Slider(value: Binding(
+                    get: { prefs.lineHeight },
+                    set: { value in library.preferences.lineHeight = value }
+                ), in: 1.5...1.85, step: 0.05, onEditingChanged: { editing in
+                    if !editing { Task { await library.setPreference("lineHeight", .number(library.preferences.lineHeight)) } }
+                })
+                Text(String(format: "%.2f", prefs.lineHeight)).font(Typography.mono(11))
+            }
+            .foregroundStyle(palette.secondary)
+        }
+        .padding(20)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(palette.raised)
+    }
+}

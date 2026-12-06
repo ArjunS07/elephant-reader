@@ -1,0 +1,10 @@
+// Shared build settings. Your own values go in Local.xcconfig, which is not
+// committed. Copy Local.example.xcconfig to Local.xcconfig and edit it.
+BUNDLE_PREFIX = com.example
+DEVELOPMENT_TEAM =
+
+// The App Group and Keychain group the app and the share extension share.
+ELEPHANT_APP_GROUP = group.$(BUNDLE_PREFIX).elephant
+ELEPHANT_KEYCHAIN_GROUP = $(BUNDLE_PREFIX).elephant.shared
+
+#include? "Local.xcconfig"
