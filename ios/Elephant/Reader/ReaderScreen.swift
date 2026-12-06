@@ -13,6 +13,7 @@ struct ReaderScreen: View {
     @State private var error: String?
     @State private var progress: Double?
     @State private var editing: Highlight?
+    @State private var barsHidden = false
 
     private var state: ItemState? {
         detail.map { library.state(id: $0.item.id, fallback: $0.state) }
@@ -35,11 +36,13 @@ struct ReaderScreen: View {
         .navigationTitle(detail?.source.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { topBar }
-        .toolbar { bottomBar }
+        .toolbar(barsHidden ? .hidden : .visible, for: .navigationBar)
+        .animation(.easeInOut(duration: 0.2), value: barsHidden)
+        .statusBarHidden(barsHidden)
         // The web view doesn't report its scroll position to the bars, so
         // they never fill in on their own; keep them solid.
-        .toolbarBackground(palette.bg, for: .bottomBar, .navigationBar)
-        .toolbarBackground(.visible, for: .bottomBar, .navigationBar)
+        .toolbarBackground(palette.bg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task { await load() }
         .onDisappear(perform: saveProgress)
@@ -56,11 +59,33 @@ struct ReaderScreen: View {
             theme: prefs.theme, font: prefs.fontFamily, fontSize: prefs.fontSize, lineHeight: prefs.lineHeight)
     }
 
+    /// Everything sits in the top bar, which slides away while you read
+    /// down and comes back when you scroll up, like Safari.
     @ToolbarContentBuilder private var topBar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            AppearanceButton()
-            if let detail {
+            if let detail, let state {
+                let id = detail.item.id
+                Button {
+                    if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
+                } label: {
+                    Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(state.inLater ? "Remove from Later" : "Read later")
+                Button { library.toggleFavorite(id, from: detail.state) } label: {
+                    Image(systemName: state.isFavorite ? "star.fill" : "star")
+                }
+                .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
+                AppearanceButton()
                 Menu {
+                    if state.isRead {
+                        Button { library.markUnread(id, from: detail.state) } label: { Label("Mark Unread", systemImage: "circle") }
+                    } else {
+                        Button {
+                            library.markRead(id, from: detail.state)
+                            dismiss()
+                        } label: { Label("Mark Read", systemImage: "checkmark.circle") }
+                    }
+                    Divider()
                     if let url = URL(string: detail.item.actionUrl) {
                         Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
                         ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
@@ -75,39 +100,6 @@ struct ReaderScreen: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                }
-            }
-        }
-    }
-
-    @ToolbarContentBuilder private var bottomBar: some ToolbarContent {
-        ToolbarItemGroup(placement: .bottomBar) {
-            if let detail, let state {
-                let id = detail.item.id
-                Button { library.toggleFavorite(id, from: detail.state) } label: {
-                    Image(systemName: state.isFavorite ? "star.fill" : "star")
-                }
-                .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
-                Spacer()
-                if state.isRead {
-                    Button("Mark Unread") { library.markUnread(id, from: detail.state) }
-                    Spacer()
-                    Button { library.saveLater(id, from: detail.state) } label: {
-                        Text("Move to Later").fontWeight(.medium)
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Button(state.inLater ? "Remove from Later" : "Read Later") {
-                        if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
-                    }
-                    Spacer()
-                    Button {
-                        library.markRead(id, from: detail.state)
-                        dismiss()
-                    } label: {
-                        Text("Mark Read").fontWeight(.medium)
-                    }
-                    .buttonStyle(.bordered)
                 }
             }
         }
@@ -131,6 +123,12 @@ struct ReaderScreen: View {
         guard let detail else { return }
         switch event {
         case .progress(let value):
+            // Hide the bar while reading down; bring it back on the way up,
+            // at the top, and at the end.
+            if let previous = progress {
+                if value <= 0.01 || value >= 0.99 || value < previous - 0.002 { barsHidden = false }
+                else if value > previous + 0.002 { barsHidden = true }
+            }
             progress = value
         case .finished:
             // Reaching the end reads the article, like the web reader.

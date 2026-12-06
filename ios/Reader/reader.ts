@@ -126,10 +126,15 @@ function onScroll() {
   }
 }
 
+// Throttled, not debounced: the app hides its bar as you read down, so it
+// needs to hear about scrolling while it happens.
 let scrollTimer = 0
 window.addEventListener('scroll', () => {
-  window.clearTimeout(scrollTimer)
-  scrollTimer = window.setTimeout(onScroll, 150)
+  if (scrollTimer) return
+  scrollTimer = window.setTimeout(() => {
+    scrollTimer = 0
+    onScroll()
+  }, 100)
 }, { passive: true })
 
 document.addEventListener('click', (event) => {
