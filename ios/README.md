@@ -65,8 +65,8 @@ A podcast item opens the best Overcast link it has, in this order:
 
 Overcast has no documented link to a single episode, so today taps land on
 the show. Long-press a podcast and choose **Show Notes** to read the episode
-description in the reader. Opening a podcast in Overcast marks it read, the
-same way the web app treats items that open outside the reader.
+description in the reader. Opening a podcast or a link never marks it read;
+swipe or use Mark Read when you're done.
 
 ## Rebuilding the reader and share scripts
 

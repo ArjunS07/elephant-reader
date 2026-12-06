@@ -220,12 +220,11 @@ extension View {
     }
 }
 
-/// Opens a row: the reader, Overcast, or the web. Leaving the app for an item
-/// marks it read, like the web app.
+/// Opens a row: the reader, Overcast, or the web. Opening an item never
+/// marks it read; only reaching the end in the reader or Mark Read does.
 struct OpenItemButton<Label: View>: View {
     let row: ItemRow
     @ViewBuilder var label: Label
-    @Environment(Library.self) private var library
     @Environment(Router.self) private var router
 
     var body: some View {
@@ -239,7 +238,6 @@ struct OpenItemButton<Label: View>: View {
             case .web(let url):
                 ExternalOpener.openWeb(url)
             }
-            if !library.state(for: row).isRead { library.markRead(row.id, from: row.state) }
         } label: {
             label
         }
