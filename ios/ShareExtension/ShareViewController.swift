@@ -78,7 +78,7 @@ final class ShareModel {
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari: the preprocessing results from Preprocess.js.
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
-            if let dict = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier) as? [String: Any],
+            if let dict = await Self.loadItem(provider, .propertyList) as? [String: Any],
                let results = dict[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any],
                let captured = CapturedPage(dictionary: results) {
                 page = captured
@@ -90,14 +90,14 @@ final class ShareModel {
         // Other apps: a URL, or text that contains one.
         let title = items.compactMap { $0.attributedContentText?.string }.first
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL, !url.isFileURL {
+            if let url = await Self.loadItem(provider, .url) as? URL, !url.isFileURL {
                 page = .link(url, title: title)
                 phase = .ready
                 return
             }
         }
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-            if let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
+            if let text = await Self.loadItem(provider, .plainText) as? String,
                let url = Self.firstURL(in: text) {
                 page = .link(url, title: nil)
                 phase = .ready
@@ -129,6 +129,19 @@ final class ShareModel {
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// NSItemProvider is not Sendable, so its async loadItem warns when called
+    /// from the main actor. The completion-handler form is called here instead,
+    /// with the loaded value handed back in an unchecked box.
+    private struct LoadedItem: @unchecked Sendable { let value: Any? }
+
+    private static func loadItem(_ provider: NSItemProvider, _ type: UTType) async -> Any? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<LoadedItem, Never>) in
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+                continuation.resume(returning: LoadedItem(value: item))
+            }
+        }.value
     }
 
     private static func firstURL(in text: String) -> URL? {
