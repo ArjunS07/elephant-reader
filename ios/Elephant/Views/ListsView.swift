@@ -37,7 +37,6 @@ struct LaterView: View {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
             }
-            ToolbarItem(placement: .topBarTrailing) { AppearanceButton() }
             ToolbarItem(placement: .topBarTrailing) {
                 Text(visible.isEmpty ? "" : "\(visible.count)")
                     .font(Typography.mono(12))
@@ -106,7 +105,6 @@ struct ReadView: View {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
             }
-            ToolbarItem(placement: .topBarTrailing) { AppearanceButton() }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     scope = scope == .favorites ? .read : .favorites

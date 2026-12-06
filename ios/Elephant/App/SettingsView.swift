@@ -8,6 +8,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Reading") {
+                    ReaderAppearanceSheet()
+                        .listRowInsets(EdgeInsets())
+                }
                 Section {
                     LabeledContent("Server", value: AccountStore.server.host() ?? AccountStore.server.absoluteString)
                     Button("Sign Out", role: .destructive) {
@@ -17,7 +21,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Account")
                 } footer: {
-                    Text("Theme, font and size are under Aa, and are shared with the web app.")
+                    Text("Theme, font and size are shared with the web app. In an article, Aa changes them too.")
                 }
                 Section {
                     Text("In Safari or any app, tap Share, then elephant. Choose Read Later or Read Now.")

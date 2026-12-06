@@ -323,8 +323,7 @@ struct ReaderAppearanceSheet: View {
     }
 }
 
-/// "Aa": theme, font and size only, like the web app's Aa menu. Account and
-/// other settings live behind the gear.
+/// "Aa" in the reader: theme, font and size, like the web app's Aa menu.
 struct AppearanceButton: View {
     @State private var showing = false
 

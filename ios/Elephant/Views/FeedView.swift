@@ -66,7 +66,6 @@ struct FeedView: View {
                 .accessibilityLabel("Settings")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
-            AppearanceButton()
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
             Menu {
