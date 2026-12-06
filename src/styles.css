@@ -281,8 +281,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .source-copy strong { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .source-copy span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .source-row.paused .source-copy { opacity: .5; }
-.source-actions { display: flex; flex: none; gap: .15rem; }
+.source-actions { display: flex; flex: none; align-items: center; gap: .15rem; }
 .source-actions .danger-link:hover { color: var(--danger); }
+.source-actions .confirm-prompt { padding: 0 .3rem 0 .42rem; color: var(--secondary); font-size: 12px; white-space: nowrap; }
+.source-actions .danger-link.confirm { color: var(--danger); font-weight: 500; }
+.source-actions .danger-link.confirm:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 
 .reader-page { width: min(calc(var(--column) + 270px), calc(100% - 2rem)); min-height: calc(100vh - 58px); margin: 0 auto; padding: 2.25rem 0 7rem; }
 .reader-status { width: min(var(--column), 100%); }

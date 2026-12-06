@@ -46,8 +46,8 @@
         </RouterLink>
         <div class="source-actions">
           <template v-if="pendingDelete === source.id">
-            <span>Delete?</span>
-            <button type="button" class="danger-link" :disabled="busy === source.id" @click="remove(source)">Confirm</button>
+            <span class="confirm-prompt">Delete source?</span>
+            <button type="button" class="danger-link confirm" :disabled="busy === source.id" @click="remove(source)">Confirm</button>
             <button type="button" :disabled="busy === source.id" @click="pendingDelete = ''">Cancel</button>
           </template>
           <template v-else>
