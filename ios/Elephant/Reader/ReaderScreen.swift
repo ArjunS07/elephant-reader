@@ -13,7 +13,6 @@ struct ReaderScreen: View {
     @State private var error: String?
     @State private var progress: Double?
     @State private var editing: Highlight?
-    @State private var showAppearance = false
 
     private var state: ItemState? {
         detail.map { library.state(id: $0.item.id, fallback: $0.state) }
@@ -48,10 +47,6 @@ struct ReaderScreen: View {
             HighlightEditor(highlight: highlight, onSave: saveHighlight, onDelete: deleteHighlight)
                 .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showAppearance) {
-            ReaderAppearanceSheet()
-                .presentationDetents([.height(260)])
-        }
     }
 
     private func payload(_ detail: ItemDetail, _ state: ItemState) -> ReaderPayload {
@@ -63,10 +58,7 @@ struct ReaderScreen: View {
 
     @ToolbarContentBuilder private var topBar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { showAppearance = true } label: {
-                Text("Aa").font(Typography.display(17, weight: .regular, relativeTo: .body))
-            }
-            .accessibilityLabel("Reading settings")
+            AppearanceButton()
             if let detail {
                 Menu {
                     if let url = URL(string: detail.item.actionUrl) {
@@ -328,5 +320,22 @@ struct ReaderAppearanceSheet: View {
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(palette.raised)
+    }
+}
+
+/// "Aa": theme, font and size only, like the web app's Aa menu. Account and
+/// other settings live behind the gear.
+struct AppearanceButton: View {
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing = true } label: {
+            Text("Aa").font(Typography.display(17, weight: .regular, relativeTo: .body))
+        }
+        .accessibilityLabel("Reading appearance")
+        .sheet(isPresented: $showing) {
+            ReaderAppearanceSheet()
+                .presentationDetents([.height(260)])
+        }
     }
 }

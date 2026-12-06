@@ -62,12 +62,11 @@ struct FeedView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button { router.showSettings = true } label: {
-                Text("Aa").font(Typography.display(17, weight: .regular, relativeTo: .body))
-            }
-            .accessibilityLabel("Settings")
+            Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
+                .accessibilityLabel("Settings")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            AppearanceButton()
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
             Menu {
