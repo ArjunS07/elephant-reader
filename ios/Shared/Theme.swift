@@ -78,12 +78,14 @@ enum Typography {
 
     static func display(_ size: CGFloat, weight: Font.Weight = .bold, relativeTo style: Font.TextStyle = .title) -> Font {
         if has(titleFamily) { return .custom(titleFamily, size: size, relativeTo: style).weight(weight) }
-        return .system(size: size, weight: weight, design: .serif)
+        return .system(style, design: .serif, weight: weight)
     }
 
-    static func mono(_ size: CGFloat = 11, relativeTo style: Font.TextStyle = .caption2) -> Font {
+    /// Scales with Dynamic Type like the rest of the text.
+    static func mono(_ size: CGFloat = 11, relativeTo style: Font.TextStyle? = nil) -> Font {
+        let style = style ?? (size <= 11 ? .caption2 : size <= 12 ? .caption : .footnote)
         if has(monoFamily) { return .custom(monoFamily, size: size, relativeTo: style) }
-        return .system(size: size, design: .monospaced)
+        return .system(style, design: .monospaced)
     }
 
     /// UIKit fonts for navigation bar titles.

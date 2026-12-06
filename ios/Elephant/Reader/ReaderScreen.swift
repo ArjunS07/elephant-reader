@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// An item in the reader, with the web app's reader actions in a bottom
 /// toolbar: favorite, Later, Mark read, and share.
@@ -7,6 +8,7 @@ struct ReaderScreen: View {
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var detail: ItemDetail?
     @State private var highlights: [Highlight] = []
@@ -55,6 +57,9 @@ struct ReaderScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .task { await load() }
         .onDisappear(perform: saveProgress)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { saveProgress() }
+        }
         .sheet(item: $editing) { highlight in
             HighlightEditor(highlight: highlight, onSave: saveHighlight, onDelete: deleteHighlight)
                 .presentationDetents([.medium])
@@ -132,6 +137,7 @@ struct ReaderScreen: View {
             let next = try await client.item(route.id)
             library.remember(id: next.item.id, state: next.state)
             highlights = next.highlights
+            scroll.saved = next.state.readProgress
             detail = next
             error = nil
         } catch is CancellationError {
@@ -144,15 +150,17 @@ struct ReaderScreen: View {
         guard let detail else { return }
         switch event {
         case .progress(let value):
-            // Hide the bar while reading down; bring it back on the way up,
-            // at the top, and at the end.
-            if let previous = scroll.progress {
-                var hide = barsHidden
-                if value <= 0.01 || value >= 0.99 || value < previous - 0.002 { hide = false }
-                else if value > previous + 0.002 { hide = true }
-                if hide != barsHidden { barsHidden = hide }
-            }
             scroll.progress = value
+            if value >= 0.99, barsHidden { barsHidden = false }
+            // Save reading position as you go, not only on leaving, so it
+            // survives the app being closed mid-article.
+            if abs(value - scroll.saved) >= 0.05 {
+                scroll.saved = value
+                library.setProgress(detail.item.id, value, from: detail.state)
+            }
+        case .scrolled(let up):
+            // Hide the bar while reading down; any scroll up brings it back.
+            if barsHidden == up { barsHidden = !up }
         case .finished:
             // Reaching the end reads the article, like the web reader.
             if state?.isRead == false { library.markRead(detail.item.id, from: detail.state) }
@@ -284,6 +292,18 @@ struct ReaderAppearanceSheet: View {
 
     private let fonts = ["charter", "newsreader", "lora", "bitter", "inter", "atkinson"]
 
+    static func label(_ id: String) -> String { id.prefix(1).uppercased() + id.dropFirst() }
+
+    /// Each chip in its own typeface where iOS has it, else the closest
+    /// system design.
+    static func sample(_ id: String) -> Font {
+        let names = ["charter": "Charter", "newsreader": "Newsreader", "lora": "Lora", "bitter": "Bitter", "inter": "Inter", "atkinson": "Atkinson Hyperlegible"]
+        if let family = names[id], !UIFont.fontNames(forFamilyName: family).isEmpty {
+            return .custom(family, size: 14, relativeTo: .footnote)
+        }
+        return .system(.footnote, design: id == "inter" || id == "atkinson" ? .default : .serif)
+    }
+
     var body: some View {
         let prefs = library.preferences
         VStack(alignment: .leading, spacing: 18) {
@@ -301,20 +321,22 @@ struct ReaderAppearanceSheet: View {
                     }
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(fonts, id: \.self) { id in
-                        let label = id.prefix(1).uppercased() + id.dropFirst()
-                        let on = prefs.fontFamily == id
-                        Button { Task { await library.setPreference("fontFamily", .string(id)) } } label: {
-                            Text(label)
-                                .font(.footnote)
-                                .foregroundStyle(on ? palette.accent : palette.secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(on ? palette.accentSoft : palette.surface, in: RoundedRectangle(cornerRadius: 4))
-                        }
+            // Two rows of three, so every font is visible without scrolling.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                ForEach(fonts, id: \.self) { id in
+                    let on = prefs.fontFamily == id
+                    Button { Task { await library.setPreference("fontFamily", .string(id)) } } label: {
+                        Text(Self.label(id))
+                            .font(Self.sample(id))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(on ? palette.accent : palette.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(on ? palette.accentSoft : palette.surface, in: RoundedRectangle(cornerRadius: 4))
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(on ? palette.accent : .clear, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
             }
             HStack {
@@ -356,9 +378,12 @@ struct AppearanceButton: View {
             Text("Aa").font(Typography.display(17, weight: .regular, relativeTo: .body))
         }
         .accessibilityLabel("Reading appearance")
-        .sheet(isPresented: $showing) {
+        // A popover, like the web app's Aa menu. A sheet over the reader
+        // also brought the hidden tab bar back when it closed.
+        .popover(isPresented: $showing, arrowEdge: .top) {
             ReaderAppearanceSheet()
-                .presentationDetents([.height(260)])
+                .frame(width: 330)
+                .presentationCompactAdaptation(.popover)
         }
     }
 }
@@ -366,4 +391,5 @@ struct AppearanceButton: View {
 /// A plain reference the reader writes scroll position into.
 final class ScrollTracker {
     var progress: Double?
+    var saved: Double = 0
 }

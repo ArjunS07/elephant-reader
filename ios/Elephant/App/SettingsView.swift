@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     private var palette: Palette { library.palette }
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmSignOut = false
 
     var body: some View {
         NavigationStack {
@@ -22,11 +23,14 @@ struct SettingsView: View {
                                 .foregroundStyle(palette.secondary)
                         }
                         rule
-                        Button("Sign Out") {
-                            library.signOut()
-                            dismiss()
-                        }
-                        .foregroundStyle(palette.danger)
+                        Button("Sign Out") { confirmSignOut = true }
+                            .foregroundStyle(palette.danger)
+                            .confirmationDialog("Sign out of elephant on this device?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                                Button("Sign Out", role: .destructive) {
+                                    library.signOut()
+                                    dismiss()
+                                }
+                            }
                         .padding(.vertical, 10)
                     }
                     section("Sending pages") {

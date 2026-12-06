@@ -26,6 +26,7 @@ type Message =
   | { type: 'highlight'; quote: string; prefix: string; suffix: string }
   | { type: 'tapHighlight'; id: string }
   | { type: 'selection'; active: boolean }
+  | { type: 'direction'; up: boolean; atTop: boolean }
 
 declare global {
   interface Window {
@@ -126,8 +127,24 @@ function onScroll() {
   }
 }
 
-// Throttled, not debounced: the app hides its bar as you read down, so it
-// needs to hear about scrolling while it happens.
+// The app hides its bar while you read down and shows it on any scroll up,
+// like Safari, so it hears about direction on every scroll event (only when
+// it changes), in pixels rather than as a share of the page.
+let lastY = window.scrollY
+let lastUp: boolean | null = null
+window.addEventListener('scroll', () => {
+  const y = window.scrollY
+  const delta = y - lastY
+  if (Math.abs(delta) < 4) return
+  lastY = y
+  const up = delta < 0 || y < 40
+  if (up !== lastUp) {
+    lastUp = up
+    post({ type: 'direction', up, atTop: y < 40 })
+  }
+}, { passive: true })
+
+// Progress is throttled; it only feeds reading position and "finished".
 let scrollTimer = 0
 window.addEventListener('scroll', () => {
   if (scrollTimer) return

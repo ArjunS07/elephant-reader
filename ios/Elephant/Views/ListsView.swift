@@ -32,15 +32,24 @@ struct LaterView: View {
         .scrollContentBackground(.hidden)
         .background(palette.bg)
         .navigationTitle("Later")
+        .overlay {
+            if !loaded { ProgressView() }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !visible.isEmpty {
+                Text(visible.count == 1 ? "1 saved" : "\(visible.count) saved")
+                    .font(Typography.mono())
+                    .foregroundStyle(palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+                    .background(palette.bg)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Text(visible.isEmpty ? "" : "\(visible.count)")
-                    .font(Typography.mono(12))
-                    .foregroundStyle(palette.muted)
             }
         }
         .refreshable { await load() }
@@ -53,12 +62,19 @@ struct LaterView: View {
 
     private func load() async {
         guard let client = library.client else { return }
+        if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") {
+            library.remember(cached)
+            rows = cached
+            loaded = true
+        }
         do {
             let next = try await client.later()
+            ResponseCache.save(next, key: "later")
             library.remember(next)
             rows = next
             loaded = true
         } catch {
+            loaded = true
             library.report(error)
         }
     }
@@ -93,7 +109,19 @@ struct ReadView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
-        .navigationTitle(scope == .favorites ? "Favorites" : "Read")
+        .navigationTitle("Read")
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if query.isEmpty {
+                Picker("Show", selection: $scope) {
+                    Text("All Read").tag(APIClient.ReadScope.read)
+                    Text("Favorites").tag(APIClient.ReadScope.favorites)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .background(palette.bg)
+            }
+        }
         .searchable(text: $query, prompt: scope == .favorites ? "Search favorites" : "Search")
         .searchScopes($scope, activation: .onSearchPresentation) {
             Text("Read").tag(APIClient.ReadScope.read)
@@ -104,14 +132,6 @@ struct ReadView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    scope = scope == .favorites ? .read : .favorites
-                } label: {
-                    Image(systemName: scope == .favorites ? "star.fill" : "star")
-                }
-                .accessibilityLabel("Favorites")
             }
         }
         .refreshable { await load() }
@@ -134,6 +154,7 @@ struct ReadView: View {
             rows = next
             loaded = true
         } catch {
+            loaded = true
             library.report(error)
         }
     }

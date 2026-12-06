@@ -39,17 +39,12 @@ extension ItemRow {
 
 @MainActor
 enum ExternalOpener {
-    /// Opens an overcast.fm page in the Overcast app when it is installed
-    /// (universal link), and in the browser otherwise.
+    /// Opens Overcast when it is installed. Without it, overcast.fm only
+    /// shows a sign-in page, so fall back to the episode's own page.
     static func openOvercast(_ url: URL, fallback: URL?) {
-        if url.scheme == "overcast" {
-            UIApplication.shared.open(url) { opened in
-                if !opened, let fallback { openWeb(fallback) }
-            }
-            return
-        }
-        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
-            if !opened { openWeb(url) }
+        let options: [UIApplication.OpenExternalURLOptionsKey: Any] = url.scheme == "overcast" ? [:] : [.universalLinksOnly: true]
+        UIApplication.shared.open(url, options: options) { opened in
+            if !opened, let fallback { openWeb(fallback) }
         }
     }
 

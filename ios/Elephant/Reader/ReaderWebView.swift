@@ -8,6 +8,7 @@ enum ReaderEvent {
     case finished
     case highlight(quote: String, prefix: String, suffix: String)
     case tapHighlight(String)
+    case scrolled(up: Bool)
 }
 
 /// What the reader page renders. Encoded as JSON for window.elephant.render.
@@ -135,6 +136,8 @@ struct ReaderWebView: UIViewRepresentable {
             case "highlight":
                 guard let quote = body["quote"] as? String else { return }
                 onEvent(.highlight(quote: quote, prefix: body["prefix"] as? String ?? "", suffix: body["suffix"] as? String ?? ""))
+            case "direction":
+                if let up = body["up"] as? Bool { onEvent(.scrolled(up: up)) }
             case "tapHighlight":
                 if let id = body["id"] as? String { onEvent(.tapHighlight(id)) }
             default:

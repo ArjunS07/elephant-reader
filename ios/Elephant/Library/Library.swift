@@ -38,6 +38,7 @@ final class Library {
 
     func signOut() {
         AccountStore.token = nil
+        ResponseCache.clear()
         states = [:]
         signedIn = false
     }

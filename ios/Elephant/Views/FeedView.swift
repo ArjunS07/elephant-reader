@@ -43,6 +43,8 @@ struct FeedView: View {
         .scrollContentBackground(.hidden)
         .background(palette.bg)
         .environment(\.defaultMinListRowHeight, 0)
+        .listSectionSpacing(0)
+        .contentMargins(.top, 0, for: .scrollContent)
         .overlay {
             if loading && page == nil { ProgressView() }
         }
@@ -122,10 +124,17 @@ struct FeedView: View {
 
     private func load() async {
         guard let client = library.client else { return }
+        // Only the newest day is cached: it's what the app opens on.
+        let cacheKey = "feed-\(folder)"
+        if page == nil, day == nil, let cached = ResponseCache.load(FeedPage.self, key: cacheKey) {
+            library.remember(cached.items)
+            page = cached
+        }
         loading = true
         defer { loading = false }
         do {
             let next = try await client.feed(day: day, folder: folder)
+            if day == nil { ResponseCache.save(next, key: cacheKey) }
             library.remember(next.items)
             withAnimation(.snappy(duration: 0.2)) { page = next }
             error = nil
@@ -213,37 +222,37 @@ struct DayPickerSheet: View {
     let folder: String
     let onPick: (String) -> Void
     @Environment(\.palette) private var palette
-    @State private var date = Date()
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
 
+    init(page: FeedPage?, folder: String, onPick: @escaping (String) -> Void) {
+        self.page = page
+        self.folder = folder
+        self.onPick = onPick
+        _date = State(initialValue: page.flatMap { Formatting.day(fromKey: $0.day) } ?? .now)
+    }
+
+    /// Tapping a day goes straight to it.
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .environment(\.timeZone, Formatting.feedZone)
-                if let count = page?.counts[Formatting.dayKey(date)] {
-                    Text(count == 1 ? "1 item" : "\(count) items")
-                        .font(Typography.mono(12))
-                        .foregroundStyle(palette.muted)
-                } else {
-                    Text("No items").font(Typography.mono(12)).foregroundStyle(palette.muted)
+            DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .environment(\.timeZone, Formatting.feedZone)
+                .padding(.horizontal)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(palette.bg)
+                .navigationTitle("Go to Day")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(palette.bg, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
                 }
-                Spacer()
-            }
-            .padding()
-            .background(palette.bg)
-            .navigationTitle("Go to Day")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Go") { onPick(Formatting.dayKey(date)) }
-                }
-            }
+                .onChange(of: date) { _, picked in onPick(Formatting.dayKey(picked)) }
         }
-        .presentationDetents([.medium, .large])
-        .onAppear {
-            if let key = page?.day, let current = Formatting.day(fromKey: key) { date = current }
-        }
+        .presentationDetents([.height(440)])
+        .presentationBackground(palette.bg)
     }
 
     private var range: ClosedRange<Date> {

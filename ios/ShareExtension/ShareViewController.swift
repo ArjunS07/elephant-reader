@@ -175,7 +175,7 @@ struct ShareView: View {
             HStack {
                 HStack(spacing: 6) {
                     Image("ElephantMark").resizable().frame(width: 24, height: 24)
-                    Text("elephant").font(Typography.display(18))
+                    Text("elephant").font(Typography.display(18, relativeTo: .headline))
                 }
                 .foregroundStyle(palette.accent)
                 Spacer()

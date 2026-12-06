@@ -70,7 +70,7 @@ struct ItemRowView: View {
         case .reader: symbol = nil
         }
         guard let symbol else { return Text("") }
-        return Text("  ") + Text(Image(systemName: symbol))
+        return Text("\u{00A0}\u{00A0}") + Text(Image(systemName: symbol))
             .font(.caption)
             .foregroundColor(palette.muted)
     }
@@ -133,12 +133,12 @@ struct ItemRowActions: ViewModifier {
                     Button { library.markRead(row.id, from: row.state) } label: {
                         Label("Read", systemImage: "checkmark")
                     }
-                    .tint(Color(hex: 0x5E8C61))
+                    .tint(palette.secondary)
                 }
                 Button { library.toggleFavorite(row.id, from: row.state) } label: {
                     Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
                 }
-                .tint(Color(hex: 0xC28A32))
+                .tint(palette.muted)
             }
             .contextMenu {
                 menu
@@ -195,16 +195,20 @@ private struct ItemPreview: View {
             Text(row.item.title)
                 .font(Typography.display(22, relativeTo: .title2))
                 .foregroundStyle(palette.fg)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
             Text(row.bylineParts.joined(separator: ", "))
                 .font(Typography.mono(11))
                 .foregroundStyle(palette.muted)
             Text(previewText)
-                .font(.system(.body, design: .serif))
+                .font(.subheadline)
                 .foregroundStyle(palette.secondary)
                 .lineLimit(9)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
-        .frame(width: 340, alignment: .leading)
+        .frame(width: 340, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .background(palette.bg)
     }
 
