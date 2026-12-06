@@ -24,7 +24,6 @@ struct ReaderScreen: View {
             palette.bg.ignoresSafeArea()
             if let detail, let state {
                 ReaderWebView(payload: payload(detail, state), background: palette.bg, onEvent: handle)
-                    .ignoresSafeArea(edges: .bottom)
             } else if let error {
                 VStack(spacing: 12) {
                     Text(error).foregroundStyle(palette.secondary)
@@ -38,8 +37,10 @@ struct ReaderScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { topBar }
         .toolbar { bottomBar }
-        .toolbarBackground(palette.bg, for: .bottomBar)
-        .toolbarBackground(palette.bg, for: .navigationBar)
+        // The web view doesn't report its scroll position to the bars, so
+        // they never fill in on their own; keep them solid.
+        .toolbarBackground(palette.bg, for: .bottomBar, .navigationBar)
+        .toolbarBackground(.visible, for: .bottomBar, .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task { await load() }
         .onDisappear(perform: saveProgress)
