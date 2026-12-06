@@ -43,7 +43,7 @@ struct ReaderScreen: View {
                 ProgressView()
             }
         }
-        .navigationTitle(detail?.source.name ?? "")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { topBar }
         .toolbar(barsHidden ? .hidden : .visible, for: .navigationBar)
