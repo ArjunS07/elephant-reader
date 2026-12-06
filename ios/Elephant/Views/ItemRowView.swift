@@ -133,12 +133,12 @@ struct ItemRowActions: ViewModifier {
                     Button { library.markRead(row.id, from: row.state) } label: {
                         Label("Read", systemImage: "checkmark")
                     }
-                    .tint(palette.secondary)
+                    .tint(palette.scheme == .dark ? Color(hex: 0x4E4D5A) : palette.secondary)
                 }
                 Button { library.toggleFavorite(row.id, from: row.state) } label: {
                     Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
                 }
-                .tint(palette.muted)
+                .tint(palette.scheme == .dark ? Color(hex: 0x3A3944) : palette.muted)
             }
             .contextMenu {
                 menu
@@ -167,13 +167,11 @@ struct ItemRowActions: ViewModifier {
         Divider()
         if row.item.isPodcast {
             if let overcast = row.overcastURL {
-                Button { ExternalOpener.openOvercast(overcast, fallback: URL(string: row.item.actionUrl)) } label: {
+                Button { ExternalOpener.openOvercast(overcast) { router.open(row.id) } } label: {
                     Label("Open in Overcast", systemImage: "headphones")
                 }
             }
             Button { router.open(row.id) } label: { Label("Show Notes", systemImage: "doc.text") }
-        } else if row.item.opensInReader {
-            Button { router.open(row.id) } label: { Label("Open in Reader", systemImage: "doc.text") }
         }
         if let url = URL(string: row.item.canonicalUrl) {
             Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
@@ -237,8 +235,8 @@ struct OpenItemButton<Label: View>: View {
             case .reader:
                 router.open(row.id)
                 return
-            case .overcast(let url, let fallback):
-                ExternalOpener.openOvercast(url, fallback: fallback)
+            case .overcast(let url):
+                ExternalOpener.openOvercast(url) { router.open(row.id) }
             case .web(let url):
                 ExternalOpener.openWeb(url)
             }

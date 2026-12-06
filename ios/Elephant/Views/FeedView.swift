@@ -18,19 +18,10 @@ struct FeedView: View {
     var body: some View {
         List {
             if let page {
-                Section {
-                    ForEach(page.items) { row in
-                        OpenItemButton(row: row) { ItemRowView(row: row, context: .feed) }
-                            .itemActions(row, context: .feed)
-                            .listRowBackground(palette.bg)
-                    }
-                } header: {
-                    VStack(spacing: 0) {
-                        dayNav(page)
-                        FolderFilter(folders: folders, selection: $folder)
-                    }
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets())
+                ForEach(page.items) { row in
+                    OpenItemButton(row: row) { ItemRowView(row: row, context: .feed) }
+                        .itemActions(row, context: .feed)
+                        .listRowBackground(palette.bg)
                 }
                 if page.items.isEmpty {
                     emptyRow("Nothing on this day.")
@@ -43,8 +34,18 @@ struct FeedView: View {
         .scrollContentBackground(.hidden)
         .background(palette.bg)
         .environment(\.defaultMinListRowHeight, 0)
-        .listSectionSpacing(0)
-        .contentMargins(.top, 0, for: .scrollContent)
+        // Day links and folders stay put under the title, outside the list,
+        // so there's no section-header gap above them.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let page {
+                VStack(spacing: 0) {
+                    dayNav(page)
+                    FolderFilter(folders: folders, selection: $folder)
+                    Rectangle().fill(palette.border).frame(height: 0.5)
+                }
+                .background(palette.bg)
+            }
+        }
         .overlay {
             if loading && page == nil { ProgressView() }
         }
@@ -192,6 +193,7 @@ struct FolderFilter: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(folders, id: \.self) { name in
@@ -205,10 +207,15 @@ struct FolderFilter: View {
                             .background(on ? palette.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
+                    .id(name)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+        }
+        .onChange(of: selection) { _, name in
+            withAnimation { proxy.scrollTo(name, anchor: .center) }
+        }
         }
         .background(palette.bg)
         .sensoryFeedback(.selection, trigger: selection)

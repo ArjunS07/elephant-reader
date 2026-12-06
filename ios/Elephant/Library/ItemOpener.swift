@@ -5,14 +5,14 @@ import UIKit
 /// Where tapping an item goes.
 enum OpenTarget {
     case reader
-    case overcast(URL, fallback: URL?)
+    case overcast(URL)
     case web(URL)
 }
 
 extension ItemRow {
     var openTarget: OpenTarget {
         if item.isPodcast, let overcast = overcastURL {
-            return .overcast(overcast, fallback: URL(string: item.actionUrl))
+            return .overcast(overcast)
         }
         if item.opensInReader { return .reader }
         if let url = URL(string: item.actionUrl) ?? URL(string: item.canonicalUrl) { return .web(url) }
@@ -40,11 +40,12 @@ extension ItemRow {
 @MainActor
 enum ExternalOpener {
     /// Opens Overcast when it is installed. Without it, overcast.fm only
-    /// shows a sign-in page, so fall back to the episode's own page.
-    static func openOvercast(_ url: URL, fallback: URL?) {
+    /// shows a sign-in page and the episode link is often a bare audio file,
+    /// so run `otherwise` instead (the app shows the show notes).
+    static func openOvercast(_ url: URL, otherwise: (() -> Void)? = nil) {
         let options: [UIApplication.OpenExternalURLOptionsKey: Any] = url.scheme == "overcast" ? [:] : [.universalLinksOnly: true]
         UIApplication.shared.open(url, options: options) { opened in
-            if !opened, let fallback { openWeb(fallback) }
+            if !opened { otherwise?() }
         }
     }
 
@@ -66,6 +67,11 @@ enum ExternalOpener {
         while let presented = top.presentedViewController { top = presented }
         let safari = SFSafariViewController(url: url)
         safari.dismissButtonStyle = .done
+        // In the app's palette rather than Safari's grey and blue.
+        let palette = Palette.named(AccountStore.defaults.string(forKey: "theme") ?? "warm")
+        safari.preferredBarTintColor = UIColor(palette.bg)
+        safari.preferredControlTintColor = UIColor(palette.accent)
+        safari.overrideUserInterfaceStyle = palette.scheme == .dark ? .dark : .light
         top.present(safari, animated: true)
     }
 }

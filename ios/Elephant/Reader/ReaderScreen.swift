@@ -120,7 +120,7 @@ struct ReaderScreen: View {
                         Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
                     }
                     if detail.item.isPodcast, let overcast = ItemRow(item: detail.item, source: detail.source, state: detail.state, highlightCount: 0).overcastURL {
-                        Button { ExternalOpener.openOvercast(overcast, fallback: URL(string: detail.item.actionUrl)) } label: {
+                        Button { ExternalOpener.openOvercast(overcast) } label: {
                             Label("Open in Overcast", systemImage: "headphones")
                         }
                     }
