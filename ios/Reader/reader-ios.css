@@ -2,7 +2,7 @@
    navigation and toolbars replace the web header and reader action bar. */
 html { -webkit-text-size-adjust: 100%; }
 body { min-height: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-.reader-page { width: min(var(--column), calc(100% - 2.5rem)); min-height: 0; padding: .5rem 0 4rem; }
+.reader-page { width: min(var(--column), calc(100% - 2.5rem)); min-height: 0; padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 4rem); }
 .article h1 { font-size: clamp(1.45rem, calc(var(--reading-size) * 1.4), 1.75rem); }
 .article-header { margin-bottom: .9rem; }
 .article a:link, .article a:visited { -webkit-touch-callout: default; }

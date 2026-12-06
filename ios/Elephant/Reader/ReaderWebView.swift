@@ -48,7 +48,10 @@ struct ReaderWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(background)
         webView.scrollView.backgroundColor = UIColor(background)
-        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        // The page pads itself for the status and navigation bars (see
+        // reader-ios.css), so scroll position 0 is the top of the article
+        // whether the bar is showing or not.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsLinkPreview = true
         context.coordinator.webView = webView
         context.coordinator.pending = payload
