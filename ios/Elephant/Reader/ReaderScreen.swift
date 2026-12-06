@@ -11,7 +11,9 @@ struct ReaderScreen: View {
     @State private var detail: ItemDetail?
     @State private var highlights: [Highlight] = []
     @State private var error: String?
-    @State private var progress: Double?
+    /// Scroll position from the page, several times a second. Kept out of
+    /// SwiftUI state so scrolling doesn't re-render the screen.
+    @State private var scroll = ScrollTracker()
     @State private var editing: Highlight?
     @State private var barsHidden = false
 
@@ -23,7 +25,10 @@ struct ReaderScreen: View {
         ZStack {
             palette.bg.ignoresSafeArea()
             if let detail, let state {
+                // Full screen, so hiding the bar changes the scroll view's
+                // insets instead of resizing the page (which reflowed it).
                 ReaderWebView(payload: payload(detail, state), background: palette.bg, onEvent: handle)
+                    .ignoresSafeArea()
             } else if let error {
                 VStack(spacing: 12) {
                     Text(error).foregroundStyle(palette.secondary)
@@ -38,7 +43,6 @@ struct ReaderScreen: View {
         .toolbar { topBar }
         .toolbar(barsHidden ? .hidden : .visible, for: .navigationBar)
         .animation(.easeInOut(duration: 0.2), value: barsHidden)
-        .statusBarHidden(barsHidden)
         // The web view doesn't report its scroll position to the bars, so
         // they never fill in on their own; keep them solid.
         .toolbarBackground(palette.bg, for: .navigationBar)
@@ -125,11 +129,13 @@ struct ReaderScreen: View {
         case .progress(let value):
             // Hide the bar while reading down; bring it back on the way up,
             // at the top, and at the end.
-            if let previous = progress {
-                if value <= 0.01 || value >= 0.99 || value < previous - 0.002 { barsHidden = false }
-                else if value > previous + 0.002 { barsHidden = true }
+            if let previous = scroll.progress {
+                var hide = barsHidden
+                if value <= 0.01 || value >= 0.99 || value < previous - 0.002 { hide = false }
+                else if value > previous + 0.002 { hide = true }
+                if hide != barsHidden { barsHidden = hide }
             }
-            progress = value
+            scroll.progress = value
         case .finished:
             // Reaching the end reads the article, like the web reader.
             if state?.isRead == false { library.markRead(detail.item.id, from: detail.state) }
@@ -148,7 +154,7 @@ struct ReaderScreen: View {
     }
 
     private func saveProgress() {
-        guard let detail, let progress else { return }
+        guard let detail, let progress = scroll.progress else { return }
         library.setProgress(detail.item.id, progress, from: detail.state)
     }
 
@@ -338,4 +344,9 @@ struct AppearanceButton: View {
                 .presentationDetents([.height(260)])
         }
     }
+}
+
+/// A plain reference the reader writes scroll position into.
+final class ScrollTracker {
+    var progress: Double?
 }
