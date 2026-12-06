@@ -50,6 +50,8 @@ fly secrets set ELEPHANT_PASSPHRASE=...
 fly deploy --ha=false
 ```
 
+Pushes to `main` deploy on their own: `.github/workflows/deploy.yml` runs `flyctl deploy --remote-only --ha=false`, one deploy at a time. It needs a `FLY_API_TOKEN` repository secret from `fly tokens create deploy -a elephant-reader-arjun`. Run it by hand from the Actions tab to redeploy without a commit.
+
 `GET /v1/health` is the HTTP check and stays open. The browser signs in with `POST /v1/session` using either `ELEPHANT_PASSPHRASE` or `ELEPHANT_API_TOKEN`, then sends the `HttpOnly` session cookie for 30 days; **Sign out** is in the Aa menu. CLI, extension, and server-to-server calls send `Authorization: Bearer <ELEPHANT_API_TOKEN>`. The token is not baked into the frontend bundle.
 
 There is no second worker. Seed and feed sync run on the same Machine, against the volume:
