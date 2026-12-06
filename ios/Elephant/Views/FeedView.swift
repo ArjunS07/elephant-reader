@@ -32,6 +32,7 @@ struct FeedView: View {
                 if page.items.isEmpty {
                     emptyRow("Nothing on this day.")
                 }
+                dayNav(page)
             } else if let error {
                 emptyRow(error)
             }
@@ -45,7 +46,6 @@ struct FeedView: View {
         }
         .navigationTitle(page.map { Formatting.dayHeading($0.day) } ?? "Feed")
         .toolbar { toolbar }
-        .safeAreaInset(edge: .bottom) { dayBar }
         .refreshable { await load() }
         .task(id: "\(day ?? "")|\(folder)") { await load() }
         .sheet(isPresented: $showCalendar) {
@@ -90,34 +90,32 @@ struct FeedView: View {
         }
     }
 
-    /// Previous and next day, like the web app's DayNav.
-    private var dayBar: some View {
+    /// Previous and next day at the end of the day's list, in the page's own
+    /// background like the web app's DayNav, so it reads as part of the feed.
+    private func dayNav(_ page: FeedPage) -> some View {
         HStack {
-            Button { day = page?.prevDay } label: {
-                Label(page?.prevDay.map(Formatting.dayHeading) ?? "Older", systemImage: "chevron.left")
-            }
-            .disabled(page?.prevDay == nil)
-            Spacer()
-            if let page {
-                Text(Formatting.longDay(page.day))
-                    .font(Typography.mono(11))
-                    .foregroundStyle(palette.muted)
-            }
-            Spacer()
-            Button { day = page?.nextDay } label: {
+            Button { day = page.prevDay } label: {
                 HStack(spacing: 4) {
-                    Text(page?.nextDay.map(Formatting.dayHeading) ?? "Newer")
+                    Image(systemName: "chevron.left")
+                    Text(page.prevDay.map(Formatting.dayHeading) ?? "Older")
+                }
+            }
+            .disabled(page.prevDay == nil)
+            Spacer()
+            Button { day = page.nextDay } label: {
+                HStack(spacing: 4) {
+                    Text(page.nextDay.map(Formatting.dayHeading) ?? "Newer")
                     Image(systemName: "chevron.right")
                 }
             }
-            .disabled(page?.nextDay == nil)
+            .disabled(page.nextDay == nil)
         }
-        .labelStyle(.titleAndIcon)
+        .buttonStyle(.borderless)
         .font(.footnote)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
-        .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 0.5) }
+        .tint(palette.secondary)
+        .padding(.vertical, 18)
+        .listRowBackground(palette.bg)
+        .listRowSeparator(.hidden)
     }
 
     private func emptyRow(_ text: String) -> some View {
