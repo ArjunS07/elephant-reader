@@ -1,0 +1,5 @@
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+Config/Local.xcconfig

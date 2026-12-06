@@ -1,0 +1,5 @@
+// Copy to Local.xcconfig (ignored by git) and fill in.
+// BUNDLE_PREFIX: a reverse-DNS prefix you own, e.g. com.arjunsharma
+// DEVELOPMENT_TEAM: your Apple team ID (Xcode > Settings > Accounts, or developer.apple.com > Membership)
+BUNDLE_PREFIX = com.yourname
+DEVELOPMENT_TEAM = ABCDE12345
