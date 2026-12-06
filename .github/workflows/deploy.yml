@@ -1,0 +1,31 @@
+# Deploys to Fly on every push to main. Run it by hand from the Actions tab
+# to redeploy without a new commit.
+#
+# Needs a repository secret named FLY_API_TOKEN (Settings → Secrets and
+# variables → Actions). Make one scoped to this app with:
+#   fly tokens create deploy -a elephant-reader-arjun
+name: Deploy to Fly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time. A push during a deploy waits for it to finish instead
+# of cancelling it halfway, and only the newest waiting push deploys next.
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # --ha=false keeps one Machine so the SQLite file on the volume is not
+      # split across hosts. The image builds on Fly's remote builder.
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
