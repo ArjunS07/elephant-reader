@@ -37,6 +37,8 @@ struct RootView: View {
         .environment(\.palette, palette)
         .tint(palette.accent)
         .preferredColorScheme(palette.scheme)
+        .onAppear { Chrome.apply(palette) }
+        .onChange(of: palette) { _, next in Chrome.apply(next) }
         .overlay(alignment: .bottom) { ErrorToast() }
     }
 }

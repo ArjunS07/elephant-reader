@@ -30,8 +30,9 @@ extension for sending pages from Safari and other apps. iOS 18 or later.
 2. Copy `ios/Config/Local.example.xcconfig` to `ios/Config/Local.xcconfig` and
    set `BUNDLE_PREFIX` (a reverse-DNS prefix you own, like `com.yourname`) and
    `DEVELOPMENT_TEAM` (your Apple team ID). This file is not committed.
-3. Optional: `ios/scripts/fetch-fonts.sh` downloads Bitter and Geist Mono for
-   titles and metadata. Without them the app uses New York and SF Mono.
+3. Bitter (titles) and Geist Mono (metadata) are bundled in
+   `Elephant/Resources/Fonts` under the SIL Open Font License (see the
+   `*-OFL.txt` files there). `scripts/fetch-fonts.sh` downloads fresh copies.
 4. `cd ios && xcodegen`, then open `Elephant.xcodeproj`.
 5. In Xcode, select the **Elephant** target > Signing & Capabilities. With
    automatic signing, Xcode registers the bundle IDs. Check that both

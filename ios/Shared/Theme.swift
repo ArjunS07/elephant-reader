@@ -65,9 +65,9 @@ extension EnvironmentValues {
 }
 
 /// Type styles. Titles use Bitter like the web app's headings, and metadata
-/// uses Geist Mono. Both fall back to the iOS serif (New York) and SF Mono
-/// when the fonts are not bundled (see ios/scripts/fetch-fonts.sh). Body text
-/// stays San Francisco, which is the iOS half of the blend.
+/// uses Geist Mono, both bundled in Elephant/Resources/Fonts. Where they are
+/// missing (the share extension) they fall back to the iOS serif (New York)
+/// and SF Mono. Body text stays San Francisco, which is the iOS half of the blend.
 enum Typography {
     static let titleFamily = "Bitter"
     static let monoFamily = "Geist Mono"
@@ -91,54 +91,31 @@ enum Typography {
     /// UIKit fonts for navigation bar titles.
     static func uiDisplay(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
         let base: UIFont
-        if let name = UIFont.fontNames(forFamilyName: titleFamily).first, let bitter = UIFont(name: name, size: size) {
-            base = bitter.withWeight(.bold)
+        if has(titleFamily) {
+            base = bitter(size: size, weight: 700)
         } else {
             let descriptor = UIFont.systemFont(ofSize: size, weight: .bold).fontDescriptor.withDesign(.serif)
             base = descriptor.map { UIFont(descriptor: $0, size: size) } ?? .systemFont(ofSize: size, weight: .bold)
         }
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
     }
-}
 
-private extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        let descriptor = fontDescriptor.addingAttributes([
-            .traits: [UIFontDescriptor.TraitKey.weight: weight],
+    /// Bitter is a variable font, so its weight is set on the "wght" axis;
+    /// UIKit's weight trait doesn't select a variation.
+    private static func bitter(size: CGFloat, weight: Int) -> UIFont {
+        let wght = 0x7767_6874 // 'wght'
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .family: titleFamily,
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wght: weight],
         ])
-        return UIFont(descriptor: descriptor, size: pointSize)
-    }
-}
-
-/// Title fonts for UIKit navigation bars, which SwiftUI does not reach.
-/// Colors adapt to light or dark; each screen sets its bar background with
-/// `.paletteBars(_:)`.
-@MainActor
-enum Chrome {
-    static func applyFonts() {
-        let ink = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(Palette.dark.fg) : UIColor(Palette.light.fg)
-        }
-        let nav = UINavigationBarAppearance()
-        nav.configureWithDefaultBackground()
-        nav.largeTitleTextAttributes = [.font: Typography.uiDisplay(32, style: .largeTitle), .foregroundColor: ink]
-        nav.titleTextAttributes = [.font: Typography.uiDisplay(17, style: .headline), .foregroundColor: ink]
-        let edge = UINavigationBarAppearance()
-        edge.configureWithTransparentBackground()
-        edge.largeTitleTextAttributes = nav.largeTitleTextAttributes
-        edge.titleTextAttributes = nav.titleTextAttributes
-        let bar = UINavigationBar.appearance()
-        bar.standardAppearance = nav
-        bar.compactAppearance = nav
-        bar.scrollEdgeAppearance = edge
+        return UIFont(descriptor: descriptor, size: size)
     }
 }
 
 extension View {
-    /// Paints the navigation and tab bars in the palette's background.
+    /// Paints the tab bar in the palette's background. Navigation bars are
+    /// styled by `Chrome.apply(_:)`.
     func paletteBars(_ palette: Palette) -> some View {
-        self
-            .toolbarBackground(palette.bg, for: .navigationBar)
-            .toolbarBackground(palette.bg, for: .tabBar)
+        toolbarBackground(palette.bg, for: .tabBar)
     }
 }

@@ -8,7 +8,6 @@ struct ElephantApp: App {
 
     init() {
         Fonts.registerBundled()
-        Chrome.applyFonts()
     }
 
     var body: some Scene {

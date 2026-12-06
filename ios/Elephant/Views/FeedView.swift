@@ -250,7 +250,6 @@ struct DayPickerSheet: View {
                 .background(palette.bg)
                 .navigationTitle("Go to Day")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(palette.bg, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }

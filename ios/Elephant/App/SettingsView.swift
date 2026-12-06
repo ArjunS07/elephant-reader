@@ -47,7 +47,6 @@ struct SettingsView: View {
                 .padding(.vertical, 16)
             }
             .background(palette.bg)
-            .toolbarBackground(palette.bg, for: .navigationBar)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -1,7 +1,8 @@
 #!/bin/sh
-# Downloads the web app's UI fonts (Bitter for titles, Geist Mono for
-# metadata) into the app bundle. Optional: without them the app uses the iOS
-# serif (New York) and SF Mono. Both fonts are SIL Open Font License.
+# Refreshes the bundled UI fonts (Bitter for titles, Geist Mono for
+# metadata) from google/fonts. They are committed and registered at launch
+# by Shared/Fonts.swift; both are SIL Open Font License (see the *-OFL.txt
+# files beside them).
 set -eu
 cd "$(dirname "$0")/../Elephant/Resources/Fonts"
 base=https://github.com/google/fonts/raw/main/ofl
