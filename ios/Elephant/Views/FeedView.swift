@@ -25,14 +25,16 @@ struct FeedView: View {
                             .listRowBackground(palette.bg)
                     }
                 } header: {
-                    FolderFilter(folders: folders, selection: $folder)
-                        .textCase(nil)
-                        .listRowInsets(EdgeInsets())
+                    VStack(spacing: 0) {
+                        dayNav(page)
+                        FolderFilter(folders: folders, selection: $folder)
+                    }
+                    .textCase(nil)
+                    .listRowInsets(EdgeInsets())
                 }
                 if page.items.isEmpty {
                     emptyRow("Nothing on this day.")
                 }
-                dayNav(page)
             } else if let error {
                 emptyRow(error)
             }
@@ -82,8 +84,8 @@ struct FeedView: View {
         }
     }
 
-    /// Previous and next day at the end of the day's list, in the page's own
-    /// background like the web app's DayNav, so it reads as part of the feed.
+    /// Previous and next day above the day's items, in the page's own
+    /// background like the web app's DayNav.
     private func dayNav(_ page: FeedPage) -> some View {
         HStack {
             Button { day = page.prevDay } label: {
@@ -105,9 +107,9 @@ struct FeedView: View {
         .buttonStyle(.borderless)
         .font(.footnote)
         .tint(palette.secondary)
-        .padding(.vertical, 18)
-        .listRowBackground(palette.bg)
-        .listRowSeparator(.hidden)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .background(palette.bg)
     }
 
     private func emptyRow(_ text: String) -> some View {
