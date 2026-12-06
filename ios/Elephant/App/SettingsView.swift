@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Settings in the web app's style: plain sections with small headings and
+/// hairline rules, all on one left edge, instead of iOS's inset cards.
 struct SettingsView: View {
     @Environment(Library.self) private var library
     private var palette: Palette { library.palette }
@@ -7,37 +9,39 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Reading") {
-                    ReaderAppearanceSheet()
-                        .listRowInsets(EdgeInsets())
-                }
-                .paletteRows(palette)
-                Section {
-                    LabeledContent("Server", value: AccountStore.server.host() ?? AccountStore.server.absoluteString)
-                    Button("Sign Out") {
-                        library.signOut()
-                        dismiss()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 30) {
+                    section("Reading", note: "Shared with the web app. In an article, Aa changes these too.") {
+                        ReaderAppearanceSheet(inset: false)
                     }
-                    .foregroundStyle(palette.danger)
-                } header: {
-                    Text("Account")
-                } footer: {
-                    Text("Theme, font and size are shared with the web app. In an article, Aa changes them too.")
+                    section("Account") {
+                        row {
+                            Text("Server").foregroundStyle(palette.fg)
+                            Spacer()
+                            Text(AccountStore.server.host() ?? AccountStore.server.absoluteString)
+                                .foregroundStyle(palette.secondary)
+                        }
+                        rule
+                        Button("Sign Out") {
+                            library.signOut()
+                            dismiss()
+                        }
+                        .foregroundStyle(palette.danger)
+                        .padding(.vertical, 10)
+                    }
+                    section("Sending pages") {
+                        Text("In Safari or any app, tap Share, then elephant. Choose Read Later or Read Now.")
+                            .padding(.vertical, 10)
+                        rule
+                        Text("In Shortcuts, use the Save to elephant action, for example on the Action button or Back Tap.")
+                            .padding(.vertical, 10)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(palette.secondary)
                 }
-                .paletteRows(palette)
-                Section {
-                    Text("In Safari or any app, tap Share, then elephant. Choose Read Later or Read Now.")
-                    Text("In Shortcuts, use the Save to elephant action, for example on the Action button or Back Tap.")
-                } header: {
-                    Text("Sending pages")
-                }
-                .paletteRows(palette)
-                .font(.footnote)
-                .foregroundStyle(palette.secondary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             }
-            .foregroundStyle(palette.fg)
-            .scrollContentBackground(.hidden)
             .background(palette.bg)
             .toolbarBackground(palette.bg, for: .navigationBar)
             .navigationTitle("Settings")
@@ -50,13 +54,30 @@ struct SettingsView: View {
         .tint(library.palette.accent)
         .preferredColorScheme(library.palette.scheme)
     }
-}
 
-private extension View {
-    /// Grouped rows default to white. Use the palette's raised surface so the
-    /// sheet stays in the same warm, light or dark family.
-    func paletteRows(_ palette: Palette) -> some View {
-        listRowBackground(palette.raised)
-            .listRowSeparatorTint(palette.border)
+    private var rule: some View {
+        Rectangle().fill(palette.border).frame(height: 0.5)
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack { content() }.padding(.vertical, 10)
+    }
+
+    private func section<Content: View>(_ title: String, note: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title.uppercased())
+                .font(Typography.mono(11))
+                .foregroundStyle(palette.muted)
+                .padding(.bottom, 8)
+            rule
+            content()
+            rule
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(palette.muted)
+                    .padding(.top, 8)
+            }
+        }
     }
 }

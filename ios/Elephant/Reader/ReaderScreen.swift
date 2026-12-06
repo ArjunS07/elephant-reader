@@ -254,6 +254,8 @@ struct HighlightEditor: View {
 
 /// Theme, font and size, synced with the web app's Aa menu.
 struct ReaderAppearanceSheet: View {
+    /// false when embedded in Settings, which supplies its own edges.
+    var inset = true
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
 
@@ -315,9 +317,10 @@ struct ReaderAppearanceSheet: View {
             }
             .foregroundStyle(palette.secondary)
         }
-        .padding(20)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(palette.raised)
+        .padding(.vertical, inset ? 20 : 14)
+        .padding(.horizontal, inset ? 20 : 0)
+        .frame(maxHeight: inset ? .infinity : nil, alignment: .top)
+        .background(inset ? palette.raised : .clear)
     }
 }
 
