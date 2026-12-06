@@ -29,6 +29,11 @@ struct ReaderScreen: View {
                 // insets instead of resizing the page (which reflowed it).
                 ReaderWebView(payload: payload(detail, state), background: palette.bg, onEvent: handle)
                     .ignoresSafeArea()
+                    // With the bar hidden, keep text out from under the status
+                    // bar and Dynamic Island: a solid strip that fades out.
+                    .overlay(alignment: .top) {
+                        if barsHidden { statusBarScrim.transition(.opacity) }
+                    }
             } else if let error {
                 VStack(spacing: 12) {
                     Text(error).foregroundStyle(palette.secondary)
@@ -54,6 +59,18 @@ struct ReaderScreen: View {
             HighlightEditor(highlight: highlight, onSave: saveHighlight, onDelete: deleteHighlight)
                 .presentationDetents([.medium])
         }
+    }
+
+    private var statusBarScrim: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                palette.bg.frame(height: proxy.safeAreaInsets.top)
+                LinearGradient(colors: [palette.bg, palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 14)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .allowsHitTesting(false)
     }
 
     private func payload(_ detail: ItemDetail, _ state: ItemState) -> ReaderPayload {
