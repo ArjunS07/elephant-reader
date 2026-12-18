@@ -95,7 +95,10 @@ func (s *Store) Migrate() error {
 	if err := s.mergeDuplicatesOnce(); err != nil {
 		return err
 	}
-	return s.purgeYouTubeShorts()
+	if err := s.purgeYouTubeShorts(); err != nil {
+		return err
+	}
+	return s.seedFoldersOnce()
 }
 
 // relaxFontCheck drops the CHECK on user_preferences.font_family from

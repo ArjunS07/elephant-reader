@@ -92,6 +92,16 @@ type Preferences struct {
 	UpdatedAt   string  `json:"updatedAt"`
 }
 
+// Folder is a feed. Its items are the ones its rules admitted.
+type Folder struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Position  int    `json:"position"`
+	IsInbox   bool   `json:"isInbox"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
 type ItemRow struct {
 	Item           Item          `json:"item"`
 	Source         Source        `json:"source"`
@@ -142,13 +152,16 @@ type IngestResult struct {
 	Created bool `json:"created"`
 }
 
+// SourceTypes lists every source type, in the order the schema CHECK names them.
+var SourceTypes = []string{"rss", "newsletter", "youtube", "hn", "papers", "podcast", "snapshot", "manual"}
+
 func ValidSourceType(v string) bool {
-	switch v {
-	case "rss", "newsletter", "youtube", "hn", "papers", "podcast", "snapshot", "manual":
-		return true
-	default:
-		return false
+	for _, t := range SourceTypes {
+		if t == v {
+			return true
+		}
 	}
+	return false
 }
 
 func ValidOpenMode(v string) bool {
