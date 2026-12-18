@@ -263,6 +263,9 @@ func (s *Store) DeleteSource(id string) error {
 		if _, err := tx.Exec(`DELETE FROM items_fts WHERE rowid IN (SELECT rowid FROM items WHERE source_id = ?)`, id); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM folder_rules WHERE match = 'source' AND match_value = ?`, id); err != nil {
+			return err
+		}
 		res, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, id)
 		if err != nil {
 			return err

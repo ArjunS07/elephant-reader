@@ -98,7 +98,7 @@ Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in
 ## Layout
 
 - `cmd/elephant` starts `serve`, `seed`, or `sync`
-- `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync. Folders are feeds: `folder_rules` send a source, or every source of a type, into a folder, and `item_folders` stores which items each folder holds. Inbox starts with a rule for every type, so it matches the old All feed
+- `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync. Folders are feeds: `folder_rules` send a source, or every source of a type, into a folder, and `item_folders` stores which items each folder holds. Inbox starts with a rule for every type, so it matches the old All feed. A rule can cap a folder at N items a day or a week: after each sync (and after `/v1/ingest`) the best-scoring items fill the open day or week, items already shown (`POST /v1/folders/{id}/seen`) or acted on keep their place, and a period is frozen 6 hours after it ends
 - `internal/api` is the `/v1` HTTP API and the SPA fallback
 - `internal/ingest` upserts items, parses feeds, and accepts newsletter mail
 - `internal/content` converts article HTML to the stored markdown (CommonMark with tables) for feeds, newsletters, the extension, and imports. Fixtures and expected output are in `internal/content/testdata`; after a deliberate change run `go test ./internal/content -update` and review the diff
