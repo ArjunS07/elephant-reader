@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "build:ios": "node ios/scripts/build-reader.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "vue-tsc -b && vite build",
     "lint": "oxlint"

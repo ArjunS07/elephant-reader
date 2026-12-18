@@ -341,6 +341,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .quote-mark { border-bottom: 2px solid var(--highlight-edge); border-radius: 0; color: inherit; background: color-mix(in srgb, var(--highlight-fill) 72%, transparent); cursor: pointer; }
 .quote-mark[data-has-note="true"]::after { content: attr(data-note-number); margin-left: .2em; color: var(--note); font: 600 .54em/1 Inter, sans-serif; vertical-align: super; }
 .quote-mark:hover, .quote-mark:focus-visible { background: var(--highlight-fill); }
+/* On dark, a light fill under light text is unreadable: tint softly and keep the edge. */
+html[data-theme="dark"] .quote-mark { background: color-mix(in srgb, var(--highlight-fill) 24%, transparent); }
+html[data-theme="dark"] .quote-mark:hover, html[data-theme="dark"] .quote-mark:focus-visible { background: color-mix(in srgb, var(--highlight-fill) 36%, transparent); }
 .margin-note {
   position: absolute;
   left: calc(100% + 1.5rem);

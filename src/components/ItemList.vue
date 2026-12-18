@@ -13,7 +13,6 @@
         v-bind="itemLink(row)"
         class="item-copy"
         @focus="activeId = row.item.id"
-        @click="openedExternally(row)"
       >
         <span class="item-title">
           {{ row.item.title }}
@@ -130,14 +129,7 @@ function openRow(row: RowModel) {
     void router.push({ name: 'item', params: { id: row.item.id }, query: { from: props.from } })
   } else {
     openAction(row.item.actionUrl)
-    openedExternally(row)
   }
-}
-
-// Opening a link post in a new tab is reading it, as a reader marks an
-// article read when you finish it.
-function openedExternally(row: RowModel) {
-  if (row.item.openMode !== 'reader' && !row.state.readAt) emit('read', row.item.id)
 }
 
 function emitLater(row: RowModel) {
@@ -175,7 +167,6 @@ function onKey(event: KeyboardEvent) {
   } else if (row && event.key === 'o') {
     event.preventDefault()
     openAction(row.item.actionUrl)
-    openedExternally(row)
   } else if (row && event.key === 's') {
     event.preventDefault()
     emitLater(row)
