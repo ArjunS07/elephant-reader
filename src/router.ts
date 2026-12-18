@@ -1,14 +1,30 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+const views = {
+  feed: () => import('./views/FeedView.vue'),
+  later: () => import('./views/LaterView.vue'),
+  read: () => import('./views/ReadView.vue'),
+  sources: () => import('./views/SourcesView.vue'),
+  item: () => import('./views/ItemView.vue'),
+}
+
+// Loads every page's code once the app is idle, so opening an article is
+// instant and works offline (the service worker keeps what was fetched).
+export function preloadViews() {
+  const run = () => { for (const load of Object.values(views)) void load().catch(() => undefined) }
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 4000 })
+  else setTimeout(run, 1500)
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/feed' },
-    { path: '/feed/:day?', name: 'feed', component: () => import('./views/FeedView.vue') },
-    { path: '/later', name: 'later', component: () => import('./views/LaterView.vue') },
-    { path: '/read', name: 'read', component: () => import('./views/ReadView.vue') },
-    { path: '/sources', name: 'sources', component: () => import('./views/SourcesView.vue') },
-    { path: '/item/:id', name: 'item', component: () => import('./views/ItemView.vue') },
+    { path: '/feed/:day?', name: 'feed', component: views.feed },
+    { path: '/later', name: 'later', component: views.later },
+    { path: '/read', name: 'read', component: views.read },
+    { path: '/sources', name: 'sources', component: views.sources },
+    { path: '/item/:id', name: 'item', component: views.item },
     { path: '/:pathMatch(.*)*', redirect: '/feed' },
   ],
   scrollBehavior(to, _from, savedPosition) {
