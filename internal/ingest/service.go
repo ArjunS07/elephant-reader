@@ -75,6 +75,10 @@ type Service struct {
 	HTTP    *http.Client
 	Opts    SyncOptions
 	Backoff func(attempt int) time.Duration
+	// AfterSync, when set, runs at the end of every sync, after all
+	// sources. It fills item embeddings so a sync tracked by the status
+	// endpoint stays running until they are stored.
+	AfterSync func(ctx context.Context)
 
 	hosts *hostGate
 	mu    sync.Mutex
@@ -527,6 +531,9 @@ func (s *Service) runSync(ctx context.Context, sourceID string, track bool) (Syn
 	close(jobs)
 	wg.Wait()
 	logSummary(result, time.Since(started))
+	if s.AfterSync != nil {
+		s.AfterSync(ctx)
+	}
 	return result, nil
 }
 
