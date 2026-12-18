@@ -27,7 +27,7 @@
               <SettingChoice label="Font" :options="fonts" :value="prefs.fontFamily" @change="setPrefs({ fontFamily: $event as FontFamily })" />
               <label class="setting-row slider-row">
                 <span>Size</span>
-                <input type="range" min="15" max="20" step="1" :value="prefs.fontSize" @input="setPrefs({ fontSize: Number(($event.target as HTMLInputElement).value) })" />
+                <input type="range" :min="FONT_SIZE_MIN" :max="FONT_SIZE_MAX" step="1" :value="prefs.fontSize" @input="setPrefs({ fontSize: Number(($event.target as HTMLInputElement).value) })" />
                 <output>{{ prefs.fontSize }}</output>
               </label>
               <label class="setting-row slider-row">
@@ -52,6 +52,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../lib/preferences.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { ColumnAlign, ColumnWidth, FontFamily, ThemeName } from '../types.ts'
 import SettingChoice from './SettingChoice.vue'
@@ -72,7 +73,7 @@ const section = computed(() => {
   if (route.name === 'item') return typeof route.query.from === 'string' ? `/${route.query.from}` : '/feed'
   return `/${route.path.split('/')[1] ?? ''}`
 })
-const themes = [{ value: 'light', label: 'Light' }, { value: 'warm', label: 'Warm' }, { value: 'dark', label: 'Dark' }]
+const themes = [{ value: 'light', label: 'Light' }, { value: 'warm', label: 'Warm' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]
 const fonts = [
   { value: 'inter', label: 'Inter', font: 'Inter, system-ui, sans-serif' },
   { value: 'lora', label: 'Lora', font: 'Lora, Georgia, serif' },

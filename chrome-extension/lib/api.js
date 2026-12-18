@@ -88,7 +88,7 @@ export async function checkConnection(settings) {
 export async function refreshTheme(settings) {
   try {
     const prefs = await request('/v1/preferences', { settings })
-    if (prefs && ['light', 'warm', 'dark'].includes(prefs.theme)) {
+    if (prefs && ['light', 'warm', 'dark', 'auto'].includes(prefs.theme)) {
       await chrome.storage.local.set({ theme: prefs.theme })
       return prefs.theme
     }
@@ -102,6 +102,10 @@ export function itemUrl(server, id) {
   return `${server}/item/${encodeURIComponent(id)}`
 }
 
+// "auto" follows the browser: Warm by day, Dark at night, like the app.
 export function applyTheme(theme) {
-  document.documentElement.dataset.theme = ['light', 'warm', 'dark'].includes(theme) ? theme : 'warm'
+  const resolved = theme === 'auto'
+    ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'warm')
+    : theme
+  document.documentElement.dataset.theme = ['light', 'warm', 'dark'].includes(resolved) ? resolved : 'warm'
 }

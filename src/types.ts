@@ -4,7 +4,8 @@ export type Folder = 'Papers' | 'Blogs' | 'Newsletters' | 'HN' | 'Podcasts' | 'V
 
 export type OpenMode = 'reader' | 'external' | 'deeplink'
 
-export type ThemeName = 'light' | 'warm' | 'dark'
+// auto follows the device: Warm in light mode, Dark in dark mode.
+export type ThemeName = 'light' | 'warm' | 'dark' | 'auto'
 
 export type FontFamily = 'inter' | 'lora' | 'newsreader' | 'bitter' | 'charter' | 'atkinson'
 
@@ -86,6 +87,8 @@ export interface YoutubeMetadata {
 
 export interface GenericMetadata {
   kind: 'generic'
+  // When a page saved by the extension or share sheet says it was published.
+  originalPublishedAt?: string
   tractionNote?: string
   discussionQuotes?: DiscussionQuote[]
 }

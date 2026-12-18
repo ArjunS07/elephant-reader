@@ -2,7 +2,17 @@ import type { Item, Source } from '../types.ts'
 import { durationLabel, formatDate, safeUrl } from './format.ts'
 import { escapeHtml, markdownToHtml } from './markdown.ts'
 
-export function byline(item: Item, source: Source | undefined, when = item.publishedAt): string {
+// A page saved from the browser is dated by when it was saved; its own
+// publish date, when the page gave one, is the date a reader expects.
+function articleDate(item: Item): string {
+  if (item.metadata.kind === 'generic' && item.metadata.originalPublishedAt) {
+    const original = new Date(item.metadata.originalPublishedAt)
+    if (!Number.isNaN(original.getTime())) return item.metadata.originalPublishedAt
+  }
+  return item.publishedAt
+}
+
+export function byline(item: Item, source: Source | undefined, when = articleDate(item)): string {
   const parts: string[] = []
   if (item.author) parts.push(item.author)
   if (source && source.name !== item.author) parts.push(source.name)
@@ -43,7 +53,7 @@ export function articleHtml(item: Item, source: Source | undefined): string {
   }
 
   const body = item.contentMarkdown
-    ? markdownToHtml(item.contentMarkdown)
+    ? markdownToHtml(item.contentMarkdown, item.canonicalUrl)
     : item.plainText
       ? `<p>${escapeHtml(item.plainText)}</p>`
       : ''

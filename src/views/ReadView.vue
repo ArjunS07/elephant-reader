@@ -37,15 +37,13 @@ import ItemList from '../components/ItemList.vue'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
-let cached: RowModel[] = []
-let cachedKey = ''
 const route = useRoute()
 const router = useRouter()
-const { stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const { listCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const scope = ref<SearchScope>(route.query.scope === 'all' || route.query.scope === 'favorites' ? route.query.scope : 'read')
-const key = () => `${scope.value}:${query.value}`
-const loaded = ref<RowModel[]>(key() === cachedKey ? cached : [])
+const key = () => `read:${scope.value}:${query.value}`
+const loaded = ref<RowModel[]>(listCache.get(key()) ?? [])
 const loading = ref(!loaded.value.length)
 const error = ref('')
 let timer = 0
@@ -67,8 +65,7 @@ async function load() {
     const result = await read(query.value, scope.value)
     if (id !== requestId) return
     loaded.value = result
-    cached = result
-    cachedKey = key()
+    listCache.set(key(), result)
     rememberStates(result.map((row) => [row.item.id, row.state]))
   } catch (reason) {
     if (id === requestId) error.value = reason instanceof Error ? reason.message : 'Could not search'

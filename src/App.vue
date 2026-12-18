@@ -39,6 +39,7 @@
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { ApiError, createSession, deleteSession, getSession, onUnauthorized } from './api.ts'
 import AppHeader from './components/AppHeader.vue'
+import { clearOffline } from './lib/offline.ts'
 
 type Gate = 'checking' | 'locked' | 'open'
 
@@ -51,6 +52,7 @@ let stopUnauthorized = () => undefined
 
 async function signOut() {
   await deleteSession().catch(() => undefined)
+  await clearOffline()
   gate.value = 'locked'
 }
 provide('session', { authRequired, signOut })

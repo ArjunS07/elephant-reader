@@ -1,16 +1,24 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
-import type { FeedResponse, Highlight, Source, UserItemState, UserPreferences } from '../types.ts'
-import { applyPrefs, defaultPrefs, sanitizePrefs } from './preferences.ts'
+import type { FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
 
 const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null }
 
-const prefs = ref<UserPreferences>({ ...defaultPrefs })
+const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
 const ready = ref(false)
 const states = reactive<Record<string, UserItemState>>({})
 const highlights = reactive<Record<string, Highlight[]>>({})
 const feedCache = reactive(new Map<string, FeedResponse>())
+// Later and Read keep their last result across visits, like feedCache, so
+// coming back from an article shows the list at once and at your place.
+const listCache = reactive(new Map<string, RowModel[]>())
+// The list you opened an article from, in the order you saw it, for the
+// reader's next and previous.
+export interface NavEntry { id: string; title: string; openMode: OpenMode }
+export type NavList = 'feed' | 'later' | 'read'
+const navLists = reactive<Record<NavList, NavEntry[]>>({ feed: [], later: [], read: [] })
 const dirtyStates = new Set<string>()
 const dirtyHighlights = new Set<string>()
 const noteTimers: Record<string, number> = {}
@@ -20,6 +28,18 @@ let preferenceTimer = 0
 let preferenceRevision = 0
 
 applyPrefs(prefs.value)
+
+// The last preferences this browser saw, so the first paint already uses
+// them; the server's copy replaces them once it loads.
+function savedPrefs(): UserPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (raw) return sanitizePrefs(JSON.parse(raw))
+  } catch {
+    // Fall through to the defaults.
+  }
+  return { ...defaultPrefs }
+}
 
 async function initialize() {
   if (initialized) return
@@ -201,6 +221,10 @@ async function toggleSource(id: string) {
   sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
 }
 
+function setNav(list: NavList, rows: RowModel[]) {
+  navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
+}
+
 export function useLibrary() {
   void initialize()
   return {
@@ -210,6 +234,9 @@ export function useLibrary() {
     states,
     highlights,
     feedCache,
+    listCache,
+    navLists,
+    setNav,
     rememberStates,
     stateFor,
     markRead,
