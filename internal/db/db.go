@@ -98,8 +98,9 @@ func (s *Store) Migrate() error {
 	return s.purgeYouTubeShorts()
 }
 
-// relaxFontCheck drops the CHECK on user_preferences.font_family from
-// databases created before fonts were validated only by model.ValidFont.
+// relaxFontCheck drops the CHECKs on user_preferences.font_family and theme
+// from databases created before fonts and themes were validated only by
+// model.ValidFont and model.ValidTheme (the "auto" theme needs it).
 // SQLite cannot drop a CHECK in place, so the one-row table is rebuilt. The
 // test is the table's own DDL, so this is a no-op once it has run.
 func (s *Store) relaxFontCheck() error {
@@ -107,14 +108,14 @@ func (s *Store) relaxFontCheck() error {
 	if err := s.SQL.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_preferences'`).Scan(&ddl); err != nil {
 		return err
 	}
-	if !strings.Contains(ddl, "font_family IN") {
+	if !strings.Contains(ddl, "font_family IN") && !strings.Contains(ddl, "theme IN") {
 		return nil
 	}
 	return s.withTx(func(tx *sql.Tx) error {
 		for _, stmt := range []string{
 			`CREATE TABLE user_preferences_next (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  theme TEXT NOT NULL DEFAULT 'warm' CHECK (theme IN ('light', 'warm', 'dark')),
+  theme TEXT NOT NULL DEFAULT 'warm',
   font_family TEXT NOT NULL DEFAULT 'inter',
   font_size REAL NOT NULL DEFAULT 18,
   line_height REAL NOT NULL DEFAULT 1.65,

@@ -800,6 +800,9 @@ func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt str
 			plain = article.Text
 		}
 	}
+	// The email's web copy, when it links one, is what "Open original" opens.
+	// Without one the item keeps its placeholder URL, which the apps hide.
+	actionURL := content.BrowserLink(htmlBody)
 	if strings.TrimSpace(subject) == "" {
 		subject = "(no subject)"
 	}
@@ -827,7 +830,7 @@ func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt str
 		Author:          author,
 		PublishedAt:     when,
 		OpenMode:        source.DefaultOpenMode,
-		ActionURL:       "https://newsletter.local/" + source.ID + "/" + id,
+		ActionURL:       actionURL,
 		ContentMarkdown: markdown,
 		PlainText:       plain,
 		Metadata:        json.RawMessage(`{"kind":"generic"}`),

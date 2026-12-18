@@ -701,7 +701,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.FontFamily = *body.FontFamily
 	}
 	if body.FontSize != nil {
-		current.FontSize = clamp(*body.FontSize, 15, 20)
+		current.FontSize = clamp(*body.FontSize, 15, 26)
 	}
 	if body.LineHeight != nil {
 		current.LineHeight = roundStep(clamp(*body.LineHeight, 1.5, 1.85), 0.05)
