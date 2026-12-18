@@ -1,7 +1,5 @@
 export type SourceType = 'rss' | 'newsletter' | 'youtube' | 'hn' | 'papers' | 'podcast' | 'snapshot' | 'manual'
 
-export type Folder = 'Papers' | 'Blogs' | 'Newsletters' | 'HN' | 'Podcasts' | 'Video' | 'Briefings'
-
 export type OpenMode = 'reader' | 'external' | 'deeplink'
 
 // auto follows the device: Warm in light mode, Dark in dark mode.
@@ -19,7 +17,7 @@ export interface Source {
   id: string
   name: string
   sourceType: SourceType
-  folder: Folder | string
+  folder: string
   defaultOpenMode: OpenMode
   defaultQueue: 'feed' | 'later'
   feedUrl?: string
@@ -163,4 +161,33 @@ export interface FeedResponse {
   latest: string | null
   counts: Record<string, number>
   items: RowModel[]
+}
+
+// A folder is a feed: the main feed, filtered by its rules.
+export interface Folder {
+  id: string
+  name: string
+  position: number
+  isInbox: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+// A rule sends one source, or every source of a type, into a folder. A null
+// capCount means no cap and 0 excludes. A type rule's cap is shared by the
+// type; a source rule overrides it.
+export interface FolderRule {
+  match: 'source' | 'type'
+  value: string
+  capCount: number | null
+  capPeriod?: 'day' | 'week'
+}
+
+export interface FolderPreview {
+  days: Record<string, number>
+  perDay: number
+  min: number
+  max: number
+  sampleDay: string
+  sample: Array<{ id: string; title: string; sourceName: string }>
 }

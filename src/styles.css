@@ -528,3 +528,70 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; }
 }
+
+/* Folders: compact icon controls beside the folder chips and in the editor. */
+.chip-icon {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border-radius: 2px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.chip-icon:hover { color: var(--fg); background: var(--surface); }
+.chip-icon:disabled { opacity: .35; cursor: default; background: transparent; }
+.chip-icon.danger:hover { color: var(--danger); }
+.chip-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.filter-row .chip-icon:first-of-type { margin-left: .15rem; }
+
+.folder-page { padding-top: 1.25rem; }
+.folder-head { display: flex; gap: .25rem; align-items: center; margin-bottom: .6rem; }
+.folder-name {
+  min-width: 0;
+  width: 14ch;
+  padding: .2rem .35rem;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--fg);
+  background: transparent;
+  font: 600 15px/1.3 inherit;
+}
+.folder-name:hover, .folder-name:focus { border-color: var(--border); outline: none; }
+.folder-spacer { flex: 1; }
+.folder-preview { display: inline-flex; gap: .35rem; align-items: center; margin-right: .35rem; color: var(--secondary); font: 12px "Geist Mono", monospace; font-variant-numeric: tabular-nums; }
+.folder-preview .spark { width: 56px; height: 16px; fill: var(--accent); opacity: .75; }
+.button.compact { padding: .25rem .6rem; font-size: 13px; }
+
+.rule-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rule-table td { padding: .2rem .3rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.rule-table td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.rule-type td:first-child { font-weight: 600; }
+.rule-count, .rule-overrides { width: 1%; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rule-overrides { color: var(--accent); }
+.rule-source td { color: var(--secondary); }
+.rule-source td:first-child { padding-left: 1.85rem; }
+.rule-source.paused td:first-child { opacity: .55; }
+.disclose { display: inline-grid; width: 18px; height: 18px; padding: 0; place-items: center; color: var(--muted); background: transparent; cursor: pointer; vertical-align: -3px; }
+.disclose svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform 60ms ease; }
+.disclose[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+.cap-picker { display: inline-flex; gap: .2rem; align-items: center; }
+.cap-picker select, .cap-picker input {
+  height: 22px;
+  padding: 0 .25rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--fg);
+  background: var(--surface);
+  font: 12px "Geist Mono", monospace;
+}
+.cap-picker input { width: 4.5ch; text-align: right; }
+
+.folder-sample { margin-top: .8rem; font-size: 12px; color: var(--secondary); }
+.folder-sample summary { cursor: pointer; font-family: "Geist Mono", monospace; }
+.folder-sample ol { margin: .35rem 0 0; padding: 0; list-style: none; }
+.folder-sample li { overflow: hidden; padding: .1rem 0; text-overflow: ellipsis; white-space: nowrap; }
+.folder-sample li span { display: inline-block; width: 9rem; overflow: hidden; margin-right: .5rem; color: var(--muted); text-overflow: ellipsis; vertical-align: bottom; }

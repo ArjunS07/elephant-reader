@@ -1,9 +1,15 @@
 <template>
   <main class="page page-feed">
     <div class="feed-head">
-      <div class="filter-row" aria-label="Feed filters">
-        <button v-for="name in shownFilters" :key="name" type="button" :aria-pressed="!sourceId && filter === name" @click="setFilter(name)">{{ name }}</button>
-        <button v-if="activeSource" type="button" aria-pressed="true" @click="setFilter('All')">{{ activeSource.name }}</button>
+      <div class="filter-row" aria-label="Folders">
+        <button v-for="(entry, index) in folders" :key="entry.id" type="button" :aria-pressed="!sourceId && folderId === entry.id" :title="index < 9 ? `${entry.name} (${index + 1})` : entry.name" @click="setFolder(entry.id)">{{ entry.name }}</button>
+        <button v-if="activeSource" type="button" aria-pressed="true" @click="setFolder(folderId)">{{ activeSource.name }}</button>
+        <RouterLink :to="{ name: 'folder', params: { id: folderId } }" class="chip-icon" title="Folder rules" aria-label="Folder rules">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h9M15 6h2M3 14h2M8 14h9" /><circle cx="13.5" cy="6" r="1.6" /><circle cx="6.5" cy="14" r="1.6" /></svg>
+        </RouterLink>
+        <RouterLink :to="{ name: 'folder', params: { id: 'new' } }" class="chip-icon" title="New folder" aria-label="New folder">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
+        </RouterLink>
       </div>
       <DayNav
         v-if="data?.day"
@@ -50,18 +56,17 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { feed, syncAll, syncStatus, type FeedOrder } from '../api.ts'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { feed, markSeen, syncAll, syncStatus, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import { isDayKey, relativeTime } from '../lib/format.ts'
-import { feedFilterNames } from '../lib/folders.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread, reloadSources } = useLibrary()
+const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread, reloadSources } = useLibrary()
 const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -84,19 +89,19 @@ function dismissNote() {
   localStorage.setItem(NOTE_KEY, '1')
 }
 
-const filter = computed(() => {
-  const value = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
-  if (!value || value === 'All' || value.length > 48) return 'All'
-  return /^[\p{L}\p{N}][\p{L}\p{N} .&+'/-]*$/u.test(value) ? value : 'All'
+const INBOX = 'fld_inbox'
+// A folder id from the URL; anything else, including old label links, is Inbox.
+const folderId = computed(() => {
+  const value = typeof route.query.folder === 'string' ? route.query.folder : ''
+  return /^fld_[\w-]{1,40}$/.test(value) ? value : INBOX
 })
 const sourceId = computed(() => typeof route.query.source === 'string' ? route.query.source : '')
 const day = computed(() => typeof route.params.day === 'string' && isDayKey(route.params.day) ? route.params.day : '')
 const activeSource = computed(() => sources.value.find((source) => source.id === sourceId.value))
-const filters = computed(() => feedFilterNames(sources.value))
-const shownFilters = computed(() => filter.value !== 'All' && !filters.value.includes(filter.value)
-  ? [filters.value[0] ?? 'All', filter.value, ...filters.value.slice(1)]
-  : filters.value)
-const cacheKey = computed(() => JSON.stringify({ day: day.value, filter: filter.value, source: sourceId.value, order: order.value }))
+function feedKey(dayKey: string, folder: string, source: string) {
+  return JSON.stringify({ day: dayKey, folder, source, order: order.value })
+}
+const cacheKey = computed(() => feedKey(day.value, folderId.value, sourceId.value))
 const rows = computed(() => (data.value?.items ?? []).map((row) => ({ ...row, state: stateFor(row.item.id, row.state) })))
 const refreshing = ref(false)
 const clock = ref(Date.now())
@@ -116,13 +121,18 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const next = await feed({ day: day.value || undefined, folder: filter.value, sourceId: sourceId.value || undefined, order: order.value })
+    const folder = folderId.value
+    const next = await feed({ day: day.value || undefined, folder, sourceId: sourceId.value || undefined, order: order.value })
     if (id !== requestId) return
     data.value = next
+    lastFolder.value = folder
     rememberStates(next.items.map((row) => [row.item.id, row.state]))
     feedCache.set(key, next)
-    const canonicalKey = JSON.stringify({ day: next.day, filter: filter.value, source: sourceId.value, order: order.value })
-    feedCache.set(canonicalKey, next)
+    feedCache.set(feedKey(next.day, folder, sourceId.value), next)
+    if (!sourceId.value) {
+      pinShown(folder, next)
+      prefetchFolders()
+    }
     // /feed stays a plain URL that always shows the newest day, so a bookmark
     // or pinned tab never freezes on the day it was saved.
   } catch (reason) {
@@ -132,12 +142,46 @@ async function load() {
   }
 }
 
-function setFilter(name: string) {
+function setFolder(id: string) {
   const query = { ...route.query }
   delete query.source
-  if (name === 'All') delete query.folder
-  else query.folder = name
+  if (id === INBOX) delete query.folder
+  else query.folder = id
   void router.push({ name: 'feed', params: { day: day.value || undefined }, query })
+}
+
+// Items a folder has shown keep their place when a cap would swap them for
+// a better arrival. Each item is sent once per page load.
+const pinned = new Set<string>()
+function pinShown(folder: string, response: FeedResponse) {
+  const ids = response.items.map((row) => row.item.id).filter((itemId) => !pinned.has(`${folder}:${itemId}`))
+  if (!ids.length) return
+  for (const itemId of ids) pinned.add(`${folder}:${itemId}`)
+  void markSeen(folder, ids).catch(() => { for (const itemId of ids) pinned.delete(`${folder}:${itemId}`) })
+}
+
+// Once the shown folder is in, fetch every other folder's newest day while
+// the browser is idle, so switching shows a list at once. The server answers
+// 304 when a folder hasn't changed.
+let prefetchedOrder = ''
+function prefetchFolders() {
+  if (prefetchedOrder === order.value) return
+  prefetchedOrder = order.value
+  const run = async () => {
+    for (const entry of folders.value) {
+      const key = feedKey('', entry.id, '')
+      if (entry.id === folderId.value || feedCache.has(key)) continue
+      try {
+        const next = await feed({ folder: entry.id, order: order.value })
+        feedCache.set(key, next)
+        feedCache.set(feedKey(next.day, entry.id, ''), next)
+      } catch {
+        // A miss only means that folder loads when opened.
+      }
+    }
+  }
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => void run(), { timeout: 3000 })
+  else setTimeout(() => void run(), 1000)
 }
 
 function goDay(nextDay: string) {
@@ -165,11 +209,19 @@ async function refresh() {
   }
 }
 
-// ← and → move between days that have items.
+// ← and → move between days that have items; 1 to 9 switch folders.
 function onKey(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   const target = event.target
   if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+  if (/^[1-9]$/.test(event.key)) {
+    const entry = folders.value[Number(event.key) - 1]
+    if (entry) {
+      event.preventDefault()
+      setFolder(entry.id)
+    }
+    return
+  }
   const dest = event.key === 'ArrowLeft' ? data.value?.prevDay : event.key === 'ArrowRight' ? data.value?.nextDay : null
   if (!dest) return
   event.preventDefault()

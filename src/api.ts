@@ -1,4 +1,4 @@
-import type { FeedResponse, Highlight, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
+import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
   status: number
@@ -58,6 +58,39 @@ export function feed(query: { day?: string; folder?: string; sourceId?: string; 
   if (query.sourceId) params.set('sourceId', query.sourceId)
   const suffix = params.size ? `?${params}` : ''
   return request(`/v1/feed${suffix}`)
+}
+
+export function folders(): Promise<Folder[]> {
+  return request<{ folders: Folder[] }>('/v1/folders').then((body) => body.folders)
+}
+
+export function createFolder(name: string): Promise<Folder> {
+  return request('/v1/folders', { method: 'POST', body: JSON.stringify({ name }) })
+}
+
+export function patchFolder(id: string, patch: { name?: string; position?: number }): Promise<Folder> {
+  return request(`/v1/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) })
+}
+
+export function deleteFolder(id: string): Promise<void> {
+  return request(`/v1/folders/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function folderRules(id: string): Promise<FolderRule[]> {
+  return request<{ rules: FolderRule[] }>(`/v1/folders/${encodeURIComponent(id)}/rules`).then((body) => body.rules)
+}
+
+export function putFolderRules(id: string, rules: FolderRule[]): Promise<FolderRule[]> {
+  return request<{ rules: FolderRule[] }>(`/v1/folders/${encodeURIComponent(id)}/rules`, { method: 'PUT', body: JSON.stringify({ rules }) }).then((body) => body.rules)
+}
+
+export function previewFolder(id: string, rules: FolderRule[]): Promise<FolderPreview> {
+  return request(`/v1/folders/${encodeURIComponent(id)}/preview`, { method: 'POST', body: JSON.stringify({ rules }) })
+}
+
+// Pins items a folder has shown, so a cap never takes them back.
+export function markSeen(id: string, ids: string[]): Promise<void> {
+  return request(`/v1/folders/${encodeURIComponent(id)}/seen`, { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
 export function later(): Promise<RowModel[]> {
