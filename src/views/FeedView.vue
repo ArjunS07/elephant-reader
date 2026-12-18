@@ -24,7 +24,6 @@
           @click="toggleOrder"
         >{{ order === 'mixed' ? 'Mixed' : 'Newest' }}</button>
         <button type="button" :disabled="refreshing" @click="refresh">Refresh</button>
-        <button type="button" :disabled="!unread.length" @click="markAllRead(unread)">Mark all read</button>
       </div>
     </div>
     <p v-if="loading && !data" class="status-line">Loading…</p>
@@ -59,7 +58,7 @@ import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markAllRead, markUnread, reloadSources } = useLibrary()
+const { sources, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread, reloadSources } = useLibrary()
 const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -88,7 +87,6 @@ const shownFilters = computed(() => filter.value !== 'All' && !filters.value.inc
   : filters.value)
 const cacheKey = computed(() => JSON.stringify({ day: day.value, filter: filter.value, source: sourceId.value, order: order.value }))
 const rows = computed(() => (data.value?.items ?? []).map((row) => ({ ...row, state: stateFor(row.item.id, row.state) })))
-const unread = computed(() => rows.value.filter((row) => !row.state.readAt).map((row) => row.item.id))
 const refreshing = ref(false)
 const clock = ref(Date.now())
 let clockTimer = 0
