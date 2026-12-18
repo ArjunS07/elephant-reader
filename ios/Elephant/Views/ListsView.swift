@@ -15,7 +15,7 @@ struct LaterView: View {
             ForEach(visible) { row in
                 OpenItemButton(row: row) { ItemRowView(row: row, context: .later) }
                     .itemActions(row, context: .later)
-                    .listRowBackground(palette.bg)
+                    .rowBackground(row)
             }
             if loaded && visible.isEmpty {
                 Text("Nothing saved for later. Use Share → elephant in Safari to add pages.")
@@ -50,6 +50,7 @@ struct LaterView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
+                    .keyboardShortcut(",", modifiers: .command)
             }
         }
         .refreshable { await load() }
@@ -94,7 +95,7 @@ struct ReadView: View {
             ForEach(rows) { row in
                 OpenItemButton(row: row) { ItemRowView(row: row, context: .read) }
                     .itemActions(row, context: .read)
-                    .listRowBackground(palette.bg)
+                    .rowBackground(row)
             }
             if loaded && rows.isEmpty {
                 Text(query.isEmpty ? "Nothing here yet." : "No matches.")
@@ -132,6 +133,7 @@ struct ReadView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
+                    .keyboardShortcut(",", modifiers: .command)
             }
         }
         .refreshable { await load() }

@@ -246,3 +246,21 @@ struct OpenItemButton<Label: View>: View {
         .buttonStyle(.plain)
     }
 }
+
+/// The open item's row stays tinted on iPad, where the reader sits beside
+/// the list, so you can see where you are in it.
+private struct RowBackground: ViewModifier {
+    let id: String
+    @Environment(Router.self) private var router
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(router.split && router.selection?.id == id ? palette.accentSoft : palette.bg)
+    }
+}
+
+extension View {
+    func rowBackground(_ row: ItemRow) -> some View {
+        modifier(RowBackground(id: row.id))
+    }
+}

@@ -21,7 +21,7 @@ struct FeedView: View {
                 ForEach(page.items) { row in
                     OpenItemButton(row: row) { ItemRowView(row: row, context: .feed) }
                         .itemActions(row, context: .feed)
-                        .listRowBackground(palette.bg)
+                        .rowBackground(row)
                 }
                 if page.items.isEmpty {
                     emptyRow("Nothing on this day.")
@@ -53,12 +53,6 @@ struct FeedView: View {
         .toolbar { toolbar }
         .refreshable { await load() }
         .task(id: "\(day ?? "")|\(folder)") { await load() }
-        .sheet(isPresented: $showCalendar) {
-            DayPickerSheet(page: page, folder: folder) { picked in
-                day = picked
-                showCalendar = false
-            }
-        }
     }
 
     private var folders: [String] { FolderFilter.names(for: library.sources) }
@@ -67,10 +61,18 @@ struct FeedView: View {
         ToolbarItem(placement: .topBarLeading) {
             Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                 .accessibilityLabel("Settings")
+                    .keyboardShortcut(",", modifiers: .command)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
+                // A sheet on iPhone, a popover from the button on iPad.
+                .popover(isPresented: $showCalendar) {
+                    DayPickerSheet(page: page, folder: folder) { picked in
+                        day = picked
+                        showCalendar = false
+                    }
+                }
             Menu {
                 Button { Task { await syncAll() } } label: {
                     Label(syncing ? "Syncing…" : "Sync Feeds", systemImage: "arrow.triangle.2.circlepath")
@@ -257,6 +259,7 @@ struct DayPickerSheet: View {
                 }
                 .onChange(of: date) { _, picked in onPick(Formatting.dayKey(picked)) }
         }
+        .frame(minWidth: 340, idealWidth: 380, minHeight: 440)
         .presentationDetents([.height(440)])
         .presentationBackground(palette.bg)
     }

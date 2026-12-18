@@ -6,8 +6,8 @@ import UIKit
 struct ReaderScreen: View {
     let route: ReaderRoute
     @Environment(Library.self) private var library
+    @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var detail: ItemDetail?
@@ -108,7 +108,7 @@ struct ReaderScreen: View {
                     } else {
                         Button {
                             library.markRead(id, from: detail.state)
-                            dismiss()
+                            router.closeReader()
                         } label: { Label("Mark Read", systemImage: "checkmark.circle") }
                     }
                     Divider()
