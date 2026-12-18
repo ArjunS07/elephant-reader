@@ -69,6 +69,12 @@ go build ./...
 npm run build
 ```
 
+## Feed order
+
+The feed has two orders, switched with **Mixed / Newest** in the feed header (remembered per browser). Newest is plain time order. Mixed (`GET /v1/feed?order=mixed`) spreads the day out so one busy source, such as Hacker News, doesn't fill the top in long runs. `internal/rank` builds the list one slot at a time: each item scores on recency, HN points (as a percentile within the day), and a pull toward its source's share of the day, minus penalties for being similar to the last few items or sharing their source. Nothing is hidden, and a single-source view stays newest first.
+
+Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in `item_embeddings` after each sync, newest items first, at most 2,000 per sync, within `ELEPHANT_EMBED_MONTHLY_TOKENS`. Until every item in a day has one, that day uses TF-IDF vectors computed on the fly.
+
 ## Chrome extension
 
 `chrome-extension/` sends the current page to elephant, to read later or to read now. Load it unpacked from `chrome://extensions`, then enter the server URL and `ELEPHANT_API_TOKEN` on its settings page. It uses `POST /v1/ingest` with the bearer token and needs no server changes or CORS setting. Details are in `chrome-extension/README.md`.
@@ -86,6 +92,8 @@ npm run build
 | `ELEPHANT_SYNC_INTERVAL` | `30m` | How stale feeds may get before the running server syncs them. A Go duration, at least `5m` |
 | `ELEPHANT_SYNC_ON_START` | on | Set to `0` to turn off background syncing: the startup catch-up and the periodic check |
 | `STATIC_DIR` | `dist` | Built frontend. Missing directory still serves the API |
+| `VOYAGE_API_KEY` | unset | Turns on item embeddings (Voyage `voyage-4-lite`, 512 dimensions) for the Mixed feed order. Unset, Mixed uses TF-IDF instead |
+| `ELEPHANT_EMBED_MONTHLY_TOKENS` | `20000000` | Most tokens sent to the embeddings API per calendar month (UTC). 20M is about $0.40 at $0.02 per 1M; the feed uses well under 1M |
 
 ## Layout
 

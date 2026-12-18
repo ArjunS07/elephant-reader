@@ -109,3 +109,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
   highlights_text,
   tokenize = 'porter unicode61'
 );
+
+-- One topic vector per item and model, for the feed ranker. vector is
+-- little-endian float32, unit length.
+CREATE TABLE IF NOT EXISTS item_embeddings (
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  vector BLOB NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, model)
+);
+
+-- Tokens sent to the embeddings API per calendar month (YYYY-MM), so the
+-- monthly budget holds across restarts.
+CREATE TABLE IF NOT EXISTS embedding_usage (
+  month TEXT PRIMARY KEY,
+  tokens INTEGER NOT NULL DEFAULT 0
+);

@@ -14,6 +14,7 @@ import (
 
 	"elephant/internal/api"
 	"elephant/internal/db"
+	"elephant/internal/embed"
 	"elephant/internal/ingest"
 )
 
@@ -39,7 +40,9 @@ func main() {
 		}
 		fmt.Println("seeded")
 	case "sync":
-		result, err := ingest.New(store).Sync(context.Background(), "")
+		svc := ingest.New(store)
+		svc.AfterSync = fillEmbeddings(store, embed.FromEnv())
+		result, err := svc.Sync(context.Background(), "")
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -90,15 +93,38 @@ func serve(store *db.Store) error {
 		port = ":" + port
 	}
 	svc := ingest.New(store)
+	embedder := embed.FromEnv()
+	svc.AfterSync = fillEmbeddings(store, embedder)
 	handler := api.WithStatic(api.NewOptions(store, api.Options{
 		Token:      os.Getenv("ELEPHANT_API_TOKEN"),
 		Passphrase: os.Getenv("ELEPHANT_PASSPHRASE"),
 		CORSOrigin: os.Getenv("ELEPHANT_CORS_ORIGIN"),
 		Service:    svc,
+		EmbedModel: embedder.ModelName(),
 	}), env("STATIC_DIR", "dist"))
 	svc.CatchUp()
 	go svc.KeepFresh()
 	return listen(newHTTPServer(port, handler))
+}
+
+// fillEmbeddings returns the after-sync step that embeds new items, or nil
+// when VOYAGE_API_KEY is unset. Failures are logged: the feed still ranks
+// with TF-IDF without them.
+func fillEmbeddings(store *db.Store, client *embed.Client) func(context.Context) {
+	if client == nil {
+		return nil
+	}
+	return func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		n, err := client.Fill(ctx, store)
+		if err != nil {
+			log.Printf("embed: %v", err)
+		}
+		if n > 0 {
+			log.Printf("embed: stored %d vectors", n)
+		}
+	}
 }
 
 func newHTTPServer(addr string, handler http.Handler) *http.Server {

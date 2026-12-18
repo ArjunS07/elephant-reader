@@ -24,6 +24,7 @@ type Server struct {
 	Token      string
 	Passphrase string
 	CORSOrigin string
+	EmbedModel string
 	macKey     []byte
 	limiter    *rateLimiter
 }
@@ -40,6 +41,9 @@ type Options struct {
 	// Nil creates one. HTTPClient, when set, replaces that service's client
 	// so tests can fetch loopback URLs the SSRF dialer refuses.
 	Service *ingest.Service
+	// EmbedModel names the stored item vectors the feed ranker uses. Empty
+	// means none: the ranker computes TF-IDF vectors instead.
+	EmbedModel string
 }
 
 func New(store *db.Store, token string) http.Handler {
@@ -60,6 +64,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 		Token:      opt.Token,
 		Passphrase: opt.Passphrase,
 		CORSOrigin: strings.TrimSpace(opt.CORSOrigin),
+		EmbedModel: opt.EmbedModel,
 		limiter:    newRateLimiter(sessionAttemptLimit, sessionAttemptWindow),
 	}
 	if secret := s.loginSecret(); secret != "" {
@@ -142,6 +147,11 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	folder := r.URL.Query().Get("folder")
 	sourceID := r.URL.Query().Get("sourceId")
 	day := strings.TrimSpace(r.URL.Query().Get("day"))
+	order := r.URL.Query().Get("order")
+	if order != "" && order != "newest" && order != "mixed" {
+		writeError(w, http.StatusBadRequest, "order must be newest or mixed")
+		return
+	}
 	counts, err := s.Store.Counts(folder, sourceID)
 	if err != nil {
 		writeStoreError(w, err)
@@ -160,6 +170,14 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeStoreError(w, err)
 			return
+		}
+		// One source is already one stream; mixing only reorders by time.
+		if order == "mixed" && sourceID == "" {
+			items, err = s.mixed(items)
+			if err != nil {
+				writeStoreError(w, err)
+				return
+			}
 		}
 	}
 	prev, next := db.NeighborDays(days, day)

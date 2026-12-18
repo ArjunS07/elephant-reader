@@ -48,9 +48,12 @@ export function createSession(passphrase: string): Promise<SessionStatus> {
   return request('/v1/session', { method: 'POST', body: JSON.stringify({ passphrase }) })
 }
 
-export function feed(query: { day?: string; folder?: string; sourceId?: string }): Promise<FeedResponse> {
+export type FeedOrder = 'mixed' | 'newest'
+
+export function feed(query: { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }): Promise<FeedResponse> {
   const params = new URLSearchParams()
   if (query.day) params.set('day', query.day)
+  if (query.order === 'mixed') params.set('order', 'mixed')
   if (query.folder && query.folder !== 'All') params.set('folder', query.folder)
   if (query.sourceId) params.set('sourceId', query.sourceId)
   const suffix = params.size ? `?${params}` : ''

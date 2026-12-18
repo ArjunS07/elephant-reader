@@ -17,6 +17,12 @@
       />
       <div class="feed-tools">
         <span v-if="updated" class="feed-updated" :title="newestFetch ?? ''">{{ refreshing ? 'Refreshing…' : `Updated ${updated}` }}</span>
+        <button
+          type="button"
+          :aria-pressed="order === 'mixed'"
+          :title="order === 'mixed' ? 'Spread out topics and sources. Click for newest first' : 'Newest first. Click to spread out topics and sources'"
+          @click="toggleOrder"
+        >{{ order === 'mixed' ? 'Mixed' : 'Newest' }}</button>
         <button type="button" :disabled="refreshing" @click="refresh">Refresh</button>
         <button type="button" :disabled="!unread.length" @click="markAllRead(unread)">Mark all read</button>
       </div>
@@ -43,7 +49,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { feed, syncAll, syncStatus } from '../api.ts'
+import { feed, syncAll, syncStatus, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import { isDayKey, relativeTime } from '../lib/format.ts'
@@ -58,6 +64,15 @@ const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
 let requestId = 0
+// Mixed spreads topics and sources through the day; Newest is plain time
+// order. The choice is per browser.
+const ORDER_KEY = 'elephant.feedOrder'
+const order = ref<FeedOrder>(localStorage.getItem(ORDER_KEY) === 'newest' ? 'newest' : 'mixed')
+function toggleOrder() {
+  order.value = order.value === 'mixed' ? 'newest' : 'mixed'
+  localStorage.setItem(ORDER_KEY, order.value)
+  void load()
+}
 
 const filter = computed(() => {
   const value = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
@@ -71,7 +86,7 @@ const filters = computed(() => feedFilterNames(sources.value))
 const shownFilters = computed(() => filter.value !== 'All' && !filters.value.includes(filter.value)
   ? [filters.value[0] ?? 'All', filter.value, ...filters.value.slice(1)]
   : filters.value)
-const cacheKey = computed(() => JSON.stringify({ day: day.value, filter: filter.value, source: sourceId.value }))
+const cacheKey = computed(() => JSON.stringify({ day: day.value, filter: filter.value, source: sourceId.value, order: order.value }))
 const rows = computed(() => (data.value?.items ?? []).map((row) => ({ ...row, state: stateFor(row.item.id, row.state) })))
 const unread = computed(() => rows.value.filter((row) => !row.state.readAt).map((row) => row.item.id))
 const refreshing = ref(false)
@@ -92,12 +107,12 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const next = await feed({ day: day.value || undefined, folder: filter.value, sourceId: sourceId.value || undefined })
+    const next = await feed({ day: day.value || undefined, folder: filter.value, sourceId: sourceId.value || undefined, order: order.value })
     if (id !== requestId) return
     data.value = next
     rememberStates(next.items.map((row) => [row.item.id, row.state]))
     feedCache.set(key, next)
-    const canonicalKey = JSON.stringify({ day: next.day, filter: filter.value, source: sourceId.value })
+    const canonicalKey = JSON.stringify({ day: next.day, filter: filter.value, source: sourceId.value, order: order.value })
     feedCache.set(canonicalKey, next)
     // /feed stays a plain URL that always shows the newest day, so a bookmark
     // or pinned tab never freezes on the day it was saved.
