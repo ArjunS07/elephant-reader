@@ -20,6 +20,10 @@ struct ReaderScreen: View {
     @State private var scroll = ScrollTracker()
     @State private var editing: Highlight?
     @State private var barsHidden = false
+    /// Minutes of reading left, shown in the bar like Instapaper's. Only
+    /// changes once a minute's worth of scrolling, so it doesn't re-render
+    /// the screen while you scroll.
+    @State private var minutesLeft: Int?
 
     private var state: ItemState? {
         detail.map { library.state(id: $0.item.id, fallback: $0.state) }
@@ -56,7 +60,6 @@ struct ReaderScreen: View {
         // they never fill in on their own; keep them solid.
         .toolbarBackground(palette.bg, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
         .onDisappear(perform: saveProgress)
         .onChange(of: scenePhase) { _, phase in
@@ -87,6 +90,7 @@ struct ReaderScreen: View {
             // The resolved palette, so "auto" arrives as warm or dark.
             theme: library.palette.name, font: prefs.fontFamily,
             fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
+            letterSpacing: prefs.letterSpacing ?? 0,
             next: router.neighbor(1)?.title)
     }
 
@@ -107,7 +111,25 @@ struct ReaderScreen: View {
 
     /// Everything sits in the top bar, which slides away while you read
     /// down and comes back when you scroll up, like Safari.
+    /// Reading time left at about 230 words a minute; nil once there's
+    /// less than a minute, or for a page too short to count.
+    static func minutesLeft(_ item: Item, progress: Double) -> Int? {
+        let text = item.plainText.isEmpty ? (item.contentMarkdown ?? "") : item.plainText
+        let words = text.split(whereSeparator: \.isWhitespace).count
+        let minutes = Int((Double(words) * (1 - progress) / 230).rounded())
+        return minutes >= 1 ? minutes : nil
+    }
+
     @ToolbarContentBuilder private var topBar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            if let minutesLeft {
+                Text("\(minutesLeft) min left")
+                    .font(Typography.mono(11))
+                    .foregroundStyle(palette.muted)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.snappy, value: minutesLeft)
+            }
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let detail, let state {
                 let id = detail.item.id
@@ -186,6 +208,7 @@ struct ReaderScreen: View {
 
     private func show(_ next: ItemDetail) {
         library.remember(id: next.item.id, state: next.state)
+        minutesLeft = Self.minutesLeft(next.item, progress: next.state.readProgress)
         highlights = next.highlights
         if detail == nil { scroll.saved = next.state.readProgress }
         detail = next
@@ -197,6 +220,8 @@ struct ReaderScreen: View {
         switch event {
         case .progress(let value):
             scroll.progress = value
+            let left = Self.minutesLeft(detail.item, progress: value)
+            if left != minutesLeft { minutesLeft = left }
             if value >= 0.99, barsHidden { barsHidden = false }
             // Save reading position as you go, not only on leaving, so it
             // survives the app being closed mid-article.
@@ -223,6 +248,8 @@ struct ReaderScreen: View {
             editing = highlights.first { $0.id == id }
         case .next:
             router.step(1)
+        case .tap:
+            barsHidden.toggle()
         }
     }
 
@@ -409,6 +436,19 @@ struct ReaderAppearanceSheet: View {
                 Text(String(format: "%.2f", prefs.lineHeight)).font(Typography.mono(11))
             }
             .foregroundStyle(palette.secondary)
+            .accessibilityLabel("Line spacing")
+            HStack {
+                Image(systemName: "arrow.left.and.right")
+                Slider(value: Binding(
+                    get: { prefs.letterSpacing ?? 0 },
+                    set: { value in library.preferences.letterSpacing = value }
+                ), in: -0.02...0.08, step: 0.01, onEditingChanged: { editing in
+                    if !editing { Task { await library.setPreference("letterSpacing", .number(library.preferences.letterSpacing ?? 0)) } }
+                })
+                Text(String(format: "%+.2f", prefs.letterSpacing ?? 0)).font(Typography.mono(11))
+            }
+            .foregroundStyle(palette.secondary)
+            .accessibilityLabel("Letter spacing")
         }
         .padding(.vertical, inset ? 20 : 14)
         .padding(.horizontal, inset ? 20 : 0)

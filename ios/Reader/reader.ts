@@ -18,6 +18,7 @@ interface RenderInput {
   font: string
   fontSize: number
   lineHeight: number
+  letterSpacing: number
   // The next article in the list, for "Up next" at the end.
   next?: string | null
 }
@@ -65,12 +66,13 @@ function commentaryHtml(item: Item): string {
   return parts.join('')
 }
 
-function applyAppearance(input: Pick<RenderInput, 'theme' | 'font' | 'fontSize' | 'lineHeight'>) {
+function applyAppearance(input: Pick<RenderInput, 'theme' | 'font' | 'fontSize' | 'lineHeight' | 'letterSpacing'>) {
   const root = document.documentElement
   root.dataset.theme = input.theme
   root.dataset.font = input.font
   root.style.setProperty('--reading-size', `${input.fontSize}px`)
   root.style.setProperty('--reading-leading', String(input.lineHeight))
+  root.style.setProperty('--reading-tracking', `${input.letterSpacing ?? 0}em`)
 }
 
 function render(input: RenderInput) {
@@ -267,7 +269,13 @@ document.addEventListener('click', (event) => {
     return
   }
   const mark = (event.target as HTMLElement | null)?.closest<HTMLElement>('mark.quote-mark')
-  if (!mark?.dataset.hid) return
+  if (!mark?.dataset.hid) {
+    // A tap on the page itself, not a link or a control, shows or hides the
+    // app's bars, like Instapaper and Books.
+    const selection = window.getSelection()
+    if (!target?.closest('a, button, input, textarea, summary, .margin-note') && (!selection || selection.isCollapsed)) post({ type: 'tap' })
+    return
+  }
   const note = prose?.querySelector<HTMLElement>(`.margin-note[data-hid="${CSS.escape(mark.dataset.hid)}"]`)
   if (note) {
     note.classList.toggle('expanded')

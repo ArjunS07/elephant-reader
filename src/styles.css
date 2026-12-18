@@ -17,6 +17,7 @@
   --note-border: #e0a263;
   --reading-size: 18px;
   --reading-leading: 1.65;
+  --reading-tracking: 0em;
   --column: 672px;
   --reading-font: Inter, system-ui, sans-serif;
   --page-gutter: clamp(1.5rem, 6vw, 6rem);
@@ -293,7 +294,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .reader-page { width: min(calc(var(--column) + 270px), calc(100% - 2rem)); min-height: calc(100vh - 58px); margin: 0 auto; padding: 2.25rem 0 7rem; }
 .reader-status { width: min(var(--column), 100%); }
-.article { position: relative; width: min(var(--column), 100%); color: var(--fg); font-family: var(--reading-font); font-size: var(--reading-size); line-height: var(--reading-leading); }
+.article { position: relative; width: min(var(--column), 100%); color: var(--fg); font-family: var(--reading-font); font-size: var(--reading-size); line-height: var(--reading-leading); letter-spacing: var(--reading-tracking); }
 .article-header { margin-bottom: 1.3rem; }
 .reader-kicker { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .back-link { margin: 0 0 0 -.4rem; padding: .3rem .4rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-family: Inter, system-ui, sans-serif; font-size: 13px; }

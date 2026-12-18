@@ -912,9 +912,9 @@ func (s *Store) DeleteHighlight(id string) error {
 func (s *Store) GetPreferences() (model.Preferences, error) {
 	var p model.Preferences
 	err := s.SQL.QueryRow(`
-SELECT theme, font_family, font_size, line_height, column_width, align, updated_at
+SELECT theme, font_family, font_size, line_height, column_width, align, letter_spacing, updated_at
 FROM user_preferences WHERE id = 1
-`).Scan(&p.Theme, &p.FontFamily, &p.FontSize, &p.LineHeight, &p.ColumnWidth, &p.Align, &p.UpdatedAt)
+`).Scan(&p.Theme, &p.FontFamily, &p.FontSize, &p.LineHeight, &p.ColumnWidth, &p.Align, &p.LetterSpacing, &p.UpdatedAt)
 	return p, err
 }
 
@@ -922,9 +922,9 @@ func (s *Store) SavePreferences(p model.Preferences) (model.Preferences, error) 
 	p.UpdatedAt = Now()
 	_, err := s.SQL.Exec(`
 UPDATE user_preferences SET
-  theme = ?, font_family = ?, font_size = ?, line_height = ?, column_width = ?, align = ?, updated_at = ?
+  theme = ?, font_family = ?, font_size = ?, line_height = ?, column_width = ?, align = ?, letter_spacing = ?, updated_at = ?
 WHERE id = 1
-`, p.Theme, p.FontFamily, p.FontSize, p.LineHeight, p.ColumnWidth, p.Align, p.UpdatedAt)
+`, p.Theme, p.FontFamily, p.FontSize, p.LineHeight, p.ColumnWidth, p.Align, p.LetterSpacing, p.UpdatedAt)
 	if err != nil {
 		return model.Preferences{}, err
 	}

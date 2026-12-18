@@ -141,6 +141,8 @@ export interface UserPreferences {
   fontFamily: FontFamily
   fontSize: number
   lineHeight: number
+  /** Extra space between letters in the reader, in em. */
+  letterSpacing: number
   columnWidth: ColumnWidth
   align: ColumnAlign
   updatedAt?: string

@@ -11,6 +11,8 @@ enum ReaderEvent {
     case scrolled(up: Bool)
     /// The "Up next" link at the end of the article.
     case next
+    /// A tap on the page, away from links and highlights.
+    case tap
 }
 
 /// What the reader page renders. Encoded as JSON for window.elephant.render.
@@ -23,6 +25,7 @@ struct ReaderPayload: Encodable, Equatable {
     var font: String
     var fontSize: Double
     var lineHeight: Double
+    var letterSpacing: Double
     /// The next article's title, for the "Up next" link at the end.
     var next: String?
 }
@@ -36,6 +39,7 @@ struct Appearance: Encodable, Equatable {
     var font: String
     var fontSize: Double
     var lineHeight: Double
+    var letterSpacing: Double
 }
 
 /// The article, rendered by the web app's own Markdown and highlight code
@@ -61,6 +65,9 @@ struct ReaderWebView: UIViewRepresentable {
         // whether the bar is showing or not.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsLinkPreview = true
+        // Hidden until the article is in, so opening one never flashes an
+        // empty page.
+        webView.alpha = 0
         context.coordinator.webView = webView
         context.coordinator.pending = payload
         if let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") {
@@ -102,8 +109,8 @@ struct ReaderWebView: UIViewRepresentable {
                 render(payload)
                 return
             }
-            let appearance = Appearance(theme: payload.theme, font: payload.font, fontSize: payload.fontSize, lineHeight: payload.lineHeight)
-            let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight)
+            let appearance = Appearance(theme: payload.theme, font: payload.font, fontSize: payload.fontSize, lineHeight: payload.lineHeight, letterSpacing: payload.letterSpacing)
+            let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight, letterSpacing: rendered.letterSpacing)
             if appearance != old { call("applyAppearance", appearance) }
             if payload.highlights != rendered.highlights { call("setHighlights", payload.highlights) }
             if payload.next != rendered.next { call("setNext", UpNext(title: payload.next)) }
@@ -112,12 +119,15 @@ struct ReaderWebView: UIViewRepresentable {
 
         private func render(_ payload: ReaderPayload) {
             rendered = payload
-            call("render", payload)
+            call("render", payload) { [weak self] in
+                guard let view = self?.webView, view.alpha < 1 else { return }
+                UIView.animate(withDuration: 0.15) { view.alpha = 1 }
+            }
         }
 
-        private func call(_ function: String, _ argument: some Encodable) {
+        private func call(_ function: String, _ argument: some Encodable, then done: (() -> Void)? = nil) {
             guard let data = try? JSONEncoder().encode(argument), let json = String(data: data, encoding: .utf8) else { return }
-            webView?.evaluateJavaScript("window.elephant.\(function)(\(json))", completionHandler: nil)
+            webView?.evaluateJavaScript("window.elephant.\(function)(\(json))") { _, _ in done?() }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -154,6 +164,8 @@ struct ReaderWebView: UIViewRepresentable {
                 if let id = body["id"] as? String { onEvent(.tapHighlight(id)) }
             case "next":
                 onEvent(.next)
+            case "tap":
+                onEvent(.tap)
             default:
                 break
             }
@@ -163,6 +175,19 @@ struct ReaderWebView: UIViewRepresentable {
 
 /// Adds Highlight to the text selection menu.
 final class HighlightingWebView: WKWebView {
+    /// The window's insets only (status bar, home indicator), never the
+    /// navigation bar's. Otherwise hiding or showing the bar changes the
+    /// page's env(safe-area-inset-top), which re-pads and reflows the whole
+    /// article mid-scroll and makes it jump.
+    override var safeAreaInsets: UIEdgeInsets {
+        window?.safeAreaInsets ?? super.safeAreaInsets
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        safeAreaInsetsDidChange()
+    }
+
     override func buildMenu(with builder: UIMenuBuilder) {
         let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) { [weak self] _ in
             self?.evaluateJavaScript("window.elephant.highlightSelection()", completionHandler: nil)
@@ -183,5 +208,19 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(controller, didReceive: message)
+    }
+}
+
+/// Starts WebKit's page process and loads the reader page once at launch,
+/// so the first article you open doesn't wait a second or two for it.
+@MainActor
+enum ReaderWarmup {
+    private static var view: WKWebView?
+
+    static func start() {
+        guard view == nil, let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") else { return }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        view = webView
     }
 }

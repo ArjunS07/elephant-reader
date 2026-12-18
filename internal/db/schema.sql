@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   line_height REAL NOT NULL DEFAULT 1.65,
   column_width TEXT NOT NULL DEFAULT 'standard' CHECK (column_width IN ('cozy', 'standard', 'wide')),
   align TEXT NOT NULL DEFAULT 'left' CHECK (align IN ('left', 'center')),
+  -- Extra space between letters in the reader, in em.
+  letter_spacing REAL NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
 

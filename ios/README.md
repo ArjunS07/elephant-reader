@@ -1,7 +1,7 @@
 # elephant for iOS
 
 A native SwiftUI client for the same `/v1` API as the web app, plus a share
-extension for sending pages from Safari and other apps. iOS 18 or later.
+extension for sending pages from Safari and other apps. iOS 17 or later.
 
 - **Feed, Later, Read** tabs. Feed shows one Pacific day at a time; step days
   with the bar at the bottom or jump with the calendar.

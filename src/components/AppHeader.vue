@@ -35,6 +35,11 @@
                 <input type="range" min="1.5" max="1.85" step="0.05" :value="prefs.lineHeight" @input="setPrefs({ lineHeight: Number(($event.target as HTMLInputElement).value) })" />
                 <output>{{ prefs.lineHeight.toFixed(2) }}</output>
               </label>
+              <label class="setting-row slider-row">
+                <span>Spacing</span>
+                <input type="range" min="-0.02" max="0.08" step="0.01" :value="prefs.letterSpacing" @input="setPrefs({ letterSpacing: Number(($event.target as HTMLInputElement).value) })" />
+                <output>{{ prefs.letterSpacing.toFixed(2) }}</output>
+              </label>
               <SettingChoice label="Width" :options="widths" :value="prefs.columnWidth" @change="setPrefs({ columnWidth: $event as ColumnWidth })" />
             </template>
             <SettingChoice label="Align" :options="aligns" :value="prefs.align" @change="setPrefs({ align: $event as ColumnAlign })" />

@@ -16,7 +16,7 @@ struct ItemRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 title
                 if !row.bylineParts.isEmpty {
                     Text(row.bylineParts.joined(separator: "  "))
@@ -31,7 +31,7 @@ struct ItemRowView: View {
                         .lineLimit(1)
                 }
                 metaLine
-                if context != .read, let excerpt = row.item.excerpt, !excerpt.isEmpty {
+                if context != .read, let excerpt = Self.plain(row.item.excerpt), !excerpt.isEmpty {
                     Text(excerpt)
                         .font(.subheadline)
                         .foregroundStyle(state.isRead ? palette.muted : palette.secondary)
@@ -48,8 +48,18 @@ struct ItemRowView: View {
                     .accessibilityLabel("Favorite")
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+
+    /// Excerpts made from Markdown can start with its markup ("## Tactile
+    /// models"); show the words only.
+    static func plain(_ excerpt: String?) -> String? {
+        guard let excerpt else { return nil }
+        return excerpt
+            .replacingOccurrences(of: #"(^|\s)#{1,6}\s+|^(>|[-*+])\s+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"[*_`]{1,3}([^*_`]+)[*_`]{1,3}"#, with: "$1", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var title: some View {
@@ -75,9 +85,13 @@ struct ItemRowView: View {
             .foregroundColor(palette.muted)
     }
 
+    /// The row's comments button sits over the meta line's end and shows
+    /// the count itself.
+    private var hasDiscussion: Bool { row.discussionURL != nil }
+
     private var metaLine: some View {
         var parts = [timeLabel]
-        parts += row.metaParts
+        parts += row.metaParts.filter { !(hasDiscussion && $0.hasSuffix(" comments")) }
         if context == .later, state.readProgress > 0.01 {
             parts.append("\(Int((state.readProgress * 100).rounded()))%")
         }
@@ -85,6 +99,7 @@ struct ItemRowView: View {
             .font(Typography.mono())
             .foregroundStyle(palette.muted)
             .lineLimit(1)
+            .padding(.trailing, hasDiscussion ? 64 : 0)
     }
 
     private var timeLabel: String {
@@ -97,7 +112,9 @@ struct ItemRowView: View {
     }
 }
 
-/// Swipe actions, a long-press menu, and tap-to-open for a row. Read and Later
+/// A long-press menu and tap-to-open for a row, plus swipe actions in Later
+/// and Read like Instapaper's and Mail's (in the feed a sideways swipe
+/// changes the day, so feed rows have none). Read and Later
 /// are exclusive, so the actions offered depend on where the item is.
 struct ItemRowActions: ViewModifier {
     let row: ItemRow
@@ -110,44 +127,45 @@ struct ItemRowActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if state.inLater {
-                    Button { library.removeLater(row.id, from: row.state) } label: {
-                        Label("Remove", systemImage: "bookmark.slash")
-                    }
-                    .tint(palette.muted)
-                } else {
-                    Button { library.saveLater(row.id, from: row.state) } label: {
-                        Label("Later", systemImage: "bookmark")
-                    }
-                    .tint(palette.accent)
-                }
-            }
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                if state.isRead {
-                    Button { library.markUnread(row.id, from: row.state) } label: {
-                        Label("Unread", systemImage: "circle")
-                    }
-                    .tint(palette.secondary)
-                } else {
-                    Button { library.markRead(row.id, from: row.state) } label: {
-                        Label("Read", systemImage: "checkmark")
-                    }
-                    .tint(palette.scheme == .dark ? Color(hex: 0x4E4D5A) : palette.secondary)
-                }
-                Button { library.toggleFavorite(row.id, from: row.state) } label: {
-                    Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
-                }
-                .tint(palette.scheme == .dark ? Color(hex: 0x3A3944) : palette.muted)
-            }
             .contextMenu {
                 menu
             } preview: {
                 ItemPreview(row: row)
                     .environment(\.palette, palette)
             }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                switch context {
+                case .feed: EmptyView()
+                case .later:
+                    Button { library.markRead(row.id, from: row.state) } label: { Label("Read", systemImage: "checkmark") }
+                        .tint(palette.accent)
+                case .read:
+                    Button { library.markUnread(row.id, from: row.state) } label: { Label("Unread", systemImage: "circle") }
+                        .tint(palette.accent)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                switch context {
+                case .feed: EmptyView()
+                case .later:
+                    Button { library.removeLater(row.id, from: row.state) } label: { Label("Remove", systemImage: "bookmark.slash") }
+                        .tint(palette.muted)
+                    favoriteSwipe
+                case .read:
+                    favoriteSwipe
+                    Button { library.saveLater(row.id, from: row.state) } label: { Label("Later", systemImage: "bookmark") }
+                        .tint(palette.muted)
+                }
+            }
             .sensoryFeedback(.success, trigger: state.inLater) { old, new in !old && new }
             .sensoryFeedback(.impact(weight: .light), trigger: state.readAt) { old, new in old == nil && new != nil }
+    }
+
+    private var favoriteSwipe: some View {
+        Button { library.toggleFavorite(row.id, from: row.state) } label: {
+            Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+        }
+        .tint(Color(hex: 0xC28A32))
     }
 
     @ViewBuilder private var menu: some View {
@@ -262,5 +280,63 @@ private struct RowBackground: ViewModifier {
 extension View {
     func rowBackground(_ row: ItemRow) -> some View {
         modifier(RowBackground(id: row.id))
+    }
+}
+
+/// A list row: the item, which opens it, and beside it the discussion
+/// button for items that have one (Hacker News comments), like the web
+/// app's row. Two separate buttons, so each has its own tap target.
+struct ItemListRow: View {
+    let row: ItemRow
+    let context: ListContext
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        // On the meta line's end, where there's room, so titles keep the
+        // full width.
+        ZStack(alignment: .bottomTrailing) {
+            OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
+            if let url = row.discussionURL {
+                let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
+                Button { ExternalOpener.openWeb(url) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bubble.left")
+                        if let count { Text(Formatting.compactCount(count)).font(Typography.mono()) }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    // On the meta line, with the tap area reaching above it.
+                    .padding(.bottom, 9)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomTrailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(count.map { "\($0) comments" } ?? "Comments")
+            }
+        }
+        .itemActions(row, context: context)
+        .rowBackground(row)
+    }
+}
+
+/// Scrolls a list back to its first row when its tab is tapped again.
+private struct ScrollsToTop: ViewModifier {
+    let tab: AppTab
+    let firstID: String?
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.onChange(of: router.scrollToTop[tab]) {
+                guard let firstID else { return }
+                withAnimation(.snappy) { proxy.scrollTo(firstID, anchor: .top) }
+            }
+        }
+    }
+}
+
+extension View {
+    func scrollsToTop(on tab: AppTab, firstID: String?) -> some View {
+        modifier(ScrollsToTop(tab: tab, firstID: firstID))
     }
 }

@@ -51,22 +51,23 @@ private struct TabRoot: View {
 
     var body: some View {
         @Bindable var router = router
-        TabView(selection: $router.tab) {
-            Tab("Feed", systemImage: "newspaper", value: AppTab.feed) {
-                NavigationStack(path: $router.feedPath) {
-                    FeedView().readerDestination().paletteBars(palette)
-                }
+        TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
+            // .tabItem/.tag rather than Tab, so this runs on iOS 17.
+            NavigationStack(path: $router.feedPath) {
+                FeedView().readerDestination().paletteBars(palette)
             }
-            Tab("Later", systemImage: "bookmark", value: AppTab.later) {
-                NavigationStack(path: $router.laterPath) {
-                    LaterView().readerDestination().paletteBars(palette)
-                }
+            .tabItem { Label("Feed", systemImage: "newspaper") }
+            .tag(AppTab.feed)
+            NavigationStack(path: $router.laterPath) {
+                LaterView().readerDestination().paletteBars(palette)
             }
-            Tab("Read", systemImage: "checkmark.circle", value: AppTab.read) {
-                NavigationStack(path: $router.readPath) {
-                    ReadView().readerDestination().paletteBars(palette)
-                }
+            .tabItem { Label("Later", systemImage: "bookmark") }
+            .tag(AppTab.later)
+            NavigationStack(path: $router.readPath) {
+                ReadView().readerDestination().paletteBars(palette)
             }
+            .tabItem { Label("Read", systemImage: "checkmark.circle") }
+            .tag(AppTab.read)
         }
         .background { ReaderShortcuts() }
     }
@@ -165,7 +166,7 @@ private struct Sidebar: View {
         List {
             ForEach(sections, id: \.0) { tab, title, image in
                 let on = router.tab == tab
-                Button { router.tab = tab } label: {
+                Button { router.select(tab) } label: {
                     Label(title, systemImage: image)
                         .foregroundStyle(on ? palette.accent : palette.fg)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,6 +228,7 @@ extension View {
     func readerDestination() -> some View {
         navigationDestination(for: ReaderRoute.self) { route in
             ReaderScreen(route: route)
+                .background { TabBarHidden().frame(width: 0, height: 0) }
         }
     }
 }

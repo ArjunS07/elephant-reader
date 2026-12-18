@@ -2,6 +2,11 @@ import Foundation
 
 /// Date and label helpers, matching src/lib/format.ts.
 enum Formatting {
+    /// 1234 as "1.2k", for counts in tight spots.
+    static func compactCount(_ n: Int) -> String {
+        n < 1000 ? "\(n)" : String(format: "%.1fk", Double(n) / 1000).replacingOccurrences(of: ".0k", with: "k")
+    }
+
     private static let iso: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -92,6 +97,12 @@ extension ItemRow {
         }
         if highlightCount > 0 { parts.append(highlightCount == 1 ? "1 highlight" : "\(highlightCount) highlights") }
         return parts
+    }
+
+    /// The discussion page (Hacker News comments), if it has one.
+    var discussionURL: URL? {
+        guard let raw = item.discussionUrl, !raw.isEmpty else { return nil }
+        return URL(string: raw)
     }
 
     var labLine: String? {

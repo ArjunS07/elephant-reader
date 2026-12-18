@@ -89,7 +89,9 @@ type Preferences struct {
 	LineHeight  float64 `json:"lineHeight"`
 	ColumnWidth string  `json:"columnWidth"`
 	Align       string  `json:"align"`
-	UpdatedAt   string  `json:"updatedAt"`
+	// LetterSpacing is extra tracking in the reader, in em.
+	LetterSpacing float64 `json:"letterSpacing"`
+	UpdatedAt     string  `json:"updatedAt"`
 }
 
 // Folder is a feed. Its items are the ones its rules admitted.

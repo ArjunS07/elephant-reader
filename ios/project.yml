@@ -5,7 +5,10 @@ name: Elephant
 options:
   bundleIdPrefix: $(BUNDLE_PREFIX)
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "17.0"
+  # Keeps Xcode's "Update to recommended settings" check quiet; the
+  # settings it recommends are set below.
+  xcodeVersion: "26.3"
   createIntermediateGroups: true
   generateEmptyDirectories: true
 configFiles:
@@ -16,6 +19,14 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # Xcode 26's recommended settings.
+    DEAD_CODE_STRIPPING: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    ENABLE_STRICT_OBJC_MSGSEND: YES
+    CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED: YES
     CODE_SIGN_STYLE: Automatic
 targets:
   Elephant:
