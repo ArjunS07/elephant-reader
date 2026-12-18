@@ -59,6 +59,7 @@ struct FeedView: View {
         .toolbar { toolbar }
         .task(id: "\(day ?? "")|\(folder)") { await load() }
         .sensoryFeedback(.impact(weight: .light), trigger: bounced)
+        .sensoryFeedback(.selection, trigger: page?.day) { old, new in old != nil && new != nil }
         .accessibilityAction(named: "Previous Day") { step(older: true) }
         .accessibilityAction(named: "Next Day") { step(older: false) }
     }
@@ -69,11 +70,17 @@ struct FeedView: View {
                 ForEach(page.items) { row in
                     ItemListRow(row: row, context: .feed)
                 }
+                dayFooter(page)
                 if page.items.isEmpty {
-                    emptyRow("Nothing on this day.")
+                    // An empty state says why and offers the way out.
+                    if folder != "All" {
+                        emptyRow("Nothing in \(folder) on this day.", action: "Show All") { folder = "All" }
+                    } else {
+                        emptyRow("Nothing on this day.")
+                    }
                 }
             } else if let error {
-                emptyRow(error)
+                emptyRow(error, action: "Try Again") { Task { await load() } }
             }
         }
         .listStyle(.plain)
@@ -168,10 +175,49 @@ struct FeedView: View {
         }
     }
 
-    private func emptyRow(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline)
-            .foregroundStyle(palette.secondary)
+    /// The neighboring days at the end of the list: somewhere to go once
+    /// you've read the day, and a visible hint that sideways swipes move
+    /// between days.
+    private func dayFooter(_ page: FeedPage) -> some View {
+        HStack {
+            if let older = page.prevDay {
+                Button { step(older: true) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text(Formatting.dayHeading(older))
+                    }
+                }
+            }
+            Spacer()
+            if let newer = page.nextDay {
+                Button { step(older: false) } label: {
+                    HStack(spacing: 4) {
+                        Text(Formatting.dayHeading(newer))
+                        Image(systemName: "chevron.right")
+                    }
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(Typography.mono(12, relativeTo: .footnote))
+        .foregroundStyle(palette.muted)
+        .padding(.vertical, 14)
+        .listRowBackground(palette.bg)
+        .listRowSeparator(.hidden)
+    }
+
+    private func emptyRow(_ text: String, action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
+        VStack(spacing: 10) {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(palette.secondary)
+                .multilineTextAlignment(.center)
+            if let action {
+                Button(action, action: perform)
+                    .font(.subheadline.weight(.medium))
+                    .buttonStyle(.borderless)
+            }
+        }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 48)
             .listRowBackground(palette.bg)

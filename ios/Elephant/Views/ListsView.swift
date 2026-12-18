@@ -116,14 +116,14 @@ struct ReadView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             if query.isEmpty {
-                Picker("Show", selection: $scope) {
-                    Text("All Read").tag(APIClient.ReadScope.read)
-                    Text("Favorites").tag(APIClient.ReadScope.favorites)
+                // The feed's chips rather than a system segmented control,
+                // so filters look the same everywhere.
+                VStack(spacing: 0) {
+                    FolderFilter(folders: ["All Read", "Favorites"], selection: Binding(
+                        get: { scope == .favorites ? "Favorites" : "All Read" },
+                        set: { scope = $0 == "Favorites" ? .favorites : .read }))
+                    Rectangle().fill(palette.border).frame(height: 0.5)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-                .background(palette.bg)
             }
         }
         .searchable(text: $query, prompt: scope == .favorites ? "Search favorites" : "Search")

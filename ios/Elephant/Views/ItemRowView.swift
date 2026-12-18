@@ -85,9 +85,13 @@ struct ItemRowView: View {
             .foregroundColor(palette.muted)
     }
 
+    /// The row's comments button sits over the meta line's end and shows
+    /// the count itself.
+    private var hasDiscussion: Bool { row.discussionURL != nil }
+
     private var metaLine: some View {
         var parts = [timeLabel]
-        parts += row.metaParts
+        parts += row.metaParts.filter { !(hasDiscussion && $0.hasSuffix(" comments")) }
         if context == .later, state.readProgress > 0.01 {
             parts.append("\(Int((state.readProgress * 100).rounded()))%")
         }
@@ -95,6 +99,7 @@ struct ItemRowView: View {
             .font(Typography.mono())
             .foregroundStyle(palette.muted)
             .lineLimit(1)
+            .padding(.trailing, hasDiscussion ? 64 : 0)
     }
 
     private var timeLabel: String {
@@ -107,8 +112,9 @@ struct ItemRowView: View {
     }
 }
 
-/// A long-press menu and tap-to-open for a row (sideways swipes change the
-/// feed's day, so rows have no swipe actions). Read and Later
+/// A long-press menu and tap-to-open for a row, plus swipe actions in Later
+/// and Read like Instapaper's and Mail's (in the feed a sideways swipe
+/// changes the day, so feed rows have none). Read and Later
 /// are exclusive, so the actions offered depend on where the item is.
 struct ItemRowActions: ViewModifier {
     let row: ItemRow
@@ -127,8 +133,39 @@ struct ItemRowActions: ViewModifier {
                 ItemPreview(row: row)
                     .environment(\.palette, palette)
             }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                switch context {
+                case .feed: EmptyView()
+                case .later:
+                    Button { library.markRead(row.id, from: row.state) } label: { Label("Read", systemImage: "checkmark") }
+                        .tint(palette.accent)
+                case .read:
+                    Button { library.markUnread(row.id, from: row.state) } label: { Label("Unread", systemImage: "circle") }
+                        .tint(palette.accent)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                switch context {
+                case .feed: EmptyView()
+                case .later:
+                    Button { library.removeLater(row.id, from: row.state) } label: { Label("Remove", systemImage: "bookmark.slash") }
+                        .tint(palette.muted)
+                    favoriteSwipe
+                case .read:
+                    favoriteSwipe
+                    Button { library.saveLater(row.id, from: row.state) } label: { Label("Later", systemImage: "bookmark") }
+                        .tint(palette.muted)
+                }
+            }
             .sensoryFeedback(.success, trigger: state.inLater) { old, new in !old && new }
             .sensoryFeedback(.impact(weight: .light), trigger: state.readAt) { old, new in old == nil && new != nil }
+    }
+
+    private var favoriteSwipe: some View {
+        Button { library.toggleFavorite(row.id, from: row.state) } label: {
+            Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+        }
+        .tint(Color(hex: 0xC28A32))
     }
 
     @ViewBuilder private var menu: some View {
@@ -259,17 +296,22 @@ struct ItemListRow: View {
         // full width.
         ZStack(alignment: .bottomTrailing) {
             OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
-            if let raw = row.item.discussionUrl, let url = URL(string: raw) {
+            if let url = row.discussionURL {
+                let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
                 Button { ExternalOpener.openWeb(url) } label: {
-                    Image(systemName: "bubble.left")
-                        .font(.subheadline)
-                        .foregroundStyle(palette.muted)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 4) {
+                        Image(systemName: "bubble.left")
+                        if let count { Text(Formatting.compactCount(count)).font(Typography.mono()) }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    // On the meta line, with the tap area reaching above it.
+                    .padding(.bottom, 9)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .bottomTrailing)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Comments")
-                .padding(.trailing, -10)
+                .accessibilityLabel(count.map { "\($0) comments" } ?? "Comments")
             }
         }
         .itemActions(row, context: context)

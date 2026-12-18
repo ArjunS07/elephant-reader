@@ -11,6 +11,8 @@ enum ReaderEvent {
     case scrolled(up: Bool)
     /// The "Up next" link at the end of the article.
     case next
+    /// A tap on the page, away from links and highlights.
+    case tap
 }
 
 /// What the reader page renders. Encoded as JSON for window.elephant.render.
@@ -162,6 +164,8 @@ struct ReaderWebView: UIViewRepresentable {
                 if let id = body["id"] as? String { onEvent(.tapHighlight(id)) }
             case "next":
                 onEvent(.next)
+            case "tap":
+                onEvent(.tap)
             default:
                 break
             }
