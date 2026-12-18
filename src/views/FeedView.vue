@@ -17,18 +17,19 @@
       />
       <div class="feed-tools">
         <span v-if="updated" class="feed-updated" :title="newestFetch ?? ''">{{ refreshing ? 'Refreshing…' : `Updated ${updated}` }}</span>
-        <div class="sort-toggle" role="group" aria-label="Sort order">
-          <span class="sort-label">Sort</span>
-          <button type="button" :aria-pressed="order === 'mixed'" title="Spread out sources and similar topics" @click="setOrder('mixed')">Mixed</button>
-          <button type="button" :aria-pressed="order === 'newest'" title="Newest first, in time order" @click="setOrder('newest')">Newest</button>
-        </div>
+        <button
+          type="button"
+          class="order-toggle"
+          :aria-label="order === 'mixed' ? 'Mixed order. Switch to newest first' : 'Newest first. Switch to mixed order'"
+          :title="order === 'mixed' ? 'Mixed: sources and topics spread out' : 'Newest first'"
+          @click="setOrder(order === 'mixed' ? 'newest' : 'mixed')"
+        >
+          <svg v-if="order === 'mixed'" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h3.2c1.4 0 2.2.6 3 1.8l1.6 2.4c.8 1.2 1.6 1.8 3 1.8h2.2M3.5 14h3.2c1.4 0 2.2-.6 3-1.8M11.8 7.8c.8-1.2 1.6-1.8 3-1.8h1.7M14.5 4l2 2-2 2M14.5 12l2 2-2 2" /></svg>
+          <svg v-else viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 9h9M4 13h6M15 11v6M13 15l2 2 2-2" /></svg>
+        </button>
         <button type="button" :disabled="refreshing" @click="refresh">Refresh</button>
       </div>
     </div>
-    <p v-if="order === 'mixed' && !sourceId && !noteDismissed" class="feed-note">
-      <span>Mixed spreads out sources and similar topics, so one busy feed like Hacker News doesn’t fill the top. Times can be out of order. Nothing is hidden; choose Newest for time order.</span>
-      <button type="button" @click="dismissNote">Got it</button>
-    </p>
     <p v-if="loading && !data" class="status-line">Loading…</p>
     <div v-else-if="error && !data" class="error-state">
       <p>{{ error }}</p>
@@ -75,13 +76,6 @@ function setOrder(next: FeedOrder) {
   order.value = next
   localStorage.setItem(ORDER_KEY, next)
   void load()
-}
-// The explanation shows under the header until dismissed once.
-const NOTE_KEY = 'elephant.mixedNoteDismissed'
-const noteDismissed = ref(localStorage.getItem(NOTE_KEY) === '1')
-function dismissNote() {
-  noteDismissed.value = true
-  localStorage.setItem(NOTE_KEY, '1')
 }
 
 const filter = computed(() => {

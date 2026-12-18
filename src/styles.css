@@ -261,13 +261,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .feed-tools button:hover:not(:disabled) { color: var(--fg); background: var(--surface); }
 .feed-tools button:disabled { color: var(--muted); cursor: default; }
 .feed-updated { margin-right: auto; color: var(--muted); font-size: 12px; }
-.sort-toggle { display: inline-flex; align-items: center; gap: .1rem; margin-right: .5rem; padding-right: .5rem; border-right: 1px solid var(--border); }
-.sort-label { margin-right: .2rem; color: var(--muted); font-size: 12px; }
-.feed-tools .sort-toggle button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
-.feed-note { display: flex; align-items: baseline; gap: .75rem; margin: .5rem 0 0; padding: .5rem .75rem; border-radius: 2px; background: var(--surface); color: var(--secondary); font-size: 13px; line-height: 1.45; }
-.feed-note span { flex: 1; }
-.feed-note button { flex: none; padding: .15rem .4rem; border-radius: 2px; color: var(--accent); background: transparent; cursor: pointer; font-size: 13px; }
-.feed-note button:hover { background: var(--accent-soft); }
+.feed-tools .order-toggle { display: inline-flex; align-items: center; padding: .3rem .4rem; }
+.order-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .search-box { position: relative; display: block; width: min(260px, 100%); }
 .search-box svg { position: absolute; top: 50%; left: .7rem; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 1.5; }
