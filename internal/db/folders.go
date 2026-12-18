@@ -2,9 +2,13 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"elephant/internal/model"
+	"github.com/google/uuid"
 )
 
 // InboxID is the id of the folder that replaces the old "All" feed.
@@ -113,4 +117,112 @@ func (s *Store) FolderExists(id string) (bool, error) {
 	var n int
 	err := s.SQL.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, id).Scan(&n)
 	return n > 0, err
+}
+
+// ErrInboxFixed is returned when asked to delete Inbox.
+var ErrInboxFixed = errors.New("inbox can't be deleted")
+
+// ErrFolderName is returned for an empty, overlong or duplicate folder name.
+var ErrFolderName = errors.New("folder name must be 1 to 48 characters and unique")
+
+func cleanFolderName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 48 {
+		return "", ErrFolderName
+	}
+	return name, nil
+}
+
+func (s *Store) GetFolder(id string) (model.Folder, error) {
+	var f model.Folder
+	var inbox int
+	err := s.SQL.QueryRow(`SELECT id, name, position, is_inbox, created_at, updated_at FROM folders WHERE id = ?`, id).
+		Scan(&f.ID, &f.Name, &f.Position, &inbox, &f.CreatedAt, &f.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return f, ErrNotFound
+	}
+	f.IsInbox = inbox == 1
+	return f, err
+}
+
+// CreateFolder adds an empty folder after the others. Its rules decide what it holds.
+func (s *Store) CreateFolder(name string) (model.Folder, error) {
+	name, err := cleanFolderName(name)
+	if err != nil {
+		return model.Folder{}, err
+	}
+	id := "fld_" + uuid.NewString()[:8]
+	now := Now()
+	if _, err := s.SQL.Exec(`
+INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at)
+VALUES (?, ?, (SELECT IFNULL(MAX(position), 0) + 1 FROM folders), 0, ?, ?)`, id, name, now, now); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return model.Folder{}, ErrFolderName
+		}
+		return model.Folder{}, err
+	}
+	return s.GetFolder(id)
+}
+
+// PatchFolder renames a folder or moves it to position, shifting the rest.
+func (s *Store) PatchFolder(id string, name *string, position *int) (model.Folder, error) {
+	if _, err := s.GetFolder(id); err != nil {
+		return model.Folder{}, err
+	}
+	err := s.withTx(func(tx *sql.Tx) error {
+		now := Now()
+		if name != nil {
+			clean, err := cleanFolderName(*name)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE folders SET name = ?, updated_at = ? WHERE id = ?`, clean, now, id); err != nil {
+				if strings.Contains(err.Error(), "UNIQUE") {
+					return ErrFolderName
+				}
+				return err
+			}
+		}
+		if position != nil {
+			rows, err := tx.Query(`SELECT id FROM folders WHERE is_inbox = 0 AND id != ? ORDER BY position, name`, id)
+			if err != nil {
+				return err
+			}
+			var order []string
+			for rows.Next() {
+				var other string
+				if err := rows.Scan(&other); err != nil {
+					rows.Close()
+					return err
+				}
+				order = append(order, other)
+			}
+			rows.Close()
+			at := min(max(*position, 0), len(order))
+			order = append(order[:at], append([]string{id}, order[at:]...)...)
+			for i, fid := range order {
+				if _, err := tx.Exec(`UPDATE folders SET position = ?, updated_at = ? WHERE id = ? AND is_inbox = 0`, i+1, now, fid); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return model.Folder{}, err
+	}
+	return s.GetFolder(id)
+}
+
+// DeleteFolder removes a folder with its rules and membership. Items stay.
+func (s *Store) DeleteFolder(id string) error {
+	f, err := s.GetFolder(id)
+	if err != nil {
+		return err
+	}
+	if f.IsInbox {
+		return ErrInboxFixed
+	}
+	_, err = s.SQL.Exec(`DELETE FROM folders WHERE id = ?`, id)
+	return err
 }
