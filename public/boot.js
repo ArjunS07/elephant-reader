@@ -14,6 +14,7 @@
     if (prefs.align === 'left' || prefs.align === 'center') root.dataset.align = prefs.align
     if (typeof prefs.fontSize === 'number') root.style.setProperty('--reading-size', prefs.fontSize + 'px')
     if (typeof prefs.lineHeight === 'number') root.style.setProperty('--reading-leading', String(prefs.lineHeight))
+    if (typeof prefs.letterSpacing === 'number') root.style.setProperty('--reading-tracking', prefs.letterSpacing + 'em')
     if (typeof prefs.column === 'string' && /^\d+px$/.test(prefs.column)) root.style.setProperty('--column', prefs.column)
     var colors = { light: '#ffffff', warm: '#f8f2e2', dark: '#19181f' }
     var meta = document.querySelector('meta[name="theme-color"]')

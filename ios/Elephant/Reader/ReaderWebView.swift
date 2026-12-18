@@ -23,6 +23,7 @@ struct ReaderPayload: Encodable, Equatable {
     var font: String
     var fontSize: Double
     var lineHeight: Double
+    var letterSpacing: Double
     /// The next article's title, for the "Up next" link at the end.
     var next: String?
 }
@@ -36,6 +37,7 @@ struct Appearance: Encodable, Equatable {
     var font: String
     var fontSize: Double
     var lineHeight: Double
+    var letterSpacing: Double
 }
 
 /// The article, rendered by the web app's own Markdown and highlight code
@@ -105,8 +107,8 @@ struct ReaderWebView: UIViewRepresentable {
                 render(payload)
                 return
             }
-            let appearance = Appearance(theme: payload.theme, font: payload.font, fontSize: payload.fontSize, lineHeight: payload.lineHeight)
-            let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight)
+            let appearance = Appearance(theme: payload.theme, font: payload.font, fontSize: payload.fontSize, lineHeight: payload.lineHeight, letterSpacing: payload.letterSpacing)
+            let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight, letterSpacing: rendered.letterSpacing)
             if appearance != old { call("applyAppearance", appearance) }
             if payload.highlights != rendered.highlights { call("setHighlights", payload.highlights) }
             if payload.next != rendered.next { call("setNext", UpNext(title: payload.next)) }

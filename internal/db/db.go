@@ -58,6 +58,7 @@ func (s *Store) Migrate() error {
 		{"items", "content_hash", "TEXT"},
 		{"highlights", "color", "TEXT NOT NULL DEFAULT 'amber'"},
 		{"user_item_state", "favorited_at", "TEXT"},
+		{"user_preferences", "letter_spacing", "REAL NOT NULL DEFAULT 0"},
 		{"items", "url_key", "TEXT"},
 	} {
 		if err := s.addColumn(col.table, col.column, col.decl); err != nil {
@@ -124,10 +125,11 @@ func (s *Store) relaxFontCheck() error {
   line_height REAL NOT NULL DEFAULT 1.65,
   column_width TEXT NOT NULL DEFAULT 'standard' CHECK (column_width IN ('cozy', 'standard', 'wide')),
   align TEXT NOT NULL DEFAULT 'left' CHECK (align IN ('left', 'center')),
+  letter_spacing REAL NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 )`,
-			`INSERT INTO user_preferences_next (id, theme, font_family, font_size, line_height, column_width, align, updated_at)
-SELECT id, theme, font_family, font_size, line_height, column_width, align, updated_at FROM user_preferences`,
+			`INSERT INTO user_preferences_next (id, theme, font_family, font_size, line_height, column_width, align, letter_spacing, updated_at)
+SELECT id, theme, font_family, font_size, line_height, column_width, align, letter_spacing, updated_at FROM user_preferences`,
 			`DROP TABLE user_preferences`,
 			`ALTER TABLE user_preferences_next RENAME TO user_preferences`,
 		} {

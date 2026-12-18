@@ -87,10 +87,13 @@ struct Preferences: Codable, Hashable, Sendable {
     var fontFamily: String
     var fontSize: Double
     var lineHeight: Double
+    /// Extra space between letters, in em. Optional: servers from before
+    /// it existed leave it out.
+    var letterSpacing: Double?
     var columnWidth: String
     var align: String
 
-    static let standard = Preferences(theme: "warm", fontFamily: "charter", fontSize: 18, lineHeight: 1.65, columnWidth: "standard", align: "left")
+    static let standard = Preferences(theme: "warm", fontFamily: "charter", fontSize: 18, lineHeight: 1.65, letterSpacing: 0, columnWidth: "standard", align: "left")
 }
 
 struct ItemRow: Codable, Hashable, Identifiable, Sendable {

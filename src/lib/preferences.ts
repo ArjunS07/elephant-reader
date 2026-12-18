@@ -14,6 +14,7 @@ export const defaultPrefs: UserPreferences = {
   fontFamily: 'inter',
   fontSize: 18,
   lineHeight: 1.65,
+  letterSpacing: 0,
   columnWidth: 'standard',
   align: 'left',
 }
@@ -42,7 +43,8 @@ export function sanitizePrefs(input: Partial<UserPreferences> | null | undefined
   const align: ColumnAlign = input?.align === 'center' || input?.align === 'left' ? input.align : defaultPrefs.align
   const fontSize = clamp(Math.round(numberOr(input?.fontSize, defaultPrefs.fontSize)), FONT_SIZE_MIN, FONT_SIZE_MAX)
   const lineHeight = clamp(Math.round(numberOr(input?.lineHeight, defaultPrefs.lineHeight) * 20) / 20, 1.5, 1.85)
-  return { theme, fontFamily, fontSize, lineHeight, columnWidth: widthOf(input?.columnWidth), align }
+  const letterSpacing = clamp(Math.round(numberOr(input?.letterSpacing, defaultPrefs.letterSpacing) * 100) / 100, -0.02, 0.08)
+  return { theme, fontFamily, fontSize, lineHeight, letterSpacing, columnWidth: widthOf(input?.columnWidth), align }
 }
 
 // public/boot.js reads this before the first paint, so a reload doesn't
@@ -66,6 +68,7 @@ export function applyPrefs(prefs: UserPreferences) {
   root.dataset.font = prefs.fontFamily
   root.style.setProperty('--reading-size', `${prefs.fontSize}px`)
   root.style.setProperty('--reading-leading', String(prefs.lineHeight))
+  root.style.setProperty('--reading-tracking', `${prefs.letterSpacing}em`)
   root.style.setProperty('--column', COLUMN_WIDTH[prefs.columnWidth])
   root.dataset.align = prefs.align
   // Safari's toolbar and the Android status bar take the page's background.

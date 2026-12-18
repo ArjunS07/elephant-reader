@@ -18,6 +18,7 @@ interface RenderInput {
   font: string
   fontSize: number
   lineHeight: number
+  letterSpacing: number
   // The next article in the list, for "Up next" at the end.
   next?: string | null
 }
@@ -65,12 +66,13 @@ function commentaryHtml(item: Item): string {
   return parts.join('')
 }
 
-function applyAppearance(input: Pick<RenderInput, 'theme' | 'font' | 'fontSize' | 'lineHeight'>) {
+function applyAppearance(input: Pick<RenderInput, 'theme' | 'font' | 'fontSize' | 'lineHeight' | 'letterSpacing'>) {
   const root = document.documentElement
   root.dataset.theme = input.theme
   root.dataset.font = input.font
   root.style.setProperty('--reading-size', `${input.fontSize}px`)
   root.style.setProperty('--reading-leading', String(input.lineHeight))
+  root.style.setProperty('--reading-tracking', `${input.letterSpacing ?? 0}em`)
 }
 
 function render(input: RenderInput) {

@@ -86,6 +86,7 @@ struct ReaderScreen: View {
             // The resolved palette, so "auto" arrives as warm or dark.
             theme: library.palette.name, font: prefs.fontFamily,
             fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
+            letterSpacing: prefs.letterSpacing ?? 0,
             next: router.neighbor(1)?.title)
     }
 
@@ -408,6 +409,19 @@ struct ReaderAppearanceSheet: View {
                 Text(String(format: "%.2f", prefs.lineHeight)).font(Typography.mono(11))
             }
             .foregroundStyle(palette.secondary)
+            .accessibilityLabel("Line spacing")
+            HStack {
+                Image(systemName: "arrow.left.and.right")
+                Slider(value: Binding(
+                    get: { prefs.letterSpacing ?? 0 },
+                    set: { value in library.preferences.letterSpacing = value }
+                ), in: -0.02...0.08, step: 0.01, onEditingChanged: { editing in
+                    if !editing { Task { await library.setPreference("letterSpacing", .number(library.preferences.letterSpacing ?? 0)) } }
+                })
+                Text(String(format: "%+.2f", prefs.letterSpacing ?? 0)).font(Typography.mono(11))
+            }
+            .foregroundStyle(palette.secondary)
+            .accessibilityLabel("Letter spacing")
         }
         .padding(.vertical, inset ? 20 : 14)
         .padding(.horizontal, inset ? 20 : 0)

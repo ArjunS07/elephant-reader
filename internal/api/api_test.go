@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -356,6 +357,11 @@ func TestPreferencesAndInbound(t *testing.T) {
 	decode(t, res, &prefs)
 	if prefs.Theme != "dark" || prefs.ColumnWidth != "cozy" || prefs.Align != "center" {
 		t.Fatalf("patched %+v", prefs)
+	}
+	res = do(t, server, http.MethodPatch, "/v1/preferences", "", map[string]any{"letterSpacing": 0.5})
+	decode(t, res, &prefs)
+	if math.Abs(prefs.LetterSpacing-0.08) > 1e-9 || prefs.Theme != "dark" {
+		t.Fatalf("letter spacing clamped %+v", prefs)
 	}
 	res = do(t, server, http.MethodPost, "/v1/sources", "", map[string]any{
 		"name": "Import AI", "sourceType": "newsletter", "folder": "Newsletters",

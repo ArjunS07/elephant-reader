@@ -17,6 +17,7 @@
   --note-border: #e0a263;
   --reading-size: 18px;
   --reading-leading: 1.65;
+  --reading-tracking: 0em;
   --column: 672px;
   --reading-font: Inter, system-ui, sans-serif;
   --page-gutter: clamp(1.5rem, 6vw, 6rem);
@@ -261,6 +262,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .feed-tools button:hover:not(:disabled) { color: var(--fg); background: var(--surface); }
 .feed-tools button:disabled { color: var(--muted); cursor: default; }
 .feed-updated { margin-right: auto; color: var(--muted); font-size: 12px; }
+.sort-toggle { display: inline-flex; align-items: center; gap: .1rem; margin-right: .5rem; padding-right: .5rem; border-right: 1px solid var(--border); }
+.sort-label { margin-right: .2rem; color: var(--muted); font-size: 12px; }
+.feed-tools .sort-toggle button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.feed-note { display: flex; align-items: baseline; gap: .75rem; margin: .5rem 0 0; padding: .5rem .75rem; border-radius: 2px; background: var(--surface); color: var(--secondary); font-size: 13px; line-height: 1.45; }
+.feed-note span { flex: 1; }
+.feed-note button { flex: none; padding: .15rem .4rem; border-radius: 2px; color: var(--accent); background: transparent; cursor: pointer; font-size: 13px; }
+.feed-note button:hover { background: var(--accent-soft); }
 
 .search-box { position: relative; display: block; width: min(260px, 100%); }
 .search-box svg { position: absolute; top: 50%; left: .7rem; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 1.5; }
@@ -291,7 +299,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .reader-page { width: min(calc(var(--column) + 270px), calc(100% - 2rem)); min-height: calc(100vh - 58px); margin: 0 auto; padding: 2.25rem 0 7rem; }
 .reader-status { width: min(var(--column), 100%); }
-.article { position: relative; width: min(var(--column), 100%); color: var(--fg); font-family: var(--reading-font); font-size: var(--reading-size); line-height: var(--reading-leading); }
+.article { position: relative; width: min(var(--column), 100%); color: var(--fg); font-family: var(--reading-font); font-size: var(--reading-size); line-height: var(--reading-leading); letter-spacing: var(--reading-tracking); }
 .article-header { margin-bottom: 1.3rem; }
 .reader-kicker { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .back-link { margin: 0 0 0 -.4rem; padding: .3rem .4rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-family: Inter, system-ui, sans-serif; font-size: 13px; }

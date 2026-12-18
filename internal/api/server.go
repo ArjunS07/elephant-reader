@@ -701,12 +701,13 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Theme       *string  `json:"theme"`
-		FontFamily  *string  `json:"fontFamily"`
-		FontSize    *float64 `json:"fontSize"`
-		LineHeight  *float64 `json:"lineHeight"`
-		ColumnWidth *string  `json:"columnWidth"`
-		Align       *string  `json:"align"`
+		Theme         *string  `json:"theme"`
+		FontFamily    *string  `json:"fontFamily"`
+		FontSize      *float64 `json:"fontSize"`
+		LineHeight    *float64 `json:"lineHeight"`
+		ColumnWidth   *string  `json:"columnWidth"`
+		Align         *string  `json:"align"`
+		LetterSpacing *float64 `json:"letterSpacing"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -738,6 +739,9 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		current.ColumnWidth = *body.ColumnWidth
+	}
+	if body.LetterSpacing != nil {
+		current.LetterSpacing = roundStep(clamp(*body.LetterSpacing, -0.02, 0.08), 0.01)
 	}
 	if body.Align != nil {
 		if !model.ValidAlign(*body.Align) {
