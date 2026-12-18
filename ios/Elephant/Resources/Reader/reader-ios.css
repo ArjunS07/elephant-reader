@@ -9,3 +9,10 @@ body { min-height: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inse
 .margin-note { position: static; display: none; width: auto; margin: .65rem 0 .75rem; padding: .75rem .8rem; }
 .margin-note.expanded { display: grid; }
 mark.quote-mark { -webkit-tap-highlight-color: transparent; }
+/* A wide iPad reader (landscape, list hidden): highlight notes go back in
+   the right-hand gutter like the web app's, lined up with their passages by
+   layoutNotes. The column only shifts left to make room when there are notes. */
+@media (min-width: 1100px) {
+  html.has-notes .reader-page { width: min(calc(var(--column) + 270px), calc(100% - 4rem)); }
+  .margin-note { position: absolute; left: calc(100% + 1.5rem); display: grid; width: 230px; margin: 0; }
+}

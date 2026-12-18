@@ -3,7 +3,7 @@
 // ios/Elephant/Resources/Reader/reader.js, so articles render the same way on
 // both. The app calls window.elephant.render(...) once the page has loaded and
 // listens for messages on window.webkit.messageHandlers.elephant.
-import { applyHighlights, anchorFromRoot } from '../../src/lib/highlight.ts'
+import { applyHighlights, anchorFromRoot, layoutNotes } from '../../src/lib/highlight.ts'
 import { articleHtml } from '../../src/lib/article.ts'
 import { escapeHtml } from '../../src/lib/markdown.ts'
 import { quotesOf, tractionOf } from '../../src/lib/quotes.ts'
@@ -81,18 +81,70 @@ function render(input: RenderInput) {
   ].join('')
   prose = article.querySelector<HTMLElement>('.article-prose')
   if (prose) applyHighlights(prose, input.highlights)
+  markNotes()
   finished = input.state.readAt != null
   armed = false
+  place = null
   requestAnimationFrame(() => {
     const max = document.documentElement.scrollHeight - window.innerHeight
     const progress = input.state.readProgress
     if (progress > 0.02 && progress < 0.98 && max > 0) window.scrollTo({ top: max * progress })
     setTimeout(() => {
       armed = true
+      remember()
       onScroll()
     }, 120)
   })
 }
+
+// On a wide iPad reader the margin notes sit in the right-hand gutter, like
+// the web app's; the column only makes room for them when there are some.
+function markNotes() {
+  document.documentElement.classList.toggle('has-notes', Boolean(prose?.querySelector('.margin-note')))
+}
+
+// Rotating an iPad, resizing the split view, changing the type size, or an
+// image loading above you reflows the article. Keep the paragraph you were
+// reading where it was, instead of the same pixel offset (which lands
+// somewhere else entirely).
+const PLACE_Y = 120
+const blocks = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, figure, img, table, hr'
+let place: { block: Element; within: number } | null = null
+
+function remember() {
+  if (!prose) return
+  if (window.scrollY < 40) {
+    place = null
+    return
+  }
+  const box = prose.getBoundingClientRect()
+  const hit = document.elementFromPoint(box.left + Math.min(24, box.width / 2), PLACE_Y)
+  const block = hit?.closest(blocks)
+  if (!block || !prose.contains(block)) return
+  const rect = block.getBoundingClientRect()
+  place = { block, within: rect.height > 0 ? (PLACE_Y - rect.top) / rect.height : 0 }
+}
+
+function restore() {
+  if (!place || !place.block.isConnected) return
+  const rect = place.block.getBoundingClientRect()
+  const drift = rect.top + place.within * rect.height - PLACE_Y
+  if (Math.abs(drift) < 1) return
+  window.scrollBy(0, drift)
+  // Not a scroll by the reader: don't show or hide the bars for it.
+  lastY = window.scrollY
+}
+
+let lastWidth = window.innerWidth
+new ResizeObserver(() => {
+  if (prose) layoutNotes(prose)
+  if (armed) restore()
+  if (window.innerWidth !== lastWidth) {
+    lastWidth = window.innerWidth
+    // Progress is a share of the page height, which reflowing changed.
+    onScroll()
+  }
+}).observe(document.getElementById('article')!)
 
 function setHighlights(highlights: Highlight[]) {
   if (!prose) return
@@ -100,6 +152,7 @@ function setHighlights(highlights: Highlight[]) {
   for (const mark of [...prose.querySelectorAll('mark.quote-mark')]) mark.replaceWith(...mark.childNodes)
   prose.normalize()
   applyHighlights(prose, highlights)
+  markNotes()
 }
 
 // Called from the native edit menu's Highlight command.
@@ -151,6 +204,7 @@ window.addEventListener('scroll', () => {
   scrollTimer = window.setTimeout(() => {
     scrollTimer = 0
     onScroll()
+    if (armed) remember()
   }, 100)
 }, { passive: true })
 
