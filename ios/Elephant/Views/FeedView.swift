@@ -132,6 +132,7 @@ struct FeedView: View {
         if page == nil, day == nil, let cached = ResponseCache.load(FeedPage.self, key: cacheKey) {
             library.remember(cached.items)
             page = cached
+            router.setQueue(.feed, cached.items)
         }
         loading = true
         defer { loading = false }
@@ -140,6 +141,7 @@ struct FeedView: View {
             if day == nil { ResponseCache.save(next, key: cacheKey) }
             library.remember(next.items)
             withAnimation(.snappy(duration: 0.2)) { page = next }
+            router.setQueue(.feed, next.items)
             error = nil
         } catch is CancellationError {
         } catch {

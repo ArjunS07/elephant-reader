@@ -15,7 +15,14 @@ struct ElephantApp: App {
             RootView()
                 .environment(library)
                 .environment(router)
-                .onOpenURL { router.handle($0) }
+                .onOpenURL { url in
+                    // The share sheet's Read now leaves its item pending in
+                    // case this open never happens; it did.
+                    if url.host() == "item", url.pathComponents.dropFirst().first == AccountStore.pendingOpenItem {
+                        AccountStore.pendingOpenItem = nil
+                    }
+                    router.handle(url)
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { openPending() }
                 }
@@ -31,7 +38,8 @@ struct ElephantApp: App {
     private func openPending() {
         guard let id = AccountStore.pendingOpenItem else { return }
         AccountStore.pendingOpenItem = nil
-        router.tab = .read
+        // Read now saves articles to Later until you finish them.
+        router.tab = .later
         router.open(id)
     }
 }

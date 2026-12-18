@@ -65,8 +65,24 @@ export function isHttpUrl(url: string): boolean {
   return protocol === 'http:' || protocol === 'https:'
 }
 
-export function openAction(url: string) {
+// Newsletters without a web copy get a placeholder URL on this host. There is
+// no original to open for them.
+const PLACEHOLDER_HOST = 'newsletter.local'
+
+// The item's original on the web, or null when it has none to open.
+export function originalUrl(url: string): string | null {
   const safe = safeUrl(url)
+  if (!safe) return null
+  try {
+    if (new URL(safe).hostname === PLACEHOLDER_HOST) return null
+  } catch {
+    return null
+  }
+  return safe
+}
+
+export function openAction(url: string) {
+  const safe = originalUrl(url)
   if (!safe) return
   if (isHttpUrl(safe)) {
     window.open(safe, '_blank', 'noopener,noreferrer')

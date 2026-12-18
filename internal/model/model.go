@@ -177,8 +177,10 @@ func ValidQueue(v string) bool {
 	return v == "feed" || v == "later"
 }
 
+// ValidTheme accepts the three themes and "auto", which follows the device's
+// light or dark appearance.
 func ValidTheme(v string) bool {
-	return v == "light" || v == "warm" || v == "dark"
+	return v == "light" || v == "warm" || v == "dark" || v == "auto"
 }
 
 func ValidFont(v string) bool {

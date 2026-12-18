@@ -25,13 +25,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { later } from '../api.ts'
 import ItemList from '../components/ItemList.vue'
+import { warmOffline } from '../lib/offline.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
-let cached: RowModel[] = []
-const { stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
-const loaded = ref<RowModel[]>(cached)
-const loading = ref(!cached.length)
+const { listCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const loaded = ref<RowModel[]>(listCache.get('later') ?? [])
+const loading = ref(!loaded.value.length)
 const error = ref('')
 const rows = computed(() => loaded.value
   .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
@@ -42,7 +42,8 @@ async function load() {
   error.value = ''
   try {
     loaded.value = await later()
-    cached = loaded.value
+    listCache.set('later', loaded.value)
+    warmOffline(loaded.value)
     rememberStates(loaded.value.map((row) => [row.item.id, row.state]))
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Could not load saved articles'

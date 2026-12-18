@@ -18,6 +18,8 @@ interface RenderInput {
   font: string
   fontSize: number
   lineHeight: number
+  // The next article in the list, for "Up next" at the end.
+  next?: string | null
 }
 
 type Message =
@@ -27,6 +29,7 @@ type Message =
   | { type: 'tapHighlight'; id: string }
   | { type: 'selection'; active: boolean }
   | { type: 'direction'; up: boolean; atTop: boolean }
+  | { type: 'next' }
 
 declare global {
   interface Window {
@@ -78,7 +81,9 @@ function render(input: RenderInput) {
     `<header class="article-header"><h1><span>${escapeHtml(input.item.title)}</span></h1></header>`,
     `<div class="article-prose">${articleHtml(input.item, input.source)}</div>`,
     commentaryHtml(input.item),
+    '<nav class="up-next" aria-label="Next article" hidden><span>Up next</span><a href="#" id="up-next"></a></nav>',
   ].join('')
+  setNext({ title: input.next ?? null })
   prose = article.querySelector<HTMLElement>('.article-prose')
   if (prose) applyHighlights(prose, input.highlights)
   markNotes()
@@ -95,6 +100,14 @@ function render(input: RenderInput) {
       onScroll()
     }, 120)
   })
+}
+
+function setNext(next: { title: string | null }) {
+  const nav = document.querySelector<HTMLElement>('.up-next')
+  const link = document.getElementById('up-next')
+  if (!nav || !link) return
+  nav.hidden = !next.title
+  link.textContent = next.title ?? ''
 }
 
 // On a wide iPad reader the margin notes sit in the right-hand gutter, like
@@ -171,7 +184,9 @@ function highlightSelection(): boolean {
 function onScroll() {
   if (!armed) return
   const max = document.documentElement.scrollHeight - window.innerHeight
-  const value = max <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / max))
+  // A page within a finger's width of fitting counts as fitting: the
+  // padding alone can leave a few pixels to scroll.
+  const value = max <= 48 ? 1 : Math.min(1, Math.max(0, window.scrollY / max))
   post({ type: 'progress', value })
   // Reaching the end of an article, or opening one too short to scroll, reads it.
   if (!finished && value >= 0.98) {
@@ -208,8 +223,43 @@ window.addEventListener('scroll', () => {
   }, 100)
 }, { passive: true })
 
+const SUPERSCRIPT_DIGITS: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' }
+
+// Footnote links jump within the article (see src/views/ItemView.vue for
+// the web reader's version): to the element marked with data-anchor, or,
+// for articles converted before anchors, to that item of the last
+// numbered list.
+function followFragment(link: HTMLElement) {
+  if (!prose) return
+  const fragment = link.dataset.fragment ?? ''
+  let found = prose.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(fragment)}"]`)
+  if (!found) {
+    const number = Number([...(link.textContent ?? '').trim()].map((c) => SUPERSCRIPT_DIGITS[c] ?? c).join('').replace(/[[\]]/g, ''))
+    const lists = prose.querySelectorAll('ol')
+    if (Number.isInteger(number) && number > 0) found = lists[lists.length - 1]?.querySelectorAll<HTMLElement>(':scope > li')[number - 1] ?? null
+  }
+  const block = found?.closest<HTMLElement>('li, p, h2, h3, h4, h5, h6, blockquote, td') ?? found
+  if (!block) return
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  block.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+  block.classList.remove('jumped-to')
+  void block.offsetWidth
+  block.classList.add('jumped-to')
+}
+
 document.addEventListener('click', (event) => {
   const target = event.target as HTMLElement | null
+  if (target?.closest('#up-next')) {
+    event.preventDefault()
+    post({ type: 'next' })
+    return
+  }
+  const fragment = target?.closest<HTMLElement>('a.fragment-link')
+  if (fragment) {
+    event.preventDefault()
+    followFragment(fragment)
+    return
+  }
   const edit = target?.closest<HTMLElement>('.margin-note-edit')
   const editId = edit?.closest<HTMLElement>('.margin-note')?.dataset.hid
   if (editId) {
@@ -232,5 +282,5 @@ document.addEventListener('selectionchange', () => {
   post({ type: 'selection', active: Boolean(selection && !selection.isCollapsed) })
 })
 
-const api = { render, setHighlights, applyAppearance, highlightSelection }
+const api = { render, setHighlights, applyAppearance, highlightSelection, setNext }
 window.elephant = api

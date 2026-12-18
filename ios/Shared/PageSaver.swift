@@ -57,9 +57,10 @@ enum PageSaver {
         if !page.siteName.isEmpty { metadata["siteName"] = page.siteName }
         if !page.publishedTime.isEmpty { metadata["originalPublishedAt"] = page.publishedTime }
         if !page.lang.isEmpty { metadata["lang"] = page.lang }
-        // The server keeps Read and Later apart: saving to Later clears read,
-        // and Read now takes the page out of Later.
-        let state = mode == .later
+        // Same rule as the extension: Read now on an article goes to Later and
+        // the reader marks it read at the end, so stopping halfway keeps it
+        // waiting. A page saved as a link counts as read straight away.
+        let state = mode == .later || reader
             ? IngestBody.InitialState(inLater: true)
             : IngestBody.InitialState(readAt: ISO8601DateFormatter().string(from: .now))
         return IngestBody(

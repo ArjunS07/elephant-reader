@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @Environment(Library.self) private var library
@@ -34,6 +35,11 @@ struct RootView: View {
         .preferredColorScheme(palette.scheme)
         .onAppear { Chrome.apply(palette) }
         .onChange(of: palette) { _, next in Chrome.apply(next) }
+        // The Auto theme follows dark mode, which changes while the app is
+        // in the background or behind Control Center.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            library.systemDark = Palette.systemIsDark
+        }
         .overlay(alignment: .bottom) { ErrorToast() }
     }
 }
@@ -62,6 +68,7 @@ private struct TabRoot: View {
                 }
             }
         }
+        .background { ReaderShortcuts() }
     }
 }
 
@@ -111,6 +118,7 @@ private struct SplitRoot: View {
         }
         .navigationSplitViewStyle(.balanced)
         .background { SectionShortcuts() }
+        .background { ReaderShortcuts() }
         .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { tall in
             portrait = tall
             // Nothing to read yet in portrait: show the list instead of an
@@ -123,6 +131,22 @@ private struct SplitRoot: View {
             // Closing an item in portrait (Mark Read) brings the list back.
             if portrait, next == nil { withAnimation { columns = .doubleColumn } }
         }
+    }
+}
+
+/// j and k step to the next and previous article of the list, like the web
+/// reader, wherever focus is (including inside the article).
+struct ReaderShortcuts: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        ZStack {
+            Button("Next Article") { router.step(1) }.keyboardShortcut("j", modifiers: [])
+            Button("Previous Article") { router.step(-1) }.keyboardShortcut("k", modifiers: [])
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

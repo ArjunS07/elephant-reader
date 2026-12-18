@@ -66,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { auxiliaryParts, formatDate, openAction, readPercent } from '../lib/format.ts'
 import { labLine } from '../lib/quotes.ts'
@@ -86,8 +86,11 @@ const emit = defineEmits<{
   unread: [id: string]
 }>()
 const router = useRouter()
-const { toggleFavorite } = useLibrary()
+const { toggleFavorite, setNav } = useLibrary()
 const activeId = ref<string | null>(null)
+
+// The reader's next and previous follow this list as you see it.
+watch(() => props.rows, (rows) => setNav(props.from, rows), { immediate: true })
 
 function itemLink(row: RowModel) {
   if (row.item.openMode === 'reader') {

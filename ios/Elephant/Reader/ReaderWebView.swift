@@ -9,6 +9,8 @@ enum ReaderEvent {
     case highlight(quote: String, prefix: String, suffix: String)
     case tapHighlight(String)
     case scrolled(up: Bool)
+    /// The "Up next" link at the end of the article.
+    case next
 }
 
 /// What the reader page renders. Encoded as JSON for window.elephant.render.
@@ -21,6 +23,12 @@ struct ReaderPayload: Encodable, Equatable {
     var font: String
     var fontSize: Double
     var lineHeight: Double
+    /// The next article's title, for the "Up next" link at the end.
+    var next: String?
+}
+
+struct UpNext: Encodable {
+    var title: String?
 }
 
 struct Appearance: Encodable, Equatable {
@@ -98,6 +106,7 @@ struct ReaderWebView: UIViewRepresentable {
             let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight)
             if appearance != old { call("applyAppearance", appearance) }
             if payload.highlights != rendered.highlights { call("setHighlights", payload.highlights) }
+            if payload.next != rendered.next { call("setNext", UpNext(title: payload.next)) }
             self.rendered = payload
         }
 
@@ -143,6 +152,8 @@ struct ReaderWebView: UIViewRepresentable {
                 if let up = body["up"] as? Bool { onEvent(.scrolled(up: up)) }
             case "tapHighlight":
                 if let id = body["id"] as? String { onEvent(.tapHighlight(id)) }
+            case "next":
+                onEvent(.next)
             default:
                 break
             }

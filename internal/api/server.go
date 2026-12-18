@@ -729,7 +729,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.FontFamily = *body.FontFamily
 	}
 	if body.FontSize != nil {
-		current.FontSize = clamp(*body.FontSize, 15, 20)
+		current.FontSize = clamp(*body.FontSize, 15, 26)
 	}
 	if body.LineHeight != nil {
 		current.LineHeight = roundStep(clamp(*body.LineHeight, 1.5, 1.85), 0.05)
@@ -789,12 +789,21 @@ func WithStatic(api http.Handler, dir string) http.Handler {
 }
 
 func setStaticCache(w http.ResponseWriter, requestPath, target string) {
-	if filepath.Base(target) == "index.html" {
-		w.Header().Set("Cache-Control", "no-cache")
-		return
+	switch filepath.Ext(target) {
+	// Not in Go's built-in table, and the Alpine image has no mime.types.
+	case ".woff2":
+		w.Header().Set("Content-Type", "font/woff2")
+	case ".webmanifest":
+		w.Header().Set("Content-Type", "application/manifest+json")
 	}
-	if strings.HasPrefix(requestPath, "/assets/") {
+	switch {
+	// The service worker and the page that registers it must update promptly.
+	case filepath.Base(target) == "index.html" || filepath.Base(target) == "sw.js":
+		w.Header().Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(requestPath, "/assets/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	case strings.HasPrefix(requestPath, "/fonts/"):
+		w.Header().Set("Cache-Control", "public, max-age=2592000")
 	}
 }
 

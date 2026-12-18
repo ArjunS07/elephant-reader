@@ -26,6 +26,9 @@ final class Router {
     /// True while the window is wide enough for the split view (an iPad in
     /// either orientation, not Slide Over or a narrow Split View).
     private(set) var split = false
+    /// Each list's articles in the order it shows them, for the reader's
+    /// next and previous. Items that open elsewhere are left out.
+    private(set) var queues: [AppTab: [ReaderRoute]] = [:]
 
     /// elephant://item/<id> opens an item, elephant://later and
     /// elephant://feed switch tabs. The share extension's Read now and the
@@ -49,6 +52,34 @@ final class Router {
             selection = route
         } else {
             path = [route]
+        }
+    }
+
+    /// The lists set this when they load. A list changing under an open
+    /// article (it was marked read, so it left Later) keeps the order the
+    /// lists loaded with until they load again.
+    func setQueue(_ tab: AppTab, _ rows: [ItemRow]) {
+        queues[tab] = rows.filter { $0.item.opensInReader }.map { ReaderRoute(id: $0.id, title: $0.item.title) }
+    }
+
+    /// The article open in the reader, on either layout.
+    var current: ReaderRoute? { split ? selection : path.last }
+
+    /// The article offset places from the open one in its list, if any.
+    func neighbor(_ offset: Int) -> ReaderRoute? {
+        guard let id = current?.id, let list = queues[tab], let index = list.firstIndex(where: { $0.id == id }) else { return nil }
+        let target = index + offset
+        return list.indices.contains(target) ? list[target] : nil
+    }
+
+    /// Next (1) or previous (-1) article. Replaces the open one rather than
+    /// pushing, so Back still returns to the list.
+    func step(_ offset: Int) {
+        guard let next = neighbor(offset) else { return }
+        if split {
+            selection = next
+        } else if !path.isEmpty {
+            path[path.count - 1] = next
         }
     }
 

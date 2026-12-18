@@ -39,6 +39,10 @@ ELEPHANT_API_TOKEN=... node scripts/import-instapaper.mjs instapaper-export.csv 
 
 YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast sources that open in Overcast. Other OPML outlines become RSS sources. A feed URL that already exists is skipped.
 
+## Reading offline and fonts
+
+The reading fonts are served from `public/fonts` (the server's CSP allows no third-party styles or fonts). `node scripts/fetch-fonts.mjs` downloads fresh copies from Google Fonts. In production a service worker (`public/sw.js`) keeps the app shell, the fonts, and every article you open readable offline, and the Later queue's articles download in the background when the browser is idle. Signing out clears them.
+
 ## Deploy on Fly.io
 
 The app is one shared-cpu-1x Machine with 256 MB of RAM and 256 MB of swap in `lax`, a 1 GB volume at `/data`, and machines that stop when idle (`min_machines_running = 0`). `GOMEMLIMIT` is `180MiB` and `kill_timeout` is 15s so a deploy can drain in-flight requests. That stays inside the $5/mo Free allowance. The Fly app name is `elephant-reader-arjun`. Deploy with a single Machine so the SQLite file on `elephant_data` is not split across hosts:
