@@ -16,7 +16,7 @@ struct ItemRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 title
                 if !row.bylineParts.isEmpty {
                     Text(row.bylineParts.joined(separator: "  "))
@@ -31,7 +31,7 @@ struct ItemRowView: View {
                         .lineLimit(1)
                 }
                 metaLine
-                if context != .read, let excerpt = row.item.excerpt, !excerpt.isEmpty {
+                if context != .read, let excerpt = Self.plain(row.item.excerpt), !excerpt.isEmpty {
                     Text(excerpt)
                         .font(.subheadline)
                         .foregroundStyle(state.isRead ? palette.muted : palette.secondary)
@@ -48,8 +48,18 @@ struct ItemRowView: View {
                     .accessibilityLabel("Favorite")
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+
+    /// Excerpts made from Markdown can start with its markup ("## Tactile
+    /// models"); show the words only.
+    static func plain(_ excerpt: String?) -> String? {
+        guard let excerpt else { return nil }
+        return excerpt
+            .replacingOccurrences(of: #"(^|\s)#{1,6}\s+|^(>|[-*+])\s+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"[*_`]{1,3}([^*_`]+)[*_`]{1,3}"#, with: "$1", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var title: some View {
@@ -97,7 +107,8 @@ struct ItemRowView: View {
     }
 }
 
-/// Swipe actions, a long-press menu, and tap-to-open for a row. Read and Later
+/// A long-press menu and tap-to-open for a row (sideways swipes change the
+/// feed's day, so rows have no swipe actions). Read and Later
 /// are exclusive, so the actions offered depend on where the item is.
 struct ItemRowActions: ViewModifier {
     let row: ItemRow
@@ -110,36 +121,6 @@ struct ItemRowActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if state.inLater {
-                    Button { library.removeLater(row.id, from: row.state) } label: {
-                        Label("Remove", systemImage: "bookmark.slash")
-                    }
-                    .tint(palette.muted)
-                } else {
-                    Button { library.saveLater(row.id, from: row.state) } label: {
-                        Label("Later", systemImage: "bookmark")
-                    }
-                    .tint(palette.accent)
-                }
-            }
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                if state.isRead {
-                    Button { library.markUnread(row.id, from: row.state) } label: {
-                        Label("Unread", systemImage: "circle")
-                    }
-                    .tint(palette.secondary)
-                } else {
-                    Button { library.markRead(row.id, from: row.state) } label: {
-                        Label("Read", systemImage: "checkmark")
-                    }
-                    .tint(palette.scheme == .dark ? Color(hex: 0x4E4D5A) : palette.secondary)
-                }
-                Button { library.toggleFavorite(row.id, from: row.state) } label: {
-                    Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
-                }
-                .tint(palette.scheme == .dark ? Color(hex: 0x3A3944) : palette.muted)
-            }
             .contextMenu {
                 menu
             } preview: {
@@ -262,5 +243,58 @@ private struct RowBackground: ViewModifier {
 extension View {
     func rowBackground(_ row: ItemRow) -> some View {
         modifier(RowBackground(id: row.id))
+    }
+}
+
+/// A list row: the item, which opens it, and beside it the discussion
+/// button for items that have one (Hacker News comments), like the web
+/// app's row. Two separate buttons, so each has its own tap target.
+struct ItemListRow: View {
+    let row: ItemRow
+    let context: ListContext
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        // On the meta line's end, where there's room, so titles keep the
+        // full width.
+        ZStack(alignment: .bottomTrailing) {
+            OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
+            if let raw = row.item.discussionUrl, let url = URL(string: raw) {
+                Button { ExternalOpener.openWeb(url) } label: {
+                    Image(systemName: "bubble.left")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Comments")
+                .padding(.trailing, -10)
+            }
+        }
+        .itemActions(row, context: context)
+        .rowBackground(row)
+    }
+}
+
+/// Scrolls a list back to its first row when its tab is tapped again.
+private struct ScrollsToTop: ViewModifier {
+    let tab: AppTab
+    let firstID: String?
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.onChange(of: router.scrollToTop[tab]) {
+                guard let firstID else { return }
+                withAnimation(.snappy) { proxy.scrollTo(firstID, anchor: .top) }
+            }
+        }
+    }
+}
+
+extension View {
+    func scrollsToTop(on tab: AppTab, firstID: String?) -> some View {
+        modifier(ScrollsToTop(tab: tab, firstID: firstID))
     }
 }

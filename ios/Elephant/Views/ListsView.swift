@@ -13,9 +13,7 @@ struct LaterView: View {
     var body: some View {
         List {
             ForEach(visible) { row in
-                OpenItemButton(row: row) { ItemRowView(row: row, context: .later) }
-                    .itemActions(row, context: .later)
-                    .rowBackground(row)
+                ItemListRow(row: row, context: .later)
             }
             if loaded && visible.isEmpty {
                 Text("Nothing saved for later. Use Share → elephant in Safari to add pages.")
@@ -31,7 +29,9 @@ struct LaterView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
+        .scrollsToTop(on: .later, firstID: visible.first?.id)
         .navigationTitle("Later")
+        .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if !loaded { ProgressView() }
         }
@@ -96,9 +96,7 @@ struct ReadView: View {
     var body: some View {
         List {
             ForEach(rows) { row in
-                OpenItemButton(row: row) { ItemRowView(row: row, context: .read) }
-                    .itemActions(row, context: .read)
-                    .rowBackground(row)
+                ItemListRow(row: row, context: .read)
             }
             if loaded && rows.isEmpty {
                 Text(query.isEmpty ? "Nothing here yet." : "No matches.")
@@ -113,7 +111,9 @@ struct ReadView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
+        .scrollsToTop(on: .read, firstID: rows.first?.id)
         .navigationTitle("Read")
+        .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             if query.isEmpty {
                 Picker("Show", selection: $scope) {

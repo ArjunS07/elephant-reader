@@ -29,6 +29,23 @@ final class Router {
     /// Each list's articles in the order it shows them, for the reader's
     /// next and previous. Items that open elsewhere are left out.
     private(set) var queues: [AppTab: [ReaderRoute]] = [:]
+    /// Bumped when a list should scroll back to its top: tapping the tab
+    /// you're already on, like every iOS app.
+    private(set) var scrollToTop: [AppTab: Int] = [:]
+
+    /// The tab bar's selection. Tapping the current tab again goes back to
+    /// its list if an article is open, otherwise scrolls the list to the top.
+    func select(_ next: AppTab) {
+        guard next == tab else {
+            tab = next
+            return
+        }
+        if !path.isEmpty {
+            path.removeAll()
+        } else {
+            scrollToTop[next, default: 0] += 1
+        }
+    }
 
     /// elephant://item/<id> opens an item, elephant://later and
     /// elephant://feed switch tabs. The share extension's Read now and the

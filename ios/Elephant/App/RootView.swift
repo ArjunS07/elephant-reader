@@ -51,7 +51,7 @@ private struct TabRoot: View {
 
     var body: some View {
         @Bindable var router = router
-        TabView(selection: $router.tab) {
+        TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
             // .tabItem/.tag rather than Tab, so this runs on iOS 17.
             NavigationStack(path: $router.feedPath) {
                 FeedView().readerDestination().paletteBars(palette)
@@ -166,7 +166,7 @@ private struct Sidebar: View {
         List {
             ForEach(sections, id: \.0) { tab, title, image in
                 let on = router.tab == tab
-                Button { router.tab = tab } label: {
+                Button { router.select(tab) } label: {
                     Label(title, systemImage: image)
                         .foregroundStyle(on ? palette.accent : palette.fg)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,6 +228,7 @@ extension View {
     func readerDestination() -> some View {
         navigationDestination(for: ReaderRoute.self) { route in
             ReaderScreen(route: route)
+                .background { TabBarHidden().frame(width: 0, height: 0) }
         }
     }
 }

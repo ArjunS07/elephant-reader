@@ -8,6 +8,7 @@ struct ElephantApp: App {
 
     init() {
         Fonts.registerBundled()
+        ReaderWarmup.start()
     }
 
     var body: some Scene {

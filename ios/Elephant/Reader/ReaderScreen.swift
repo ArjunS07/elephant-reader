@@ -56,7 +56,6 @@ struct ReaderScreen: View {
         // they never fill in on their own; keep them solid.
         .toolbarBackground(palette.bg, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
         .onDisappear(perform: saveProgress)
         .onChange(of: scenePhase) { _, phase in
