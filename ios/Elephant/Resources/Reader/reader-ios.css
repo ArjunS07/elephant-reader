@@ -3,7 +3,9 @@
 html { -webkit-text-size-adjust: 100%; }
 body { min-height: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .reader-page { width: min(var(--column), calc(100% - 2.5rem)); min-height: 0; padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 4rem); }
-.article h1 { font-size: clamp(1.45rem, calc(var(--reading-size) * 1.4), 1.75rem); }
+/* Scales with the reading size, which follows Dynamic Type. */
+.article h1 { font-size: max(1.45rem, calc(var(--reading-size) * 1.35)); }
+.article .byline { font-size: max(11px, calc(var(--reading-size) * .62)); }
 .article-header { margin-bottom: .9rem; }
 .article a:link, .article a:visited { -webkit-touch-callout: default; }
 .margin-note { position: static; display: none; width: auto; margin: .65rem 0 .75rem; padding: .75rem .8rem; }

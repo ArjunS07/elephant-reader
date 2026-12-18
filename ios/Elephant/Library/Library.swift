@@ -20,7 +20,12 @@ final class Library {
     var lastError: String?
     var signedIn = AccountStore.isConfigured
 
-    var palette: Palette { Palette.named(preferences.theme) }
+    /// Whether the device is in dark mode, for the "auto" theme. RootView
+    /// refreshes it whenever the app becomes active (Control Center's dark
+    /// mode switch, or the evening change, happen while it isn't).
+    var systemDark = Palette.systemIsDark
+
+    var palette: Palette { Palette.named(preferences.theme, systemDark: systemDark) }
 
     var client: APIClient? { APIClient.current }
 
@@ -75,7 +80,9 @@ final class Library {
         if !pending.contains(id) { states[id] = state }
     }
 
-    private func update(_ id: String, from fallback: ItemState, _ change: (inout ItemState) -> Void, patch: APIClient.StatePatch) {
+    /// quiet: a failure reverts without a message. Reading position saves
+    /// several times per article; offline, each would show an error.
+    private func update(_ id: String, from fallback: ItemState, quiet: Bool = false, _ change: (inout ItemState) -> Void, patch: APIClient.StatePatch) {
         let previous = states[id] ?? fallback
         var next = previous
         change(&next)
@@ -88,7 +95,7 @@ final class Library {
                 states[id] = try await client.patchState(id, patch)
             } catch {
                 states[id] = previous
-                report(error)
+                if !quiet { report(error) }
             }
         }
     }
@@ -123,8 +130,31 @@ final class Library {
     func setProgress(_ id: String, _ value: Double, from fallback: ItemState) {
         let progress = min(1, max(0, value))
         guard abs((states[id] ?? fallback).readProgress - progress) >= 0.004 else { return }
-        update(id, from: fallback, { $0.readProgress = progress }, patch: .init(readProgress: progress))
+        update(id, from: fallback, quiet: true, { $0.readProgress = progress }, patch: .init(readProgress: progress))
     }
+
+    // MARK: Offline
+
+    private var prefetching = false
+
+    /// Downloads the Later queue's articles the device doesn't have yet, one
+    /// at a time, so they open without a connection (on a plane, in the
+    /// subway). The reader saves every article it opens the same way.
+    func prefetch(_ rows: [ItemRow]) {
+        guard !prefetching, let client else { return }
+        let ids = rows.filter { $0.item.opensInReader }.prefix(60).map(\.id).filter { !ResponseCache.has(key: Self.detailKey($0)) }
+        guard !ids.isEmpty else { return }
+        prefetching = true
+        Task {
+            defer { prefetching = false }
+            for id in ids {
+                guard let detail = try? await client.item(id) else { continue }
+                ResponseCache.save(detail, key: Self.detailKey(id))
+            }
+        }
+    }
+
+    static func detailKey(_ id: String) -> String { "item-\(id)" }
 
     func report(_ error: Error) {
         if error is CancellationError { return }

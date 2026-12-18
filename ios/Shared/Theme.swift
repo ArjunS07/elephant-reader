@@ -34,12 +34,26 @@ struct Palette: Equatable, Sendable {
         accent: Color(hex: 0x7C86FF), accentSoft: Color(hex: 0x2C304F), border: Color(hex: 0x302F39),
         danger: Color(hex: 0xF07B7F), scheme: .dark)
 
-    static func named(_ name: String) -> Palette {
+    /// "auto" follows the device: Warm in light mode, Dark in dark mode, like
+    /// the web app. Pass systemDark where the caller tracks it; otherwise the
+    /// screen's own appearance decides.
+    @MainActor
+    static func named(_ name: String, systemDark: Bool? = nil) -> Palette {
         switch name {
         case "light": return .light
         case "dark": return .dark
+        case "auto": return (systemDark ?? systemIsDark) ? .dark : .warm
         default: return .warm
         }
+    }
+
+    /// The device's light or dark setting. The screen's traits ignore the
+    /// app's own preferredColorScheme, so this is the system's choice.
+    /// (UIScreen.main rather than a window scene: this file is also built
+    /// into the share extension, where UIApplication.shared is unavailable.)
+    @MainActor
+    static var systemIsDark: Bool {
+        UIScreen.main.traitCollection.userInterfaceStyle == .dark
     }
 }
 

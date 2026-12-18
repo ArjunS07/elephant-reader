@@ -1,8 +1,9 @@
 import Foundation
 
-/// The last Feed, Later and Read responses, on disk, so the app opens on
-/// what you saw last while it fetches (a sleeping Fly Machine takes a few
-/// seconds to wake).
+/// The last Feed, Later and Read responses, and the articles you opened or
+/// saved for later, on disk: the app opens on what you saw last while it
+/// fetches (a sleeping Fly Machine takes a few seconds to wake), and Later
+/// reads offline.
 enum ResponseCache {
     private static let directory: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -19,6 +20,10 @@ enum ResponseCache {
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = try? Data(contentsOf: file(key)) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    static func has(key: String) -> Bool {
+        FileManager.default.fileExists(atPath: file(key).path(percentEncoded: false))
     }
 
     static func save(_ value: some Encodable, key: String) {

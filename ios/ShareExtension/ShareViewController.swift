@@ -117,10 +117,11 @@ final class ShareModel {
             let item = try await PageSaver.save(page, mode: mode)
             phase = .saved(mode, title: item.title)
             if mode == .read {
+                // Left set even when the open call goes through: the call
+                // can't tell whether iOS actually opened the app. The app
+                // clears it once it shows the item.
                 AccountStore.pendingOpenItem = item.id
-                if let url = URL(string: "elephant://item/\(item.id)"), openURL(url) {
-                    AccountStore.pendingOpenItem = nil
-                }
+                if let url = URL(string: "elephant://item/\(item.id)") { _ = openURL(url) }
                 finish()
             } else {
                 try? await Task.sleep(for: .seconds(0.9))
@@ -157,7 +158,7 @@ struct ShareView: View {
 
     private var palette: Palette {
         let name = AccountStore.defaults.string(forKey: "theme") ?? "warm"
-        let palette = Palette.named(name)
+        let palette = Palette.named(name, systemDark: scheme == .dark)
         // Follow the system when it is dark and the app theme is light.
         return scheme == .dark && palette.scheme == .light ? .dark : palette
     }

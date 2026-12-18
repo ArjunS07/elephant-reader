@@ -9,6 +9,8 @@ struct ReaderScreen: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
+    /// The system text size. The article scales with it, like the lists.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var detail: ItemDetail?
     @State private var highlights: [Highlight] = []
@@ -82,7 +84,25 @@ struct ReaderScreen: View {
         let prefs = library.preferences
         return ReaderPayload(
             item: detail.item, source: detail.source, state: state, highlights: highlights,
-            theme: prefs.theme, font: prefs.fontFamily, fontSize: prefs.fontSize, lineHeight: prefs.lineHeight)
+            // The resolved palette, so "auto" arrives as warm or dark.
+            theme: library.palette.name, font: prefs.fontFamily,
+            fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
+            next: router.neighbor(1)?.title)
+    }
+
+    /// The chosen size at the default text size, scaled like body text for
+    /// larger or smaller Dynamic Type settings, accessibility sizes included.
+    static func scaled(_ size: Double, for dynamicType: DynamicTypeSize) -> Double {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicType))
+        return Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: CGFloat(size), compatibleWith: traits))
+    }
+
+    /// The article's page on the web. Newsletters without a web copy have a
+    /// placeholder address, which has nothing to open.
+    private func originalURL(_ item: Item) -> URL? {
+        guard let url = URL(string: item.actionUrl), url.scheme == "http" || url.scheme == "https",
+              url.host() != "newsletter.local" else { return nil }
+        return url
     }
 
     /// Everything sits in the top bar, which slides away while you read
@@ -103,6 +123,13 @@ struct ReaderScreen: View {
                 .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
                 AppearanceButton()
                 Menu {
+                    if router.neighbor(-1) != nil || router.neighbor(1) != nil {
+                        Button { router.step(1) } label: { Label("Next Article", systemImage: "chevron.down") }
+                            .disabled(router.neighbor(1) == nil)
+                        Button { router.step(-1) } label: { Label("Previous Article", systemImage: "chevron.up") }
+                            .disabled(router.neighbor(-1) == nil)
+                        Divider()
+                    }
                     if state.isRead {
                         Button { library.markUnread(id, from: detail.state) } label: { Label("Mark Unread", systemImage: "circle") }
                     } else {
@@ -112,7 +139,7 @@ struct ReaderScreen: View {
                         } label: { Label("Mark Read", systemImage: "checkmark.circle") }
                     }
                     Divider()
-                    if let url = URL(string: detail.item.actionUrl) {
+                    if let url = originalURL(detail.item) {
                         Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
                         ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
                     }
@@ -132,18 +159,37 @@ struct ReaderScreen: View {
     }
 
     private func load() async {
-        guard let client = library.client else { return }
+        guard let client = library.client else {
+            error = "Sign in to elephant in Settings to read this."
+            return
+        }
+        // An article opened before, or saved for later, opens at once and
+        // offline; the server's copy replaces it when it arrives.
+        let key = Library.detailKey(route.id)
+        if detail == nil, let cached = ResponseCache.load(ItemDetail.self, key: key) {
+            show(cached)
+        }
         do {
             let next = try await client.item(route.id)
+            ResponseCache.save(next, key: key)
+            // Don't re-render an article you're already reading for a copy
+            // that only differs in state the library already tracks.
+            if detail?.item != next.item || detail?.highlights != next.highlights { show(next) }
             library.remember(id: next.item.id, state: next.state)
-            highlights = next.highlights
-            scroll.saved = next.state.readProgress
-            detail = next
             error = nil
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            // Offline with a saved copy: keep reading it.
+            if detail == nil { self.error = error.localizedDescription }
         }
+    }
+
+    private func show(_ next: ItemDetail) {
+        library.remember(id: next.item.id, state: next.state)
+        highlights = next.highlights
+        if detail == nil { scroll.saved = next.state.readProgress }
+        detail = next
+        error = nil
     }
 
     private func handle(_ event: ReaderEvent) {
@@ -175,6 +221,8 @@ struct ReaderScreen: View {
             }
         case .tapHighlight(let id):
             editing = highlights.first { $0.id == id }
+        case .next:
+            router.step(1)
         }
     }
 
@@ -308,8 +356,8 @@ struct ReaderAppearanceSheet: View {
         let prefs = library.preferences
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
-                ForEach(["light", "warm", "dark"], id: \.self) { name in
-                    let option = Palette.named(name)
+                ForEach(["light", "warm", "dark", "auto"], id: \.self) { name in
+                    let option = Palette.named(name, systemDark: library.systemDark)
                     Button { Task { await library.setPreference("theme", .string(name)) } } label: {
                         Text(name.capitalized)
                             .font(.footnote)
@@ -344,7 +392,7 @@ struct ReaderAppearanceSheet: View {
                 Slider(value: Binding(
                     get: { prefs.fontSize },
                     set: { value in library.preferences.fontSize = value }
-                ), in: 15...20, step: 1, onEditingChanged: { editing in
+                ), in: 15...26, step: 1, onEditingChanged: { editing in
                     if !editing { Task { await library.setPreference("fontSize", .number(library.preferences.fontSize)) } }
                 })
                 Image(systemName: "textformat.size.larger")

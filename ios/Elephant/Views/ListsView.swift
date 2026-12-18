@@ -66,6 +66,7 @@ struct LaterView: View {
         if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") {
             library.remember(cached)
             rows = cached
+            router.setQueue(.later, cached)
             loaded = true
         }
         do {
@@ -73,7 +74,9 @@ struct LaterView: View {
             ResponseCache.save(next, key: "later")
             library.remember(next)
             rows = next
+            router.setQueue(.later, next)
             loaded = true
+            library.prefetch(next)
         } catch {
             loaded = true
             library.report(error)
@@ -154,6 +157,7 @@ struct ReadView: View {
             let next = try await client.read(query: query, scope: scope)
             library.remember(next)
             rows = next
+            router.setQueue(.read, next)
             loaded = true
         } catch {
             loaded = true

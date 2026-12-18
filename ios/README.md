@@ -12,10 +12,16 @@ extension for sending pages from Safari and other apps. iOS 18 or later.
   `highlight.ts`), so articles and highlights look the same. Select text and
   choose **Highlight**; tap a highlight to add a note, recolor or remove it.
   Reaching the end marks the item read, and reading position syncs.
+  *Next Article* in the ••• menu, the Up next link at the end, and j/k on a
+  keyboard step through the list you opened it from.
+- **Offline**: Later's articles download in the background, and every
+  article you open is kept, so they open without a connection.
 - **Theme, font and size** come from the same preferences as the web app's
-  Aa menu, so changing them on one changes both.
+  Aa menu, so changing them on one changes both. *Auto* follows dark mode.
+  The article text also scales with the system text size (Dynamic Type).
 - **Podcasts** open in Overcast (see below).
-- **Share sheet**: *Read Later* or *Read Now*. In Safari it runs the Chrome
+- **Share sheet**: *Read Later* or *Read Now*. Read Now opens the article and
+  keeps it in Later until you reach the end. In Safari it runs the Chrome
   extension's Readability extraction on the live page, so the article text is
   saved. From other apps only a URL arrives, so the extension fetches the page
   and runs the same extractor. Pages it can't read are saved as links.
