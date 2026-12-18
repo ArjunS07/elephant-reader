@@ -46,21 +46,22 @@ private struct TabRoot: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("Feed", systemImage: "newspaper", value: AppTab.feed) {
-                NavigationStack(path: $router.feedPath) {
-                    FeedView().readerDestination().paletteBars(palette)
-                }
+            // .tabItem/.tag rather than Tab, so this runs on iOS 17.
+            NavigationStack(path: $router.feedPath) {
+                FeedView().readerDestination().paletteBars(palette)
             }
-            Tab("Later", systemImage: "bookmark", value: AppTab.later) {
-                NavigationStack(path: $router.laterPath) {
-                    LaterView().readerDestination().paletteBars(palette)
-                }
+            .tabItem { Label("Feed", systemImage: "newspaper") }
+            .tag(AppTab.feed)
+            NavigationStack(path: $router.laterPath) {
+                LaterView().readerDestination().paletteBars(palette)
             }
-            Tab("Read", systemImage: "checkmark.circle", value: AppTab.read) {
-                NavigationStack(path: $router.readPath) {
-                    ReadView().readerDestination().paletteBars(palette)
-                }
+            .tabItem { Label("Later", systemImage: "bookmark") }
+            .tag(AppTab.later)
+            NavigationStack(path: $router.readPath) {
+                ReadView().readerDestination().paletteBars(palette)
             }
+            .tabItem { Label("Read", systemImage: "checkmark.circle") }
+            .tag(AppTab.read)
         }
     }
 }
