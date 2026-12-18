@@ -87,6 +87,13 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("PATCH /v1/highlights/{id}", s.patchHighlight)
 	mux.HandleFunc("DELETE /v1/highlights/{id}", s.deleteHighlight)
 	mux.HandleFunc("GET /v1/folders", s.listFolders)
+	mux.HandleFunc("POST /v1/folders", s.createFolder)
+	mux.HandleFunc("PATCH /v1/folders/{id}", s.patchFolder)
+	mux.HandleFunc("DELETE /v1/folders/{id}", s.deleteFolder)
+	mux.HandleFunc("GET /v1/folders/{id}/rules", s.folderRules)
+	mux.HandleFunc("PUT /v1/folders/{id}/rules", s.putFolderRules)
+	mux.HandleFunc("POST /v1/folders/{id}/preview", s.previewFolder)
+	mux.HandleFunc("POST /v1/folders/{id}/seen", s.folderSeen)
 	mux.HandleFunc("GET /v1/sources", s.listSources)
 	mux.HandleFunc("GET /v1/sources/export", s.exportSources)
 	mux.HandleFunc("POST /v1/sources/import", s.importSources)
@@ -190,7 +197,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	if counts == nil {
 		counts = map[string]int{}
 	}
-	writeJSON(w, http.StatusOK, model.Feed{
+	writeJSONCached(w, r, model.Feed{
 		Day:      day,
 		PrevDay:  prev,
 		NextDay:  next,
@@ -471,15 +478,6 @@ func (s *Server) importSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-func (s *Server) listFolders(w http.ResponseWriter, _ *http.Request) {
-	folders, err := s.Store.ListFolders()
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"folders": folders})
 }
 
 func (s *Server) listSources(w http.ResponseWriter, _ *http.Request) {

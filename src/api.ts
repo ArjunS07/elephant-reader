@@ -86,10 +86,6 @@ export function item(id: string): Promise<ItemDetail> {
   return request(`/v1/items/${id}`)
 }
 
-export function markItemsRead(ids: string[]): Promise<{ states: Record<string, UserItemState> }> {
-  return request('/v1/items/read', { method: 'POST', body: JSON.stringify({ ids }) })
-}
-
 export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean }
 
 export function patchState(id: string, patch: StatePatch): Promise<UserItemState> {

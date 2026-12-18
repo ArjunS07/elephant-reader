@@ -243,7 +243,25 @@ func catchUpEnabled() bool {
 	}
 }
 
+// Ingest commits items, then applies capped folder rules, since items sent
+// by the API, the extension or mail arrive outside a sync.
 func (s *Service) Ingest(ctx context.Context, inputs []model.IngestItem) ([]model.IngestResult, error) {
+	results, err := s.commit(ctx, inputs)
+	if err == nil && len(results) > 0 {
+		s.admit()
+	}
+	return results, err
+}
+
+// admit applies capped folder rules. A failure is logged, not returned:
+// the items are stored either way and the next sync tries again.
+func (s *Service) admit() {
+	if err := s.Store.AdmitOpen(time.Now()); err != nil {
+		log.Printf("folders: %v", err)
+	}
+}
+
+func (s *Service) commit(ctx context.Context, inputs []model.IngestItem) ([]model.IngestResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -413,7 +431,8 @@ func (s *Service) SyncSource(ctx context.Context, source model.Source) (int, boo
 	for i := range items {
 		items[i].SourceID = source.ID
 	}
-	results, err := s.Ingest(ctx, items)
+	// Capped folder rules run once at the end of the sync, not per source.
+	results, err := s.commit(ctx, items)
 	if err != nil {
 		s.recordFailure(source.ID, err)
 		return 0, false, err
@@ -530,6 +549,7 @@ func (s *Service) runSync(ctx context.Context, sourceID string, track bool) (Syn
 	}
 	close(jobs)
 	wg.Wait()
+	s.admit()
 	logSummary(result, time.Since(started))
 	if s.AfterSync != nil {
 		s.AfterSync(ctx)

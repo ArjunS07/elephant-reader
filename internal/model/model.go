@@ -102,6 +102,17 @@ type Folder struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
+// FolderRule sends one source (Match "source", Value a source id) or every
+// source of a type (Match "type", Value a source type) into a folder. A nil
+// CapCount means no cap and 0 excludes. A type rule's cap is shared by the
+// whole type, and a source rule overrides its type rule.
+type FolderRule struct {
+	Match     string `json:"match"`
+	Value     string `json:"value"`
+	CapCount  *int   `json:"capCount"`
+	CapPeriod string `json:"capPeriod,omitempty"`
+}
+
 type ItemRow struct {
 	Item           Item          `json:"item"`
 	Source         Source        `json:"source"`
