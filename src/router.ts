@@ -5,6 +5,7 @@ const views = {
   later: () => import('./views/LaterView.vue'),
   read: () => import('./views/ReadView.vue'),
   sources: () => import('./views/SourcesView.vue'),
+  folder: () => import('./views/FolderView.vue'),
   item: () => import('./views/ItemView.vue'),
 }
 
@@ -24,6 +25,7 @@ const router = createRouter({
     { path: '/later', name: 'later', component: views.later },
     { path: '/read', name: 'read', component: views.read },
     { path: '/sources', name: 'sources', component: views.sources },
+    { path: '/folders/:id', name: 'folder', component: views.folder },
     { path: '/item/:id', name: 'item', component: views.item },
     { path: '/:pathMatch(.*)*', redirect: '/feed' },
   ],
@@ -49,7 +51,7 @@ function whenTallEnough(top: number): Promise<void> {
   })
 }
 
-const TITLES: Record<string, string> = { feed: 'Feed', later: 'Later', read: 'Read', sources: 'Sources' }
+const TITLES: Record<string, string> = { feed: 'Feed', later: 'Later', read: 'Read', sources: 'Sources', folder: 'Folder' }
 
 // The reader sets its own title from the article once it loads.
 router.afterEach((to) => {

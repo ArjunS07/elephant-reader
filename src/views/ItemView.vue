@@ -649,7 +649,8 @@ function go(delta: number) {
 function listRoute() {
   if (from.value !== 'feed') return { name: from.value }
   const day = detail.value?.item.publishedDay
-  return { name: 'feed', params: { day: day || undefined } }
+  const folder = library.lastFolder.value
+  return { name: 'feed', params: { day: day || undefined }, query: folder && folder !== 'fld_inbox' ? { folder } : {} }
 }
 
 // Back returns to the list you came from, at the place you left it (the

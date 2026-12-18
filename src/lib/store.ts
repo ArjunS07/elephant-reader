@@ -1,12 +1,15 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
-import type { FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
 import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
 
 const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null }
 
 const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
+const folders = ref<Folder[]>([])
+// The folder the feed showed last, so Back from an article opened by link returns to it.
+const lastFolder = ref('')
 const ready = ref(false)
 const states = reactive<Record<string, UserItemState>>({})
 const highlights = reactive<Record<string, Highlight[]>>({})
@@ -44,9 +47,10 @@ function savedPrefs(): UserPreferences {
 async function initialize() {
   if (initialized) return
   initialized = true
-  const results = await Promise.allSettled([api.preferences(), api.sources()])
+  const results = await Promise.allSettled([api.preferences(), api.sources(), api.folders()])
   const prefResult = results[0]
   const sourceResult = results[1]
+  if (results[2].status === 'fulfilled') folders.value = results[2].value
   if (prefResult.status === 'fulfilled') {
     prefs.value = sanitizePrefs(prefResult.value)
     applyPrefs(prefs.value)
@@ -199,6 +203,10 @@ async function reloadSources() {
   sources.value = await api.sources()
 }
 
+async function reloadFolders() {
+  folders.value = await api.folders()
+}
+
 async function toggleSource(id: string) {
   const source = sources.value.find((entry) => entry.id === id)
   if (!source) return
@@ -215,6 +223,9 @@ export function useLibrary() {
   return {
     prefs,
     sources,
+    folders,
+    lastFolder,
+    reloadFolders,
     ready,
     states,
     highlights,
