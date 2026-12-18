@@ -34,6 +34,11 @@ JOIN sources src ON src.id = i.source_id
 LEFT JOIN user_item_state st ON st.item_id = i.id
 `
 
+// listSelect is rowSelect without the article body. Lists show only the
+// title and excerpt, and the reader loads the full item by id, so feed, Later,
+// Read and search responses stay small.
+var listSelect = strings.Replace(rowSelect, "i.content_markdown, i.plain_text,", "NULL, '',", 1)
+
 const sourceColumns = `id, name, source_type, folder, default_open_mode, default_queue,
   feed_url, email_alias, config_json, enabled, last_fetched_at, etag, last_modified, last_error, last_status, created_at, updated_at`
 
@@ -571,6 +576,9 @@ WHERE id = ?
 			if err := reindexTx(tx, existing); err != nil {
 				return "", false, err
 			}
+			if err := placeItemTx(tx, existing, now); err != nil {
+				return "", false, err
+			}
 		}
 		if err := ensureStateTx(tx, existing, now); err != nil {
 			return "", false, err
@@ -605,6 +613,9 @@ VALUES (?, ?, ?, ?, ?, ?)
 		return "", false, err
 	}
 	if err := reindexTx(tx, id); err != nil {
+		return "", false, err
+	}
+	if err := placeItemTx(tx, id, now); err != nil {
 		return "", false, err
 	}
 	return id, true, nil
@@ -918,12 +929,15 @@ WHERE id = 1
 }
 
 func (s *Store) Counts(folder, sourceID string) (map[string]int, error) {
-	where, args := filterSQL(folder, sourceID)
+	join, where, args, err := s.filterSQL(folder, sourceID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.SQL.Query(`
 SELECT i.published_day, COUNT(*)
 FROM items i
 JOIN sources src ON src.id = i.source_id
-`+where+`
+`+join+where+`
 GROUP BY i.published_day
 ORDER BY i.published_day
 `, args...)
@@ -944,9 +958,12 @@ ORDER BY i.published_day
 }
 
 func (s *Store) DayItems(day, folder, sourceID string) ([]model.ItemRow, error) {
-	where, args := filterSQL(folder, sourceID)
+	join, where, args, err := s.filterSQL(folder, sourceID)
+	if err != nil {
+		return nil, err
+	}
 	args = append(args, day)
-	rows, err := s.SQL.Query(rowSelect+where+` AND i.published_day = ? ORDER BY i.published_at DESC, i.id DESC`, args...)
+	rows, err := s.SQL.Query(listSelect+join+where+` AND i.published_day = ? ORDER BY i.published_at DESC, i.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -954,7 +971,7 @@ func (s *Store) DayItems(day, folder, sourceID string) ([]model.ItemRow, error) 
 }
 
 func (s *Store) Later() ([]model.ItemRow, error) {
-	rows, err := s.SQL.Query(rowSelect + `
+	rows, err := s.SQL.Query(listSelect + `
 WHERE src.enabled = 1 AND st.in_later = 1 AND st.read_at IS NULL
 ORDER BY st.saved_at DESC, i.id DESC
 `)
@@ -967,7 +984,7 @@ ORDER BY st.saved_at DESC, i.id DESC
 // Search returns every matching item, read or unread. Read searches read items only.
 func (s *Store) Search(match string, limit, offset int) ([]model.ItemRow, error) {
 	limit, offset = clampPage(limit, offset)
-	query := rowSelect + ` WHERE 1 = 1`
+	query := listSelect + ` WHERE 1 = 1`
 	var args []any
 	if match != "" {
 		query += ` AND i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)`
@@ -995,7 +1012,7 @@ func (s *Store) Favorites(match string, limit, offset int) ([]model.ItemRow, err
 // narrowed by a full-text match.
 func (s *Store) shelf(where, orderBy, match string, limit, offset int) ([]model.ItemRow, error) {
 	limit, offset = clampPage(limit, offset)
-	query := rowSelect + where
+	query := listSelect + where
 	var args []any
 	if match != "" {
 		query += ` AND i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)`
@@ -1039,9 +1056,25 @@ WHERE last_fetched_at IS NOT NULL AND last_fetched_at != ''
 	return &parsed, nil
 }
 
-func filterSQL(folder, sourceID string) (string, []any) {
+// filterSQL narrows a feed query. A folder id reads the folder's stored
+// membership; any other folder value is a source label, as before folders.
+// It returns extra joins, then the WHERE clause; args follow that order.
+func (s *Store) filterSQL(folder, sourceID string) (string, string, []any, error) {
+	join := ""
 	parts := []string{"WHERE src.enabled = 1"}
 	var args []any
+	if strings.HasPrefix(folder, "fld_") {
+		ok, err := s.FolderExists(folder)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if !ok {
+			return "", "", nil, ErrNotFound
+		}
+		join = "JOIN item_folders f ON f.item_id = i.id AND f.folder_id = ?\n"
+		args = append(args, folder)
+		folder = ""
+	}
 	if sourceID != "" {
 		parts = append(parts, "src.id = ?")
 		args = append(args, sourceID)
@@ -1054,7 +1087,7 @@ func filterSQL(folder, sourceID string) (string, []any) {
 		parts = append(parts, "src.folder = ?")
 		args = append(args, folder)
 	}
-	return strings.Join(parts, " AND ") + " ", args
+	return join, strings.Join(parts, " AND ") + " ", args, nil
 }
 
 func collectRows(rows *sql.Rows) ([]model.ItemRow, error) {

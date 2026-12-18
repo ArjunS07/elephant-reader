@@ -618,3 +618,39 @@ func TestIngestReplaceScopeDeletesOrphans(t *testing.T) {
 		t.Fatalf("hn gone: %v", err)
 	}
 }
+
+func TestFoldersAndInboxFeed(t *testing.T) {
+	server, _ := newServer(t, "secret")
+	defer server.Close()
+	auth := "secret"
+	res := do(t, server, http.MethodGet, "/v1/folders", auth, nil)
+	var listed struct {
+		Folders []model.Folder `json:"folders"`
+	}
+	decode(t, res, &listed)
+	if len(listed.Folders) != 1 || listed.Folders[0].ID != db.InboxID || !listed.Folders[0].IsInbox {
+		t.Fatalf("folders %+v", listed.Folders)
+	}
+
+	res = do(t, server, http.MethodPost, "/v1/sources", auth, map[string]any{"id": "src_blog", "name": "Blog", "sourceType": "rss", "folder": "RSS"})
+	res.Body.Close()
+	res = do(t, server, http.MethodPost, "/v1/ingest", auth, map[string]any{"items": []map[string]any{
+		{"sourceId": "src_blog", "externalId": "a", "canonicalUrl": "https://example.com/a", "title": "A post", "publishedAt": "2026-12-17T18:00:00Z", "contentMarkdown": "Long **body**"},
+	}})
+	res.Body.Close()
+
+	res = do(t, server, http.MethodGet, "/v1/feed?folder="+db.InboxID, auth, nil)
+	var feed model.Feed
+	decode(t, res, &feed)
+	if feed.Day != "2026-12-17" || len(feed.Items) != 1 || feed.Counts["2026-12-17"] != 1 {
+		t.Fatalf("inbox feed %+v", feed)
+	}
+	if feed.Items[0].Item.ContentMarkdown != "" {
+		t.Fatal("feed row carries the article body")
+	}
+	res = do(t, server, http.MethodGet, "/v1/feed?folder=fld_missing", auth, nil)
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown folder %d", res.StatusCode)
+	}
+}
