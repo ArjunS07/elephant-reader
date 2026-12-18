@@ -82,6 +82,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("PATCH /v1/highlights/{id}", s.patchHighlight)
 	mux.HandleFunc("DELETE /v1/highlights/{id}", s.deleteHighlight)
 	mux.HandleFunc("GET /v1/sources", s.listSources)
+	mux.HandleFunc("GET /v1/sources/export", s.exportSources)
 	mux.HandleFunc("POST /v1/sources/import", s.importSources)
 	mux.HandleFunc("POST /v1/sources", s.createSource)
 	mux.HandleFunc("PATCH /v1/sources/{id}", s.patchSource)

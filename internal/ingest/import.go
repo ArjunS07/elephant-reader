@@ -171,7 +171,7 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 		feed bool
 	}
 	type outline struct {
-		name, xmlURL, overcast, parent string
+		name, xmlURL, overcast, parent, kind string
 	}
 	var stack []frame
 	var outlines []outline
@@ -209,7 +209,7 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 				}
 			}
 			if xmlURL != "" {
-				outlines = append(outlines, outline{text, xmlURL, overcastID, parent})
+				outlines = append(outlines, outline{text, xmlURL, overcastID, parent, attr(el, "elephantType")})
 				stack = append(stack, frame{name: text, feed: true})
 			} else {
 				stack = append(stack, frame{name: text})
@@ -258,6 +258,11 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 		} else {
 			draft.SourceType = "rss"
 			draft.DefaultOpenMode = "reader"
+			// Elephant's own exports record each source's type.
+			if kind := strings.TrimSpace(outline.kind); kind != "" && kind != "newsletter" && model.ValidSourceType(kind) {
+				draft.SourceType = kind
+				draft.DefaultOpenMode = defaultOpenMode(kind)
+			}
 			if strings.TrimSpace(outline.parent) != "" {
 				draft.Folder = strings.TrimSpace(outline.parent)
 			} else {
@@ -267,6 +272,16 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 		out = append(out, draft)
 	}
 	return out, nil
+}
+
+func defaultOpenMode(sourceType string) string {
+	switch sourceType {
+	case "hn", "youtube", "snapshot":
+		return "external"
+	case "podcast":
+		return "deeplink"
+	}
+	return "reader"
 }
 
 func enrichOvercast(ctx context.Context, drafts []sourceDraft, lookup func(context.Context, string, string) (string, error)) error {
