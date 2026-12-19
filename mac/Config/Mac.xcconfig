@@ -1,0 +1,7 @@
+// Shared build settings for the Mac app. Your own BUNDLE_PREFIX and
+// DEVELOPMENT_TEAM come from the iOS app's Local.xcconfig, so one file
+// signs both (see ios/README.md).
+BUNDLE_PREFIX = com.example
+DEVELOPMENT_TEAM =
+
+#include? "../../ios/Config/Local.xcconfig"

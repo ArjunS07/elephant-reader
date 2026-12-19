@@ -1,0 +1,151 @@
+import ElephantKit
+import SwiftUI
+
+/// A main window: sidebar, list, and reader, like Mail. Each window has its
+/// own navigation.
+struct MainWindow: View {
+    @Environment(Library.self) private var library
+    @State private var navigator = Navigator(library: Library.shared)
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @SceneStorage("sidebar") private var storedSidebar: Data?
+
+    var body: some View {
+        Group {
+            if library.signedIn {
+                splitView
+            } else {
+                SignInView()
+                    .frame(minWidth: 520, minHeight: 440)
+            }
+        }
+        .environment(\.palette, library.palette)
+        .overlay(alignment: .bottom) { ErrorBanner() }
+        .onOpenURL(perform: open)
+    }
+
+    private var splitView: some View {
+        @Bindable var navigator = navigator
+        return NavigationSplitView(columnVisibility: $columns) {
+            Sidebar()
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 300)
+        } content: {
+            Group {
+                if navigator.sidebar == .sources {
+                    SourcesView()
+                } else {
+                    ItemListColumn()
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
+        } detail: {
+            DetailColumn()
+        }
+        .navigationSplitViewStyle(.balanced)
+        .environment(navigator)
+        .focusedSceneValue(\.navigator, navigator)
+        .navigationTitle(navigator.title)
+        .navigationSubtitle(navigator.subtitle)
+        .task { await library.refreshAccount() }
+        .task(id: library.refreshGeneration) { await navigator.load() }
+        .onChange(of: navigator.focusMode) { _, focus in
+            withAnimation { columns = focus ? .detailOnly : .all }
+        }
+        .onChange(of: columns) { _, visibility in
+            if visibility != .detailOnly, navigator.focusMode { navigator.focusMode = false }
+        }
+        .onChange(of: navigator.sidebar) { _, item in
+            storedSidebar = try? JSONEncoder().encode(item)
+        }
+        .onAppear {
+            if let storedSidebar, let item = try? JSONDecoder().decode(SidebarItem.self, from: storedSidebar) {
+                navigator.sidebar = item
+            }
+        }
+    }
+
+    /// elephant://item/<id>, elephant://later, elephant://read: the same
+    /// links the iOS app opens.
+    private func open(_ url: URL) {
+        guard url.scheme == "elephant" else { return }
+        switch url.host() {
+        case "item":
+            let id = url.pathComponents.dropFirst().first ?? ""
+            if !id.isEmpty {
+                navigator.sidebar = .later
+                navigator.select(id: id)
+            }
+        case "later": navigator.sidebar = .later
+        case "read": navigator.sidebar = .read
+        case "feed": navigator.sidebar = .inbox
+        default: break
+        }
+    }
+}
+
+/// The reader for the selected row, or a placeholder.
+private struct DetailColumn: View {
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        if navigator.sidebar == .sources {
+            SourceDetail()
+        } else if let row = navigator.selectedRow {
+            ReaderView(row: row, navigator: navigator)
+                .id(row.id)
+        } else if navigator.selection.count > 1 {
+            Text("\(navigator.selection.count)")
+                .font(Typography.display(40, weight: .regular))
+                .foregroundStyle(.quaternary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// A short-lived message for a failed request, over the bottom of the window.
+struct ErrorBanner: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if let message = library.lastError {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                Text(message).lineLimit(2)
+                Button {
+                    library.lastError = nil
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Dismiss")
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.bottom, 18)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: message) {
+                try? await Task.sleep(for: .seconds(6))
+                if library.lastError == message {
+                    withAnimation { library.lastError = nil }
+                }
+            }
+        }
+    }
+}
+
+/// A failed load: one retry button; the reason is in its tooltip.
+struct RetryView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        Button(action: retry) {
+            Label("Retry", systemImage: "arrow.clockwise")
+        }
+        .help(message)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
