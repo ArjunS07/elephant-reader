@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+<head><title>New podcasts (Overcast format)</title></head>
+<body>
+<outline text="Podcasts" title="Podcasts">
+<outline type="rss" text="Conversations with Tyler" title="Conversations with Tyler" xmlUrl="https://rss.libsyn.com/shows/137081/destinations/850607.xml"/>
+<outline type="rss" text="EconTalk" title="EconTalk" xmlUrl="https://feeds.simplecast.com/wgl4xEgL"/>
+<outline type="rss" text="Acquired" title="Acquired" xmlUrl="https://feeds.transistor.fm/acquired"/>
+<outline type="rss" text="Revolutions (Mike Duncan)" title="Revolutions (Mike Duncan)" xmlUrl="https://rss.libsyn.com/shows/47475/destinations/159998.xml"/>
+<outline type="rss" text="Fall of Civilizations" title="Fall of Civilizations" xmlUrl="https://anchor.fm/s/101adcf44/podcast/rss"/>
+<outline type="rss" text="Search Engine (PJ Vogt)" title="Search Engine (PJ Vogt)" xmlUrl="https://rss.amperwave.net/v2/feed/audacynetwork/search-engine"/>
+<outline type="rss" text="Cautionary Tales (Tim Harford)" title="Cautionary Tales (Tim Harford)" xmlUrl="https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/c0ae8c6e-22f0-4e9b-ac1c-ae390037ac53/7f5a4714-6b10-4ccf-a424-ae390037ac70/podcast.rss"/>
+<outline type="rss" text="In Our Time: Philosophy (BBC)" title="In Our Time: Philosophy (BBC)" xmlUrl="https://podcasts.files.bbci.co.uk/p01f0vzr.rss"/>
+<outline type="rss" text="In Our Time: Science (BBC)" title="In Our Time: Science (BBC)" xmlUrl="https://podcasts.files.bbci.co.uk/p01gyd7j.rss"/>
+<outline type="rss" text="Oxide and Friends" title="Oxide and Friends" xmlUrl="https://feeds.transistor.fm/oxide-and-friends"/>
+<outline type="rss" text="Articles of Interest" title="Articles of Interest" xmlUrl="https://feed.articlesofinterest.club/"/>
+<outline type="rss" text="Mindscape (Sean Carroll)" title="Mindscape (Sean Carroll)" xmlUrl="https://rss.libsyn.com/shows/604590/destinations/5264190.xml"/>
+<outline type="rss" text="Planet Money" title="Planet Money" xmlUrl="https://feeds.npr.org/510289/podcast.xml"/>
+</outline>
+</body>
+</opml>
