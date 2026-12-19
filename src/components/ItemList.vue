@@ -33,7 +33,10 @@
 
       <div class="item-side">
         <time :datetime="eventTime(row)" :title="timeTitle(row)" class="item-time">{{ timeLabel(row) }}</time>
-        <div class="item-actions">
+        <div v-if="row.state.trashedAt" class="item-actions">
+          <button type="button" class="strong" @click="restoreItem(row.item.id)">Restore</button>
+        </div>
+        <div v-else class="item-actions">
           <!-- Read and Later are exclusive: read items offer the way back. -->
           <template v-if="row.state.readAt">
             <button type="button" class="strong" @click="$emit('later', row.item.id)">Move to Later</button>
@@ -58,6 +61,15 @@
           <a v-if="row.item.discussionUrl" :href="row.item.discussionUrl" target="_blank" rel="noopener noreferrer" aria-label="Discussion" title="Discussion" class="discussion-link">
             <svg viewBox="0 0 16 16"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
           </a>
+          <button
+            type="button"
+            class="trash-button"
+            aria-label="Move to Trash"
+            title="Move to Trash (#)"
+            @click="trashItem(row.item.id, row.item.title)"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4" /></svg>
+          </button>
         </div>
       </div>
     </li>
@@ -86,7 +98,7 @@ const emit = defineEmits<{
   unread: [id: string]
 }>()
 const router = useRouter()
-const { toggleFavorite, setNav } = useLibrary()
+const { toggleFavorite, trashItem, restoreItem, setNav } = useLibrary()
 const activeId = ref<string | null>(null)
 
 // The reader's next and previous follow this list as you see it.
@@ -179,6 +191,14 @@ function onKey(event: KeyboardEvent) {
   } else if (row && event.key === 'f') {
     event.preventDefault()
     toggleFavorite(row.item.id)
+  } else if (row && (event.key === '#' || event.key === 'Delete' || event.key === 'Backspace')) {
+    event.preventDefault()
+    // The row leaves the list, so the next one becomes active.
+    const index = props.rows.indexOf(row)
+    const next = props.rows[index + 1] ?? props.rows[index - 1]
+    if (row.state.trashedAt) restoreItem(row.item.id)
+    else trashItem(row.item.id, row.item.title)
+    activeId.value = next?.item.id ?? null
   }
 }
 

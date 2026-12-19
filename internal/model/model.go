@@ -68,6 +68,10 @@ type UserItemState struct {
 	// FavoritedAt is set while the item is a favorite. It is independent of
 	// Read and Later.
 	FavoritedAt *string `json:"favoritedAt"`
+	// TrashedAt is set while the item is in the trash. Trashed items are
+	// hidden from the feed, folders, Later, Read, Favorites and search, and
+	// stay in the database so a later sync does not bring them back.
+	TrashedAt *string `json:"trashedAt"`
 }
 
 type Highlight struct {

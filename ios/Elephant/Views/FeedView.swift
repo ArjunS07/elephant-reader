@@ -67,7 +67,7 @@ struct FeedView: View {
     private var list: some View {
         List {
             if let page {
-                ForEach(page.items) { row in
+                ForEach(page.items.filter { !library.state(for: $0).isTrashed }) { row in
                     ItemListRow(row: row, context: .feed)
                 }
                 dayFooter(page)

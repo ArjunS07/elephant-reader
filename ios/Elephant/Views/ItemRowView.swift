@@ -114,8 +114,9 @@ struct ItemRowView: View {
 
 /// A long-press menu and tap-to-open for a row, plus swipe actions in Later
 /// and Read like Instapaper's and Mail's (in the feed a sideways swipe
-/// changes the day, so feed rows have none). Read and Later
-/// are exclusive, so the actions offered depend on where the item is.
+/// changes the day, so feed rows have none; Move to Trash is in the
+/// long-press menu). Read and Later are exclusive, so the actions offered
+/// depend on where the item is.
 struct ItemRowActions: ViewModifier {
     let row: ItemRow
     let context: ListContext
@@ -139,6 +140,7 @@ struct ItemRowActions: ViewModifier {
                 case .later:
                     Button { library.markRead(row.id, from: row.state) } label: { Label("Read", systemImage: "checkmark") }
                         .tint(palette.accent)
+                case .read where state.isTrashed: EmptyView()
                 case .read:
                     Button { library.markUnread(row.id, from: row.state) } label: { Label("Unread", systemImage: "circle") }
                         .tint(palette.accent)
@@ -151,8 +153,13 @@ struct ItemRowActions: ViewModifier {
                     Button { library.removeLater(row.id, from: row.state) } label: { Label("Remove", systemImage: "bookmark.slash") }
                         .tint(palette.muted)
                     favoriteSwipe
+                    trashSwipe
+                case .read where state.isTrashed:
+                    Button { library.restore(row.id, from: row.state) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+                        .tint(palette.accent)
                 case .read:
                     favoriteSwipe
+                    trashSwipe
                     Button { library.saveLater(row.id, from: row.state) } label: { Label("Later", systemImage: "bookmark") }
                         .tint(palette.muted)
                 }
@@ -168,8 +175,16 @@ struct ItemRowActions: ViewModifier {
         .tint(Color(hex: 0xC28A32))
     }
 
+    private var trashSwipe: some View {
+        Button(role: .destructive) { library.trash(row.id, title: row.item.title, from: row.state) } label: {
+            Label("Trash", systemImage: "trash")
+        }
+    }
+
     @ViewBuilder private var menu: some View {
-        if state.isRead {
+        if state.isTrashed {
+            Button { library.restore(row.id, from: row.state) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+        } else if state.isRead {
             Button { library.saveLater(row.id, from: row.state) } label: { Label("Move to Later", systemImage: "bookmark") }
             Button { library.markUnread(row.id, from: row.state) } label: { Label("Mark Unread", systemImage: "circle") }
         } else if state.inLater {
@@ -197,6 +212,12 @@ struct ItemRowActions: ViewModifier {
         }
         if let raw = row.item.discussionUrl, let url = URL(string: raw) {
             Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
+        }
+        if !state.isTrashed {
+            Divider()
+            Button(role: .destructive) { library.trash(row.id, title: row.item.title, from: row.state) } label: {
+                Label("Move to Trash", systemImage: "trash")
+            }
         }
     }
 }

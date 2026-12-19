@@ -164,7 +164,7 @@ SELECT i.id, src.source_type, i.metadata_json, i.published_at, i.published_day,
   f.item_id IS NOT NULL,
   f.item_id IS NOT NULL AND (
     f.pinned_at IS NOT NULL OR st.read_at IS NOT NULL OR IFNULL(st.in_later, 0) = 1
-    OR st.favorited_at IS NOT NULL OR IFNULL(st.read_progress, 0) > 0
+    OR st.favorited_at IS NOT NULL OR st.trashed_at IS NOT NULL OR IFNULL(st.read_progress, 0) > 0
     OR EXISTS (SELECT 1 FROM highlights h WHERE h.item_id = i.id)
   )
 FROM items i

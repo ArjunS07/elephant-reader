@@ -63,11 +63,15 @@ struct ItemState: Codable, Hashable, Sendable {
     var readAt: String?
     var readProgress: Double
     var favoritedAt: String?
+    /// Set while the item is in the trash. Trashed items leave every list
+    /// but Trash. Optional so responses from an older server still decode.
+    var trashedAt: String?
 
-    static let empty = ItemState(inLater: false, savedAt: nil, readAt: nil, readProgress: 0, favoritedAt: nil)
+    static let empty = ItemState(inLater: false, savedAt: nil, readAt: nil, readProgress: 0, favoritedAt: nil, trashedAt: nil)
 
     var isRead: Bool { readAt != nil }
     var isFavorite: Bool { favoritedAt != nil }
+    var isTrashed: Bool { trashedAt != nil }
 }
 
 struct Highlight: Codable, Hashable, Identifiable, Sendable {
