@@ -48,9 +48,6 @@ struct SignInView: View {
             .buttonBorderShape(.roundedRectangle(radius: 6))
             .disabled(working || token.isEmpty)
 
-            Text("Use the server's ELEPHANT_API_TOKEN. It is kept in the Keychain on this device.")
-                .font(.footnote)
-                .foregroundStyle(palette.muted)
             Spacer()
             Spacer()
         }

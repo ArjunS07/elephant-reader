@@ -205,7 +205,7 @@ struct ShareView: View {
             status
 
             if !model.signedIn {
-                Text("Open elephant and sign in first.")
+                Text("Not signed in")
                     .font(.footnote)
                     .foregroundStyle(palette.danger)
             } else {

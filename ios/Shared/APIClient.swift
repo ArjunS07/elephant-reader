@@ -83,10 +83,10 @@ struct APIClient: Sendable {
         return try await get("v1/session")
     }
 
-    /// Mixed spreads sources and similar topics through the day, matching
-    /// the web feed's default order.
-    func feed(day: String?, folder: String?) async throws -> FeedPage {
-        var query: [URLQueryItem] = [URLQueryItem(name: "order", value: "mixed")]
+    /// order: "mixed" spreads sources and similar topics through the day
+    /// (the default, as on the web); "newest" is plain newest first.
+    func feed(day: String?, folder: String?, order: String = "mixed") async throws -> FeedPage {
+        var query: [URLQueryItem] = [URLQueryItem(name: "order", value: order == "newest" ? "newest" : "mixed")]
         if let day { query.append(URLQueryItem(name: "day", value: day)) }
         if let folder, folder != "All" { query.append(URLQueryItem(name: "folder", value: folder)) }
         return try await get("v1/feed", query: query)
