@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,7 +144,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 			field := stack[len(stack)-1]
 			switch field {
 			case "title":
-				if cur.Title == "" && !contains(stack, "media") {
+				if cur.Title == "" && !slices.Contains(stack, "media") {
 					cur.Title = text
 				}
 			case "creator", "author":
@@ -151,7 +152,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 					cur.Author = text
 				}
 			case "name":
-				if cur.Author == "" && contains(stack, "author") {
+				if cur.Author == "" && slices.Contains(stack, "author") {
 					cur.Author = text
 				}
 			case "pubdate", "published", "updated", "date":
@@ -161,7 +162,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 					}
 				}
 			case "guid", "id":
-				if cur.ID == "" && !contains(stack, "author") {
+				if cur.ID == "" && !slices.Contains(stack, "author") {
 					cur.ID = text
 					if cur.Link == "" && isHTTPURL(text) {
 						cur.Link = text
@@ -747,15 +748,6 @@ func attr(el xml.StartElement, name string) string {
 		}
 	}
 	return ""
-}
-
-func contains(stack []string, name string) bool {
-	for _, item := range stack {
-		if item == name {
-			return true
-		}
-	}
-	return false
 }
 
 func Emails(value string) []string {

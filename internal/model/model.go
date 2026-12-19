@@ -1,9 +1,19 @@
 package model
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 )
+
+// NewID is prefix plus 16 random hex characters.
+func NewID(prefix string) string {
+	buf := make([]byte, 8)
+	rand.Read(buf)
+	return prefix + hex.EncodeToString(buf)
+}
 
 type Source struct {
 	ID              string         `json:"id"`
@@ -224,12 +234,7 @@ func ByFormat(sourceType, folder string) (string, string, string) {
 }
 
 func ValidSourceType(v string) bool {
-	for _, t := range SourceTypes {
-		if t == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(SourceTypes, v)
 }
 
 func ValidOpenMode(v string) bool {

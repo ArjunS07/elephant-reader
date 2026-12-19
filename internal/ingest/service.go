@@ -1,8 +1,8 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -349,7 +349,7 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 		loc = s.Store.Loc
 	}
 	if strings.TrimSpace(input.ID) == "" {
-		input.ID = newID("item_")
+		input.ID = model.NewID("item_")
 	}
 	return db.PreparedItem{
 		Write: db.ItemWrite{
@@ -869,7 +869,7 @@ func fetchable(source model.Source) bool {
 
 func mergeMetadata(raw json.RawMessage, traction string, quotes []model.DiscussionQuote) (json.RawMessage, error) {
 	meta := map[string]any{}
-	if len(bytesTrim(raw)) > 0 {
+	if len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &meta); err != nil {
 			return nil, fmt.Errorf("metadata: %w", err)
 		}
@@ -886,23 +886,10 @@ func mergeMetadata(raw json.RawMessage, traction string, quotes []model.Discussi
 	return json.Marshal(meta)
 }
 
-func bytesTrim(raw json.RawMessage) []byte {
-	return []byte(strings.TrimSpace(string(raw)))
-}
-
 func hostOf(raw string) string {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Hostname() == "" {
 		return raw
 	}
 	return strings.TrimPrefix(parsed.Hostname(), "www.")
-}
-
-func newID(prefix string) string {
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		sum := sha256.Sum256([]byte(prefix + time.Now().UTC().Format(time.RFC3339Nano)))
-		return prefix + hex.EncodeToString(sum[:8])
-	}
-	return prefix + hex.EncodeToString(buf)
 }

@@ -42,9 +42,8 @@ type candidate struct {
 }
 
 // CapScore ranks the candidates for one rule and period; higher is better.
-// It is HN points as a percentile, then recency. The ranker's base score
-// replaces it once taste affinity exists.
-var CapScore = func(cands []candidate) []float64 {
+// It is HN points as a percentile, then recency.
+func CapScore(cands []candidate) []float64 {
 	n := len(cands)
 	quality := make([]float64, n)
 	var idx []int
@@ -106,18 +105,6 @@ func (s *Store) openSpans(period string, now time.Time) []span {
 		out = append(out, prev)
 	}
 	return out
-}
-
-func (s *Store) openStart(now time.Time) string {
-	start := ""
-	for _, period := range []string{"day", "week"} {
-		for _, sp := range s.openSpans(period, now) {
-			if start == "" || sp.start < start {
-				start = sp.start
-			}
-		}
-	}
-	return start
 }
 
 type rowsQuery interface {

@@ -46,10 +46,6 @@ type Options struct {
 	EmbedModel string
 }
 
-func New(store *db.Store, token string) http.Handler {
-	return NewOptions(store, Options{Token: token})
-}
-
 func NewOptions(store *db.Store, opt Options) http.Handler {
 	svc := opt.Service
 	if svc == nil {
@@ -77,7 +73,6 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("DELETE /v1/session", s.deleteSession)
 	mux.HandleFunc("POST /v1/ingest", s.ingest)
 	mux.HandleFunc("GET /v1/feed", s.feed)
-	mux.HandleFunc("GET /v1/calendar", s.calendar)
 	mux.HandleFunc("GET /v1/later", s.later)
 	mux.HandleFunc("GET /v1/read", s.read)
 	mux.HandleFunc("GET /v1/items/{id}", s.item)
@@ -206,18 +201,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Counts:   counts,
 		Items:    items,
 	})
-}
-
-func (s *Server) calendar(w http.ResponseWriter, r *http.Request) {
-	counts, err := s.Store.Counts(r.URL.Query().Get("folder"), r.URL.Query().Get("sourceId"))
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	if counts == nil {
-		counts = map[string]int{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"counts": counts})
 }
 
 func (s *Server) later(w http.ResponseWriter, r *http.Request) {
@@ -388,7 +371,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.ID == "" {
-		body.ID = "hl_" + time.Now().UTC().Format("20060102150405.000000000")
+		body.ID = model.NewID("hl_")
 	}
 	if body.Color == "" {
 		body.Color = "amber"
@@ -596,7 +579,6 @@ func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
 		EmailAlias      *string        `json:"emailAlias"`
 		Enabled         *bool          `json:"enabled"`
 		Config          map[string]any `json:"config"`
-		GenerateAlias   bool           `json:"generateAlias"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -620,25 +602,6 @@ func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
 		Enabled:         body.Enabled,
 		Config:          body.Config,
 		HasConfig:       body.Config != nil,
-	}
-	if body.GenerateAlias {
-		current, err := s.Store.GetSource(r.PathValue("id"))
-		if err != nil {
-			writeStoreError(w, err)
-			return
-		}
-		if current.SourceType != "newsletter" {
-			writeError(w, http.StatusBadRequest, "alias is for newsletter sources")
-			return
-		}
-		alias := ingest.NewsletterAlias(current.Name, func(alias string) bool {
-			if strings.EqualFold(alias, current.EmailAlias) {
-				return false
-			}
-			taken, err := s.Store.AliasTaken(alias)
-			return err == nil && taken
-		})
-		patch.EmailAlias = &alias
 	}
 	source, err := s.Store.PatchSource(r.PathValue("id"), patch)
 	if err != nil {
@@ -746,10 +709,10 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.FontFamily = *body.FontFamily
 	}
 	if body.FontSize != nil {
-		current.FontSize = clamp(*body.FontSize, 15, 26)
+		current.FontSize = min(max(*body.FontSize, 15), 26)
 	}
 	if body.LineHeight != nil {
-		current.LineHeight = roundStep(clamp(*body.LineHeight, 1.5, 1.85), 0.05)
+		current.LineHeight = roundStep(min(max(*body.LineHeight, 1.5), 1.85), 0.05)
 	}
 	if body.ColumnWidth != nil {
 		if !model.ValidWidth(*body.ColumnWidth) {
@@ -759,7 +722,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.ColumnWidth = *body.ColumnWidth
 	}
 	if body.LetterSpacing != nil {
-		current.LetterSpacing = roundStep(clamp(*body.LetterSpacing, -0.02, 0.08), 0.01)
+		current.LetterSpacing = roundStep(min(max(*body.LetterSpacing, -0.02), 0.08), 0.01)
 	}
 	if body.Align != nil {
 		if !model.ValidAlign(*body.Align) {
@@ -918,16 +881,6 @@ func atoiDefault(v string, fallback int) int {
 		return fallback
 	}
 	return n
-}
-
-func clamp(v, min, max float64) float64 {
-	if v < min {
-		return min
-	}
-	if v > max {
-		return max
-	}
-	return v
 }
 
 func roundStep(v, step float64) float64 {

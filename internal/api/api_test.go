@@ -250,19 +250,6 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	if feed.Day != "2026-11-24" || len(feed.Items) != 0 || feed.NextDay == nil || *feed.NextDay != "2026-11-26" {
 		t.Fatalf("empty paper day %+v", feed)
 	}
-	res = do(t, server, http.MethodGet, "/v1/calendar?folder=Podcasts", auth, nil)
-	var calendar struct {
-		Counts map[string]int `json:"counts"`
-	}
-	decode(t, res, &calendar)
-	if calendar.Counts["2026-11-24"] != 1 || calendar.Counts["2026-11-26"] != 0 {
-		t.Fatalf("podcast calendar %+v", calendar.Counts)
-	}
-	res = do(t, server, http.MethodGet, "/v1/calendar", auth, nil)
-	decode(t, res, &calendar)
-	if calendar.Counts["2026-11-26"] != 2 || calendar.Counts["2026-11-24"] != 1 {
-		t.Fatalf("all calendar %+v", calendar.Counts)
-	}
 
 	paper := ingested.Items[0]
 	res = do(t, server, http.MethodGet, "/v1/read?q=friction&scope=all", auth, nil)

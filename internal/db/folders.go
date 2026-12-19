@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"elephant/internal/model"
-	"github.com/google/uuid"
 )
 
 // InboxID is the id of the folder that replaces the old "All" feed.
@@ -151,7 +150,7 @@ func (s *Store) CreateFolder(name string) (model.Folder, error) {
 	if err != nil {
 		return model.Folder{}, err
 	}
-	id := "fld_" + uuid.NewString()[:8]
+	id := model.NewID("fld_")
 	now := Now()
 	if _, err := s.SQL.Exec(`
 INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at)
@@ -242,7 +241,7 @@ func topicFolderTx(tx *sql.Tx, topic, now string) (string, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
-	id = "fld_" + uuid.NewString()[:8]
+	id = model.NewID("fld_")
 	_, err = tx.Exec(`
 INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at)
 VALUES (?, ?, (SELECT IFNULL(MAX(position), 0) + 1 FROM folders), 0, ?, ?)`, id, name, now, now)
@@ -258,7 +257,7 @@ func fileSourceTx(tx *sql.Tx, sourceID, topic, now string) error {
 	}
 	if _, err := tx.Exec(`
 INSERT OR IGNORE INTO folder_rules (id, folder_id, match, match_value, cap_count, cap_period, created_at, updated_at)
-VALUES (?, ?, 'source', ?, NULL, 'day', ?, ?)`, "rule_"+uuid.NewString()[:8], folderID, sourceID, now, now); err != nil {
+VALUES (?, ?, 'source', ?, NULL, 'day', ?, ?)`, model.NewID("rule_"), folderID, sourceID, now, now); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`
