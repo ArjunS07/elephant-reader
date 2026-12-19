@@ -486,12 +486,6 @@ func (s *Store) InsertItem(item ItemWrite, initial *model.InitialState) (model.I
 	return results[0].Item, nil
 }
 
-// UpdateItem rewrites an item through the same upsert as ingest.
-func (s *Store) UpdateItem(id string, item ItemWrite, initial *model.InitialState) (model.Item, error) {
-	item.ID = id
-	return s.InsertItem(item, initial)
-}
-
 func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
 	write := item.Write
 	if strings.TrimSpace(string(write.Metadata)) == "" {

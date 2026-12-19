@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -40,10 +39,6 @@ type FeedLimit struct {
 	MinItems  int
 	NotBefore time.Time
 	FirstSync bool
-}
-
-func ParseFeed(data []byte) ([]FeedEntry, error) {
-	return ParseFeedReader(bytes.NewReader(data), FeedLimit{})
 }
 
 func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
