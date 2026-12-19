@@ -16,7 +16,7 @@ export function onUnauthorized(listener: () => void): () => void {
   return () => window.removeEventListener(UNAUTHORIZED, listener)
 }
 
-export interface SessionStatus {
+interface SessionStatus {
   authenticated: boolean
   authRequired: boolean
 }
@@ -157,7 +157,7 @@ export function syncSource(id: string): Promise<{ synced: number; notModified: n
   return request(`/v1/sources/${id}/sync`, { method: 'POST' })
 }
 
-export interface SyncStatus {
+interface SyncStatus {
   running: boolean
   total: number
   completed: number
@@ -166,12 +166,23 @@ export interface SyncStatus {
 }
 
 // Starts a background sync of every source and returns its status.
-export function syncAll(): Promise<SyncStatus> {
+function syncAll(): Promise<SyncStatus> {
   return request('/v1/sync', { method: 'POST' })
 }
 
-export function syncStatus(): Promise<SyncStatus> {
+function syncStatus(): Promise<SyncStatus> {
   return request('/v1/sync/status')
+}
+
+// Starts a sync of every source and polls until the server finishes it.
+export async function syncAllAndWait(onProgress?: (status: SyncStatus) => void): Promise<SyncStatus> {
+  let status = await syncAll()
+  while (status.running) {
+    onProgress?.(status)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    status = await syncStatus()
+  }
+  return status
 }
 
 export function importSources(file: File): Promise<{ added: number; skipped: number; total: number }> {

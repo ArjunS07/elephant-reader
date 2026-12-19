@@ -1,18 +1,12 @@
 import MarkdownIt from 'markdown-it'
 import { isHttpUrl, safeUrl } from './format.ts'
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 // Stored content is CommonMark with GFM tables and strikethrough, produced by
 // internal/content. Raw HTML inside it is shown as text, never rendered.
 // typographer stays off: it is the source of markdown-it's known DoS issues.
 const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
+
+export const escapeHtml = md.utils.escapeHtml
 
 interface RenderEnv {
   // Whether each open link rendered an <a>, so its close tag can match.
@@ -116,7 +110,7 @@ md.renderer.rules.table_close = () => '</table></div>\n'
 // bullet instead, which CommonMark also reads as a new list. Mirrors tidy()
 // in internal/content.
 const END_MARKER = '<!--THE END-->'
-export function tidyMarkdown(source: string): string {
+function tidyMarkdown(source: string): string {
   if (!source.includes(END_MARKER)) return source
   let alter = false
   let previous = false

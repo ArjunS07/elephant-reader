@@ -42,7 +42,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { dayKey, formatDayHeading } from '../lib/format.ts'
+import { formatDayHeading } from '../lib/format.ts'
 
 const props = defineProps<{
   day: string
@@ -74,7 +74,7 @@ const calendarDays = computed(() => {
   const start = 1 - first.getUTCDay()
   return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(Date.UTC(year, month - 1, start + index))
-    const key = dayKey(date.toISOString())
+    const key = date.toISOString().slice(0, 10)
     const itemCount = props.counts[key] ?? 0
     const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' }).format(date)
     return {

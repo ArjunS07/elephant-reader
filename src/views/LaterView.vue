@@ -13,10 +13,6 @@
       from="later"
       show-progress
       :loading="loading"
-      @later="saveLater"
-      @remove-later="removeLater"
-      @read="markRead"
-      @unread="markUnread"
     />
   </main>
 </template>
@@ -29,7 +25,7 @@ import { warmOffline } from '../lib/offline.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
-const { listCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const { listCache, stateFor, rememberStates } = useLibrary()
 const loaded = ref<RowModel[]>(listCache.get('later') ?? [])
 const loading = ref(!loaded.value.length)
 const error = ref('')

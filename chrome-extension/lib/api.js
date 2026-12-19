@@ -48,8 +48,6 @@ export async function request(path, { method = 'GET', body, settings } = {}) {
   const headers = { Accept: 'application/json' }
   if (config.token) headers.Authorization = `Bearer ${config.token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   let response
   try {
     response = await fetch(config.server + path, {
@@ -58,12 +56,10 @@ export async function request(path, { method = 'GET', body, settings } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'omit',
       cache: 'no-store',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     })
   } catch {
     throw new ApiError(0, `Couldn't reach ${new URL(config.server).host}.`, 'network')
-  } finally {
-    clearTimeout(timer)
   }
   if (response.status === 204) return undefined
   const text = await response.text()

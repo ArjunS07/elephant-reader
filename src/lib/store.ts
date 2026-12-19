@@ -27,7 +27,7 @@ const dirtyHighlights = new Set<string>()
 const noteTimers: Record<string, number> = {}
 const pendingHighlightPatches: Record<string, Partial<Pick<Highlight, 'note' | 'color'>>> = {}
 // The item trashed last, for the Undo bar. Cleared after a few seconds.
-export interface TrashedNotice { id: string; title: string }
+interface TrashedNotice { id: string; title: string }
 const lastTrashed = ref<TrashedNotice | null>(null)
 let trashTimer = 0
 let initialized = false
