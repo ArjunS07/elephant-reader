@@ -133,6 +133,7 @@ import { articleHtml } from '../lib/article.ts'
 import { hostname, isHttpUrl, openAction, originalUrl, safeUrl } from '../lib/format.ts'
 import { anchorFromRoot, applyHighlights, layoutNotes } from '../lib/highlight.ts'
 import { quotesOf, tractionOf } from '../lib/quotes.ts'
+import { followFootnote, placeAt, placeDrift, type Place } from '../lib/reader-dom.ts'
 import { useLibrary, type NavEntry, type NavList } from '../lib/store.ts'
 import type { HighlightColor } from '../types.ts'
 
@@ -281,35 +282,18 @@ function renderArticle() {
 
 // ---- Reading position -----------------------------------------------------
 
-// Fonts swapping in, images loading, the window resizing, rotating a phone,
-// or changing the text size all reflow the article. Keep the paragraph you
-// were reading where it was on screen, rather than the same pixel offset,
-// which lands somewhere else entirely. Same as the iOS reader.
-const PLACE_Y = 120
 const BLOCKS = 'p, li, blockquote, h2, h3, h4, h5, h6, pre, figure, img, table, hr, .table-scroll'
-let place: { block: Element; within: number } | null = null
+let place: Place | null = null
 let adjusting = false
 
 function remember() {
-  const root = prose.value
-  if (!root) return
-  if (window.scrollY < 40) {
-    place = null
-    return
-  }
-  const box = root.getBoundingClientRect()
-  const hit = document.elementFromPoint(box.left + Math.min(24, box.width / 2), PLACE_Y)
-  const block = hit?.closest(BLOCKS)
-  if (!block || !root.contains(block)) return
-  const rect = block.getBoundingClientRect()
-  place = { block, within: rect.height > 0 ? (PLACE_Y - rect.top) / rect.height : 0 }
+  if (prose.value) place = placeAt(prose.value, BLOCKS, place)
 }
 
+// Keep the paragraph being read on screen across reflows (see reader-dom.ts).
 function keepPlace() {
-  if (!place || !place.block.isConnected) return
-  const rect = place.block.getBoundingClientRect()
-  const drift = rect.top + place.within * rect.height - PLACE_Y
-  if (Math.abs(drift) < 1) return
+  const drift = placeDrift(place)
+  if (!drift) return
   adjusting = true
   window.scrollBy(0, drift)
   requestAnimationFrame(() => { adjusting = false })
@@ -527,44 +511,9 @@ function focusFirstNote(event: MouseEvent) {
 
 // ---- Footnotes and images -------------------------------------------------
 
-const SUPERSCRIPT_DIGITS: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' }
-
-// Where a footnote link goes. Converted articles mark the target with
-// data-anchor. Older ones don't: a numbered link goes to that item of the
-// last numbered list (where footnotes live), and a back link to the
-// reference with the same number.
-function fragmentTarget(link: HTMLElement): HTMLElement | null {
-  const root = prose.value
-  const fragment = link.dataset.fragment
-  if (!root || !fragment) return null
-  const marked = root.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(fragment)}"]`)
-  if (marked) return marked
-  const text = [...(link.textContent ?? '').trim()].map((c) => SUPERSCRIPT_DIGITS[c] ?? c).join('').replace(/[[\]]/g, '')
-  const number = Number(text)
-  if (Number.isInteger(number) && number > 0) {
-    const lists = root.querySelectorAll('ol')
-    return lists[lists.length - 1]?.querySelectorAll<HTMLElement>(':scope > li')[number - 1] ?? null
-  }
-  const owner = link.closest('li')
-  const lists = owner?.parentElement ? [...owner.parentElement.children] : []
-  const index = owner ? lists.indexOf(owner) + 1 : 0
-  if (index > 0) {
-    return [...root.querySelectorAll<HTMLElement>('a.fragment-link')].find((candidate) => {
-      const label = [...(candidate.textContent ?? '').trim()].map((c) => SUPERSCRIPT_DIGITS[c] ?? c).join('').replace(/[[\]]/g, '')
-      return label === String(index) && !candidate.closest('li')?.isSameNode(owner)
-    }) ?? null
-  }
-  return null
-}
-
 function followFragment(link: HTMLElement) {
-  const found = fragmentTarget(link)
-  if (!found) return
-  const block = found.closest<HTMLElement>('li, p, h2, h3, h4, h5, h6, blockquote, td') ?? found
-  block.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
-  block.classList.remove('jumped-to')
-  void block.offsetWidth
-  block.classList.add('jumped-to')
+  const block = prose.value && followFootnote(prose.value, link)
+  if (!block) return
   // Keyboard and screen reader users land there too.
   const focusable = block.matches('a') ? block : block.querySelector<HTMLElement>('a.fragment-link') ?? null
   focusable?.focus({ preventScroll: true })

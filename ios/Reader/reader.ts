@@ -8,6 +8,7 @@ import { articleHtml } from '../../src/lib/article.ts'
 import { safeUrl } from '../../src/lib/format.ts'
 import { escapeHtml } from '../../src/lib/markdown.ts'
 import { quotesOf, tractionOf } from '../../src/lib/quotes.ts'
+import { followFootnote, placeAt, placeDrift, type Place } from '../../src/lib/reader-dom.ts'
 import type { Highlight, Item, Source, UserItemState } from '../../src/types.ts'
 
 interface RenderInput {
@@ -29,6 +30,7 @@ type Message =
   | { type: 'tapHighlight'; id: string }
   | { type: 'selection'; active: boolean }
   | { type: 'direction'; up: boolean; atTop: boolean }
+  | { type: 'tap' }
 
 declare global {
   interface Window {
@@ -111,29 +113,16 @@ function markNotes() {
 // image loading above you reflows the article. Keep the paragraph you were
 // reading where it was, instead of the same pixel offset (which lands
 // somewhere else entirely).
-const PLACE_Y = 120
 const blocks = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, figure, img, table, hr'
-let place: { block: Element; within: number } | null = null
+let place: Place | null = null
 
 function remember() {
-  if (!prose) return
-  if (window.scrollY < 40) {
-    place = null
-    return
-  }
-  const box = prose.getBoundingClientRect()
-  const hit = document.elementFromPoint(box.left + Math.min(24, box.width / 2), PLACE_Y)
-  const block = hit?.closest(blocks)
-  if (!block || !prose.contains(block)) return
-  const rect = block.getBoundingClientRect()
-  place = { block, within: rect.height > 0 ? (PLACE_Y - rect.top) / rect.height : 0 }
+  if (prose) place = placeAt(prose, blocks, place)
 }
 
 function restore() {
-  if (!place || !place.block.isConnected) return
-  const rect = place.block.getBoundingClientRect()
-  const drift = rect.top + place.within * rect.height - PLACE_Y
-  if (Math.abs(drift) < 1) return
+  const drift = placeDrift(place)
+  if (!drift) return
   window.scrollBy(0, drift)
   // Not a scroll by the reader: don't show or hide the bars for it.
   lastY = window.scrollY
@@ -214,36 +203,12 @@ window.addEventListener('scroll', () => {
   }, 100)
 }, { passive: true })
 
-const SUPERSCRIPT_DIGITS: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' }
-
-// Footnote links jump within the article (see src/views/ItemView.vue for
-// the web reader's version): to the element marked with data-anchor, or,
-// for articles converted before anchors, to that item of the last
-// numbered list.
-function followFragment(link: HTMLElement) {
-  if (!prose) return
-  const fragment = link.dataset.fragment ?? ''
-  let found = prose.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(fragment)}"]`)
-  if (!found) {
-    const number = Number([...(link.textContent ?? '').trim()].map((c) => SUPERSCRIPT_DIGITS[c] ?? c).join('').replace(/[[\]]/g, ''))
-    const lists = prose.querySelectorAll('ol')
-    if (Number.isInteger(number) && number > 0) found = lists[lists.length - 1]?.querySelectorAll<HTMLElement>(':scope > li')[number - 1] ?? null
-  }
-  const block = found?.closest<HTMLElement>('li, p, h2, h3, h4, h5, h6, blockquote, td') ?? found
-  if (!block) return
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-  block.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
-  block.classList.remove('jumped-to')
-  void block.offsetWidth
-  block.classList.add('jumped-to')
-}
-
 document.addEventListener('click', (event) => {
   const target = event.target as HTMLElement | null
   const fragment = target?.closest<HTMLElement>('a.fragment-link')
   if (fragment) {
     event.preventDefault()
-    followFragment(fragment)
+    if (prose) followFootnote(prose, fragment)
     return
   }
   const edit = target?.closest<HTMLElement>('.margin-note-edit')
