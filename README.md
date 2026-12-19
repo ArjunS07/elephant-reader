@@ -1,5 +1,7 @@
 # elephant
 
+_As a hobbyist project, this codebase is entirely written for agents and by agents. The documentation below, too, is agent-written. Ask me irl if you want to learn more about this project_!
+
 A reading client for papers, newsletters, RSS, and the links you meant to finish. The interface is a Vue 3 + Vite app. The API and SQLite database are a Go server.
 
 ## Run locally
