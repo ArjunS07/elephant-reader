@@ -53,12 +53,26 @@ func (s *Server) mixed(items []model.ItemRow) ([]model.ItemRow, error) {
 			Vec:         vecs[row.Item.ID],
 		}
 	}
+	params := rank.Defaults()
+	params.ShareScale = map[string]float64{}
+	for _, row := range items {
+		// HN posts far more than anything else and is read least, so it gets
+		// a smaller share of the top. Its best stories still rise by points.
+		if row.Source.SourceType == "hn" {
+			params.ShareScale[row.Source.ID] = hnShareScale
+		}
+	}
 	out := make([]model.ItemRow, 0, len(items))
-	for _, i := range rank.Order(cands, rank.Defaults()) {
+	for _, i := range rank.Order(cands, params) {
 		out = append(out, items[i])
 	}
 	return out, nil
 }
+
+// hnShareScale shrinks HN's target share of the slots. At 0.4, a day that
+// is half HN shows HN in about a quarter of the top slots, and the rest of
+// its stories toward the end.
+const hnShareScale = 0.4
 
 // hnQuality is each HN item's points percentile among the day's HN items,
 // and -1 (no signal) for everything else.

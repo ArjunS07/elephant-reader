@@ -37,6 +37,10 @@ type Params struct {
 	Window  int     // W: how many placed items the penalties look back over
 	// SourceWeight adds a per-source preference to the base score.
 	SourceWeight map[string]float64
+	// ShareScale scales a source's target share of the slots (default 1).
+	// Below 1 the source gets fewer of the top slots and its remaining
+	// items sink toward the end; nothing is dropped.
+	ShareScale map[string]float64
 }
 
 // Defaults are hand-set starting values, used until tuning replaces them.
@@ -56,8 +60,19 @@ func Order(items []Candidate, p Params) []int {
 	base := baseScores(items, p)
 	sims := similarities(items)
 	share := map[string]float64{}
+	var total float64
 	for _, item := range items {
-		share[item.SourceID] += 1 / float64(n)
+		w := 1.0
+		if scale, ok := p.ShareScale[item.SourceID]; ok {
+			w = scale
+		}
+		share[item.SourceID] += w
+		total += w
+	}
+	for src := range share {
+		if total > 0 {
+			share[src] /= total
+		}
 	}
 	placedBy := map[string]int{}
 	placed := make([]int, 0, n)
