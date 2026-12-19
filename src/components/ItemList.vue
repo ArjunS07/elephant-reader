@@ -13,7 +13,6 @@
         v-bind="itemLink(row)"
         class="item-copy"
         @focus="activeId = row.item.id"
-        @click="openedExternally(row)"
       >
         <span class="item-title">
           {{ row.item.title }}
@@ -67,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { auxiliaryParts, formatDate, openAction, readPercent } from '../lib/format.ts'
 import { labLine } from '../lib/quotes.ts'
@@ -87,8 +86,11 @@ const emit = defineEmits<{
   unread: [id: string]
 }>()
 const router = useRouter()
-const { toggleFavorite } = useLibrary()
+const { toggleFavorite, setNav } = useLibrary()
 const activeId = ref<string | null>(null)
+
+// The reader's next and previous follow this list as you see it.
+watch(() => props.rows, (rows) => setNav(props.from, rows), { immediate: true })
 
 function itemLink(row: RowModel) {
   if (row.item.openMode === 'reader') {
@@ -130,14 +132,7 @@ function openRow(row: RowModel) {
     void router.push({ name: 'item', params: { id: row.item.id }, query: { from: props.from } })
   } else {
     openAction(row.item.actionUrl)
-    openedExternally(row)
   }
-}
-
-// Opening a link post in a new tab is reading it, as a reader marks an
-// article read when you finish it.
-function openedExternally(row: RowModel) {
-  if (row.item.openMode !== 'reader' && !row.state.readAt) emit('read', row.item.id)
 }
 
 function emitLater(row: RowModel) {
@@ -175,7 +170,6 @@ function onKey(event: KeyboardEvent) {
   } else if (row && event.key === 'o') {
     event.preventDefault()
     openAction(row.item.actionUrl)
-    openedExternally(row)
   } else if (row && event.key === 's') {
     event.preventDefault()
     emitLater(row)

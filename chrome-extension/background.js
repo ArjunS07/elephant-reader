@@ -67,9 +67,12 @@ function ingestBody(page, mode) {
   if (page.author) body.author = page.author
   if (page.excerpt) body.excerpt = page.excerpt.slice(0, 600)
   if (reader) body.contentHtml = page.html
-  // The server keeps Read and Later apart: saving to Later clears read, and
-  // Read now takes the page out of Later.
-  body.initialState = mode === 'later' ? { inLater: true } : { readAt: new Date().toISOString() }
+  // The server keeps Read and Later apart: saving to Later clears read.
+  // Read now on an article goes to Later too and opens the reader, which
+  // marks it read once you reach the end, so a page you stop halfway through
+  // is still waiting for you. A page saved as a link opens on its site,
+  // where elephant can't tell, so it counts as read straight away.
+  body.initialState = mode === 'later' || reader ? { inLater: true } : { readAt: new Date().toISOString() }
   return body
 }
 

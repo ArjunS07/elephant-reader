@@ -1,0 +1,13 @@
+{
+  "name": "elephant",
+  "short_name": "elephant",
+  "start_url": "/feed",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f2e2",
+  "theme_color": "#f8f2e2",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

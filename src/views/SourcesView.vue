@@ -5,6 +5,11 @@
       <div class="toolbar-actions">
         <button type="button" class="button secondary" @click="adding = !adding">{{ adding ? 'Cancel' : 'Add source' }}</button>
         <button type="button" class="button secondary" @click="fileInput?.click()">Import</button>
+        <template v-if="exporting">
+          <a class="button secondary" href="/v1/sources/export?format=opml" download @click="exporting = false">OPML</a>
+          <a class="button secondary" href="/v1/sources/export?format=json" download @click="exporting = false">JSON</a>
+        </template>
+        <button v-else type="button" class="button secondary" title="Download your sources as OPML or JSON" @click="exporting = true">Export</button>
         <button type="button" class="button secondary" :disabled="busy === 'all'" @click="runSync()">{{ busy === 'all' ? 'Syncing…' : 'Sync all' }}</button>
         <input ref="fileInput" type="file" hidden accept=".csv,.opml,.xml,text/csv,text/xml,application/xml" @change="onFile" />
       </div>
@@ -83,6 +88,7 @@ const { sources, ready, reloadSources, toggleSource } = useLibrary()
 const tab = ref('All')
 const query = ref('')
 const adding = ref(false)
+const exporting = ref(false)
 const name = ref('')
 const feedUrl = ref('')
 const kind = ref<typeof addTypes[number]['id']>('RSS')

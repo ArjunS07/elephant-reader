@@ -27,6 +27,39 @@ func TestFromHTML(t *testing.T) {
 			absent:   []string{"para.One", "TwoAfter"},
 		},
 		{
+			name:     "adjacent lists stay apart without a visible marker",
+			html:     `<ul><li>a</li></ul><ul><li>b</li></ul><ol><li>c</li></ol><ol><li>d</li></ol>`,
+			markdown: []string{"- a", "* b", "1. c", "1) d"},
+			absent:   []string{"THE END", "<!--"},
+		},
+		{
+			name:     "superscript and subscript read as such",
+			html:     `<p>E = mc<sup>2</sup>, H<sub>2</sub>O, the 5<sup>th</sup>.</p>`,
+			markdown: []string{"mc²", "H₂O", "5th"},
+		},
+		{
+			name:     "footnotes link within the page",
+			html:     `<p>Claim<sup id="fnref1"><a href="#fn1">1</a></sup>.</p><ol><li id="fn1">Source. <a href="https://ex.com/posts/page#fnref1">↩</a></li></ol>`,
+			markdown: []string{`[¹](#fn1 "id:fnref1")`, `[↩](#fnref1 "id:fn1")`},
+			absent:   []string{"https://ex.com/posts/page#"},
+		},
+		{
+			name:     "embeds become links",
+			html:     `<p>Watch:</p><iframe src="https://www.youtube.com/embed/abc123"></iframe><iframe src="https://ad.doubleclick.net/x"></iframe>`,
+			markdown: []string{"[▶ Video on YouTube](https://www.youtube.com/watch?v=abc123)"},
+			absent:   []string{"doubleclick"},
+		},
+		{
+			name:     "images keep their size and lazy source",
+			html:     `<img src="data:image/gif;base64,R0" data-src="/a.png" width="800" height="450" alt="A">`,
+			markdown: []string{`![A](https://ex.com/a.png "size:800x450")`},
+		},
+		{
+			name:     "details summary reads as a lead-in",
+			html:     `<details><summary>Spoiler</summary><p>Hidden.</p></details>`,
+			markdown: []string{"**Spoiler**\n\nHidden."},
+		},
+		{
 			name:     "ordered list",
 			html:     `<ol><li>Step one</li><li>Step two</li></ol>`,
 			markdown: []string{"1. Step one", "2. Step two"},

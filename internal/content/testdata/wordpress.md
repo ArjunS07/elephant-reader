@@ -4,7 +4,7 @@ Last week I rewrote our *build* pipeline. Here is what changed.
 
 The old setup took 14 minutes per run & failed about once a day.
 
-![Build times before and after](https://example.com/wp-content/uploads/2026/11/graph.png)
+![Build times before and after](https://example.com/wp-content/uploads/2026/11/graph.png "size:1024x576")
 
 *Build times, in minutes*
 

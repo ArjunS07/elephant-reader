@@ -39,6 +39,10 @@ ELEPHANT_API_TOKEN=... node scripts/import-instapaper.mjs instapaper-export.csv 
 
 YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast sources that open in Overcast. Other OPML outlines become RSS sources. A feed URL that already exists is skipped.
 
+## Reading offline and fonts
+
+The reading fonts are served from `public/fonts` (the server's CSP allows no third-party styles or fonts). `node scripts/fetch-fonts.mjs` downloads fresh copies from Google Fonts. In production a service worker (`public/sw.js`) keeps the app shell, the fonts, and every article you open readable offline, and the Later queue's articles download in the background when the browser is idle. Signing out clears them.
+
 ## Deploy on Fly.io
 
 The app is one shared-cpu-1x Machine with 256 MB of RAM and 256 MB of swap in `lax`, a 1 GB volume at `/data`, and machines that stop when idle (`min_machines_running = 0`). `GOMEMLIMIT` is `180MiB` and `kill_timeout` is 15s so a deploy can drain in-flight requests. That stays inside the $5/mo Free allowance. The Fly app name is `elephant-reader-arjun`. Deploy with a single Machine so the SQLite file on `elephant_data` is not split across hosts:
@@ -69,6 +73,12 @@ go build ./...
 npm run build
 ```
 
+## Feed order
+
+The feed has two orders, switched with **Mixed / Newest** in the feed header (remembered per browser). Newest is plain time order. Mixed (`GET /v1/feed?order=mixed`) spreads the day out so one busy source, such as Hacker News, doesn't fill the top in long runs. `internal/rank` builds the list one slot at a time: each item scores on recency, HN points (as a percentile within the day), and a pull toward its source's share of the day, minus penalties for being similar to the last few items or sharing their source. Nothing is hidden, and a single-source view stays newest first.
+
+Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in `item_embeddings` after each sync, newest items first, at most 2,000 per sync, within `ELEPHANT_EMBED_MONTHLY_TOKENS`. Until every item in a day has one, that day uses TF-IDF vectors computed on the fly.
+
 ## Chrome extension
 
 `chrome-extension/` sends the current page to elephant, to read later or to read now. Load it unpacked from `chrome://extensions`, then enter the server URL and `ELEPHANT_API_TOKEN` on its settings page. It uses `POST /v1/ingest` with the bearer token and needs no server changes or CORS setting. Details are in `chrome-extension/README.md`.
@@ -86,14 +96,17 @@ npm run build
 | `ELEPHANT_SYNC_INTERVAL` | `30m` | How stale feeds may get before the running server syncs them. A Go duration, at least `5m` |
 | `ELEPHANT_SYNC_ON_START` | on | Set to `0` to turn off background syncing: the startup catch-up and the periodic check |
 | `STATIC_DIR` | `dist` | Built frontend. Missing directory still serves the API |
+| `VOYAGE_API_KEY` | unset | Turns on item embeddings (Voyage `voyage-4-lite`, 512 dimensions) for the Mixed feed order. Unset, Mixed uses TF-IDF instead |
+| `ELEPHANT_EMBED_MONTHLY_TOKENS` | `20000000` | Most tokens sent to the embeddings API per calendar month (UTC). 20M is about $0.40 at $0.02 per 1M; the feed uses well under 1M |
 
 ## Layout
 
 - `cmd/elephant` starts `serve`, `seed`, or `sync`
-- `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync
+- `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync. Folders are feeds: `folder_rules` send a source, or every source of a type, into a folder, and `item_folders` stores which items each folder holds. Inbox starts with a rule for every type, so it matches the old All feed. A rule can cap a folder at N items a day or a week: after each sync (and after `/v1/ingest`) the best-scoring items fill the open day or week, items already shown (`POST /v1/folders/{id}/seen`) or acted on keep their place, and a period is frozen 6 hours after it ends
 - `internal/api` is the `/v1` HTTP API and the SPA fallback
 - `internal/ingest` upserts items, parses feeds, and accepts newsletter mail
 - `internal/content` converts article HTML to the stored markdown (CommonMark with tables) for feeds, newsletters, the extension, and imports. Fixtures and expected output are in `internal/content/testdata`; after a deliberate change run `go test ./internal/content -update` and review the diff
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
 - `src/api.ts` is the only frontend call into `/v1`
 - `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`
+- `ios` is the native iOS app and its share extension. See `ios/README.md`

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -357,6 +358,11 @@ func TestPreferencesAndInbound(t *testing.T) {
 	if prefs.Theme != "dark" || prefs.ColumnWidth != "cozy" || prefs.Align != "center" {
 		t.Fatalf("patched %+v", prefs)
 	}
+	res = do(t, server, http.MethodPatch, "/v1/preferences", "", map[string]any{"letterSpacing": 0.5})
+	decode(t, res, &prefs)
+	if math.Abs(prefs.LetterSpacing-0.08) > 1e-9 || prefs.Theme != "dark" {
+		t.Fatalf("letter spacing clamped %+v", prefs)
+	}
 	res = do(t, server, http.MethodPost, "/v1/sources", "", map[string]any{
 		"name": "Import AI", "sourceType": "newsletter", "folder": "Newsletters",
 	})
@@ -617,4 +623,133 @@ func TestIngestReplaceScopeDeletesOrphans(t *testing.T) {
 	if _, _, _, _, err := store.GetItem(hnID); err != nil {
 		t.Fatalf("hn gone: %v", err)
 	}
+}
+
+func TestFoldersAndInboxFeed(t *testing.T) {
+	server, _ := newServer(t, "secret")
+	defer server.Close()
+	auth := "secret"
+	res := do(t, server, http.MethodGet, "/v1/folders", auth, nil)
+	var listed struct {
+		Folders []model.Folder `json:"folders"`
+	}
+	decode(t, res, &listed)
+	if len(listed.Folders) != 1 || listed.Folders[0].ID != db.InboxID || !listed.Folders[0].IsInbox {
+		t.Fatalf("folders %+v", listed.Folders)
+	}
+
+	res = do(t, server, http.MethodPost, "/v1/sources", auth, map[string]any{"id": "src_blog", "name": "Blog", "sourceType": "rss", "folder": "RSS"})
+	res.Body.Close()
+	res = do(t, server, http.MethodPost, "/v1/ingest", auth, map[string]any{"items": []map[string]any{
+		{"sourceId": "src_blog", "externalId": "a", "canonicalUrl": "https://example.com/a", "title": "A post", "publishedAt": "2026-12-17T18:00:00Z", "contentMarkdown": "Long **body**"},
+	}})
+	res.Body.Close()
+
+	res = do(t, server, http.MethodGet, "/v1/feed?folder="+db.InboxID, auth, nil)
+	var feed model.Feed
+	decode(t, res, &feed)
+	if feed.Day != "2026-12-17" || len(feed.Items) != 1 || feed.Counts["2026-12-17"] != 1 {
+		t.Fatalf("inbox feed %+v", feed)
+	}
+	if feed.Items[0].Item.ContentMarkdown != "" {
+		t.Fatal("feed row carries the article body")
+	}
+	res = do(t, server, http.MethodGet, "/v1/feed?folder=fld_missing", auth, nil)
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown folder %d", res.StatusCode)
+	}
+}
+
+func TestFolderEndpointsAndFeedETag(t *testing.T) {
+	server, _ := newServer(t, "secret")
+	defer server.Close()
+	auth := "secret"
+	res := do(t, server, http.MethodPost, "/v1/folders", auth, map[string]any{"name": "Reading"})
+	var folder model.Folder
+	decode(t, res, &folder)
+	if folder.ID == "" || folder.Name != "Reading" {
+		t.Fatalf("created %+v", folder)
+	}
+	res = do(t, server, http.MethodPost, "/v1/sources", auth, map[string]any{"id": "src_blog", "name": "Blog", "sourceType": "rss", "folder": "RSS"})
+	res.Body.Close()
+	res = do(t, server, http.MethodPut, "/v1/folders/"+folder.ID+"/rules", auth, map[string]any{"rules": []map[string]any{
+		{"match": "source", "value": "src_blog", "capCount": 1, "capPeriod": "day"},
+	}})
+	var rules struct {
+		Rules []model.FolderRule `json:"rules"`
+	}
+	decode(t, res, &rules)
+	if len(rules.Rules) != 1 || rules.Rules[0].CapCount == nil || *rules.Rules[0].CapCount != 1 {
+		t.Fatalf("rules %+v", rules)
+	}
+	res = do(t, server, http.MethodPut, "/v1/folders/"+folder.ID+"/rules", auth, map[string]any{"rules": []map[string]any{{"match": "source", "value": "src_missing"}}})
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad rule %d", res.StatusCode)
+	}
+
+	// Items sent by the API are capped right away: one of two gets in today.
+	today := time.Now().In(mustLoc(t)).Format("2006-01-02")
+	res = do(t, server, http.MethodPost, "/v1/ingest", auth, map[string]any{"items": []map[string]any{
+		{"sourceId": "src_blog", "externalId": "a", "canonicalUrl": "https://example.com/a", "title": "A", "publishedAt": time.Now().UTC().Format(time.RFC3339)},
+		{"sourceId": "src_blog", "externalId": "b", "canonicalUrl": "https://example.com/b", "title": "B", "publishedAt": time.Now().UTC().Format(time.RFC3339)},
+	}})
+	res.Body.Close()
+	res = do(t, server, http.MethodGet, "/v1/feed?folder="+folder.ID+"&day="+today, auth, nil)
+	etag := res.Header.Get("ETag")
+	var feed model.Feed
+	decode(t, res, &feed)
+	if len(feed.Items) != 1 || etag == "" {
+		t.Fatalf("capped feed %d items, etag %q", len(feed.Items), etag)
+	}
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/v1/feed?folder="+folder.ID+"&day="+today, nil)
+	req.Header.Set("Authorization", "Bearer "+auth)
+	req.Header.Set("If-None-Match", etag)
+	again, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Body.Close()
+	if again.StatusCode != http.StatusNotModified {
+		t.Fatalf("revalidate %d", again.StatusCode)
+	}
+
+	res = do(t, server, http.MethodPost, "/v1/folders/"+folder.ID+"/seen", auth, map[string]any{"ids": []string{feed.Items[0].Item.ID}})
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("seen %d", res.StatusCode)
+	}
+	res = do(t, server, http.MethodPost, "/v1/folders/"+folder.ID+"/preview", auth, map[string]any{"rules": []map[string]any{{"match": "type", "value": "rss"}}})
+	var preview struct {
+		Days map[string]int `json:"days"`
+	}
+	decode(t, res, &preview)
+	if len(preview.Days) != 14 {
+		t.Fatalf("preview %+v", preview)
+	}
+	res = do(t, server, http.MethodPatch, "/v1/folders/"+folder.ID, auth, map[string]any{"name": "Reading list"})
+	decode(t, res, &folder)
+	if folder.Name != "Reading list" {
+		t.Fatalf("rename %+v", folder)
+	}
+	res = do(t, server, http.MethodDelete, "/v1/folders/"+db.InboxID, auth, nil)
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("delete inbox %d", res.StatusCode)
+	}
+	res = do(t, server, http.MethodDelete, "/v1/folders/"+folder.ID, auth, nil)
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete %d", res.StatusCode)
+	}
+}
+
+func mustLoc(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
 }

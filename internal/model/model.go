@@ -89,7 +89,30 @@ type Preferences struct {
 	LineHeight  float64 `json:"lineHeight"`
 	ColumnWidth string  `json:"columnWidth"`
 	Align       string  `json:"align"`
-	UpdatedAt   string  `json:"updatedAt"`
+	// LetterSpacing is extra tracking in the reader, in em.
+	LetterSpacing float64 `json:"letterSpacing"`
+	UpdatedAt     string  `json:"updatedAt"`
+}
+
+// Folder is a feed. Its items are the ones its rules admitted.
+type Folder struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Position  int    `json:"position"`
+	IsInbox   bool   `json:"isInbox"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// FolderRule sends one source (Match "source", Value a source id) or every
+// source of a type (Match "type", Value a source type) into a folder. A nil
+// CapCount means no cap and 0 excludes. A type rule's cap is shared by the
+// whole type, and a source rule overrides its type rule.
+type FolderRule struct {
+	Match     string `json:"match"`
+	Value     string `json:"value"`
+	CapCount  *int   `json:"capCount"`
+	CapPeriod string `json:"capPeriod,omitempty"`
 }
 
 type ItemRow struct {
@@ -142,13 +165,16 @@ type IngestResult struct {
 	Created bool `json:"created"`
 }
 
+// SourceTypes lists every source type, in the order the schema CHECK names them.
+var SourceTypes = []string{"rss", "newsletter", "youtube", "hn", "papers", "podcast", "snapshot", "manual"}
+
 func ValidSourceType(v string) bool {
-	switch v {
-	case "rss", "newsletter", "youtube", "hn", "papers", "podcast", "snapshot", "manual":
-		return true
-	default:
-		return false
+	for _, t := range SourceTypes {
+		if t == v {
+			return true
+		}
 	}
+	return false
 }
 
 func ValidOpenMode(v string) bool {
@@ -164,8 +190,10 @@ func ValidQueue(v string) bool {
 	return v == "feed" || v == "later"
 }
 
+// ValidTheme accepts the three themes and "auto", which follows the device's
+// light or dark appearance.
 func ValidTheme(v string) bool {
-	return v == "light" || v == "warm" || v == "dark"
+	return v == "light" || v == "warm" || v == "dark" || v == "auto"
 }
 
 func ValidFont(v string) bool {

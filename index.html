@@ -2,17 +2,20 @@
 <html lang="en" data-theme="warm" data-font="inter" data-align="left">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f8f2e2" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="elephant" />
     <title>elephant</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;1,400&family=Bitter:ital,wght@0,400;0,600;0,700;1,400&family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Served from this origin (scripts/fetch-fonts.mjs): the CSP allows no
+         third-party styles or fonts, and they keep working offline. -->
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <script src="/boot.js"></script>
   </head>
   <body>
     <div id="app"></div>

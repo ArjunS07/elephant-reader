@@ -1,4 +1,4 @@
-import type { FeedResponse, Highlight, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
+import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
   status: number
@@ -48,13 +48,49 @@ export function createSession(passphrase: string): Promise<SessionStatus> {
   return request('/v1/session', { method: 'POST', body: JSON.stringify({ passphrase }) })
 }
 
-export function feed(query: { day?: string; folder?: string; sourceId?: string }): Promise<FeedResponse> {
+export type FeedOrder = 'mixed' | 'newest'
+
+export function feed(query: { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }): Promise<FeedResponse> {
   const params = new URLSearchParams()
   if (query.day) params.set('day', query.day)
+  if (query.order === 'mixed') params.set('order', 'mixed')
   if (query.folder && query.folder !== 'All') params.set('folder', query.folder)
   if (query.sourceId) params.set('sourceId', query.sourceId)
   const suffix = params.size ? `?${params}` : ''
   return request(`/v1/feed${suffix}`)
+}
+
+export function folders(): Promise<Folder[]> {
+  return request<{ folders: Folder[] }>('/v1/folders').then((body) => body.folders)
+}
+
+export function createFolder(name: string): Promise<Folder> {
+  return request('/v1/folders', { method: 'POST', body: JSON.stringify({ name }) })
+}
+
+export function patchFolder(id: string, patch: { name?: string; position?: number }): Promise<Folder> {
+  return request(`/v1/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) })
+}
+
+export function deleteFolder(id: string): Promise<void> {
+  return request(`/v1/folders/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function folderRules(id: string): Promise<FolderRule[]> {
+  return request<{ rules: FolderRule[] }>(`/v1/folders/${encodeURIComponent(id)}/rules`).then((body) => body.rules)
+}
+
+export function putFolderRules(id: string, rules: FolderRule[]): Promise<FolderRule[]> {
+  return request<{ rules: FolderRule[] }>(`/v1/folders/${encodeURIComponent(id)}/rules`, { method: 'PUT', body: JSON.stringify({ rules }) }).then((body) => body.rules)
+}
+
+export function previewFolder(id: string, rules: FolderRule[]): Promise<FolderPreview> {
+  return request(`/v1/folders/${encodeURIComponent(id)}/preview`, { method: 'POST', body: JSON.stringify({ rules }) })
+}
+
+// Pins items a folder has shown, so a cap never takes them back.
+export function markSeen(id: string, ids: string[]): Promise<void> {
+  return request(`/v1/folders/${encodeURIComponent(id)}/seen`, { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
 export function later(): Promise<RowModel[]> {
@@ -81,10 +117,6 @@ export interface ItemDetail {
 
 export function item(id: string): Promise<ItemDetail> {
   return request(`/v1/items/${id}`)
-}
-
-export function markItemsRead(ids: string[]): Promise<{ states: Record<string, UserItemState> }> {
-  return request('/v1/items/read', { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
 export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean }

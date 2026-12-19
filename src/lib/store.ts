@@ -1,16 +1,27 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
-import type { FeedResponse, Highlight, Source, UserItemState, UserPreferences } from '../types.ts'
-import { applyPrefs, defaultPrefs, sanitizePrefs } from './preferences.ts'
+import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
 
 const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null }
 
-const prefs = ref<UserPreferences>({ ...defaultPrefs })
+const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
+const folders = ref<Folder[]>([])
+// The folder the feed showed last, so Back from an article opened by link returns to it.
+const lastFolder = ref('')
 const ready = ref(false)
 const states = reactive<Record<string, UserItemState>>({})
 const highlights = reactive<Record<string, Highlight[]>>({})
 const feedCache = reactive(new Map<string, FeedResponse>())
+// Later and Read keep their last result across visits, like feedCache, so
+// coming back from an article shows the list at once and at your place.
+const listCache = reactive(new Map<string, RowModel[]>())
+// The list you opened an article from, in the order you saw it, for the
+// reader's next and previous.
+export interface NavEntry { id: string; title: string; openMode: OpenMode }
+export type NavList = 'feed' | 'later' | 'read'
+const navLists = reactive<Record<NavList, NavEntry[]>>({ feed: [], later: [], read: [] })
 const dirtyStates = new Set<string>()
 const dirtyHighlights = new Set<string>()
 const noteTimers: Record<string, number> = {}
@@ -21,12 +32,25 @@ let preferenceRevision = 0
 
 applyPrefs(prefs.value)
 
+// The last preferences this browser saw, so the first paint already uses
+// them; the server's copy replaces them once it loads.
+function savedPrefs(): UserPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (raw) return sanitizePrefs(JSON.parse(raw))
+  } catch {
+    // Fall through to the defaults.
+  }
+  return { ...defaultPrefs }
+}
+
 async function initialize() {
   if (initialized) return
   initialized = true
-  const results = await Promise.allSettled([api.preferences(), api.sources()])
+  const results = await Promise.allSettled([api.preferences(), api.sources(), api.folders()])
   const prefResult = results[0]
   const sourceResult = results[1]
+  if (results[2].status === 'fulfilled') folders.value = results[2].value
   if (prefResult.status === 'fulfilled') {
     prefs.value = sanitizePrefs(prefResult.value)
     applyPrefs(prefs.value)
@@ -75,21 +99,6 @@ function updateState(
 // Read and Later are exclusive; the server enforces the same rule.
 function markRead(id: string) {
   updateState(id, { readAt: new Date().toISOString(), inLater: false, savedAt: null }, { readAt: new Date().toISOString() })
-}
-
-// Marks every listed item read in one request, for "Mark all read".
-function markAllRead(ids: string[]) {
-  if (!ids.length) return
-  const readAt = new Date().toISOString()
-  const previous = new Map(ids.map((id) => [id, states[id] ?? EMPTY]))
-  for (const id of ids) {
-    states[id] = { ...previous.get(id)!, readAt, inLater: false, savedAt: null }
-    dirtyStates.add(id)
-  }
-  api.markItemsRead(ids)
-    .then(({ states: saved }) => { for (const [id, state] of Object.entries(saved)) states[id] = state })
-    .catch(() => { for (const [id, state] of previous) states[id] = state })
-    .finally(() => { for (const id of ids) dirtyStates.delete(id) })
 }
 
 function toggleFavorite(id: string) {
@@ -194,6 +203,10 @@ async function reloadSources() {
   sources.value = await api.sources()
 }
 
+async function reloadFolders() {
+  folders.value = await api.folders()
+}
+
 async function toggleSource(id: string) {
   const source = sources.value.find((entry) => entry.id === id)
   if (!source) return
@@ -201,19 +214,28 @@ async function toggleSource(id: string) {
   sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
 }
 
+function setNav(list: NavList, rows: RowModel[]) {
+  navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
+}
+
 export function useLibrary() {
   void initialize()
   return {
     prefs,
     sources,
+    folders,
+    lastFolder,
+    reloadFolders,
     ready,
     states,
     highlights,
     feedCache,
+    listCache,
+    navLists,
+    setNav,
     rememberStates,
     stateFor,
     markRead,
-    markAllRead,
     markUnread,
     toggleFavorite,
     saveLater,

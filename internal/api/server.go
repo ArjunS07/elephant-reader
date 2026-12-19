@@ -24,6 +24,7 @@ type Server struct {
 	Token      string
 	Passphrase string
 	CORSOrigin string
+	EmbedModel string
 	macKey     []byte
 	limiter    *rateLimiter
 }
@@ -40,6 +41,9 @@ type Options struct {
 	// Nil creates one. HTTPClient, when set, replaces that service's client
 	// so tests can fetch loopback URLs the SSRF dialer refuses.
 	Service *ingest.Service
+	// EmbedModel names the stored item vectors the feed ranker uses. Empty
+	// means none: the ranker computes TF-IDF vectors instead.
+	EmbedModel string
 }
 
 func New(store *db.Store, token string) http.Handler {
@@ -60,6 +64,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 		Token:      opt.Token,
 		Passphrase: opt.Passphrase,
 		CORSOrigin: strings.TrimSpace(opt.CORSOrigin),
+		EmbedModel: opt.EmbedModel,
 		limiter:    newRateLimiter(sessionAttemptLimit, sessionAttemptWindow),
 	}
 	if secret := s.loginSecret(); secret != "" {
@@ -81,7 +86,16 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("POST /v1/items/{id}/highlights", s.addHighlight)
 	mux.HandleFunc("PATCH /v1/highlights/{id}", s.patchHighlight)
 	mux.HandleFunc("DELETE /v1/highlights/{id}", s.deleteHighlight)
+	mux.HandleFunc("GET /v1/folders", s.listFolders)
+	mux.HandleFunc("POST /v1/folders", s.createFolder)
+	mux.HandleFunc("PATCH /v1/folders/{id}", s.patchFolder)
+	mux.HandleFunc("DELETE /v1/folders/{id}", s.deleteFolder)
+	mux.HandleFunc("GET /v1/folders/{id}/rules", s.folderRules)
+	mux.HandleFunc("PUT /v1/folders/{id}/rules", s.putFolderRules)
+	mux.HandleFunc("POST /v1/folders/{id}/preview", s.previewFolder)
+	mux.HandleFunc("POST /v1/folders/{id}/seen", s.folderSeen)
 	mux.HandleFunc("GET /v1/sources", s.listSources)
+	mux.HandleFunc("GET /v1/sources/export", s.exportSources)
 	mux.HandleFunc("POST /v1/sources/import", s.importSources)
 	mux.HandleFunc("POST /v1/sources", s.createSource)
 	mux.HandleFunc("PATCH /v1/sources/{id}", s.patchSource)
@@ -141,6 +155,11 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	folder := r.URL.Query().Get("folder")
 	sourceID := r.URL.Query().Get("sourceId")
 	day := strings.TrimSpace(r.URL.Query().Get("day"))
+	order := r.URL.Query().Get("order")
+	if order != "" && order != "newest" && order != "mixed" {
+		writeError(w, http.StatusBadRequest, "order must be newest or mixed")
+		return
+	}
 	counts, err := s.Store.Counts(folder, sourceID)
 	if err != nil {
 		writeStoreError(w, err)
@@ -160,6 +179,14 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 			writeStoreError(w, err)
 			return
 		}
+		// One source is already one stream; mixing only reorders by time.
+		if order == "mixed" && sourceID == "" {
+			items, err = s.mixed(items)
+			if err != nil {
+				writeStoreError(w, err)
+				return
+			}
+		}
 	}
 	prev, next := db.NeighborDays(days, day)
 	var earliestPtr, latestPtr *string
@@ -170,7 +197,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	if counts == nil {
 		counts = map[string]int{}
 	}
-	writeJSON(w, http.StatusOK, model.Feed{
+	writeJSONCached(w, r, model.Feed{
 		Day:      day,
 		PrevDay:  prev,
 		NextDay:  next,
@@ -674,12 +701,13 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Theme       *string  `json:"theme"`
-		FontFamily  *string  `json:"fontFamily"`
-		FontSize    *float64 `json:"fontSize"`
-		LineHeight  *float64 `json:"lineHeight"`
-		ColumnWidth *string  `json:"columnWidth"`
-		Align       *string  `json:"align"`
+		Theme         *string  `json:"theme"`
+		FontFamily    *string  `json:"fontFamily"`
+		FontSize      *float64 `json:"fontSize"`
+		LineHeight    *float64 `json:"lineHeight"`
+		ColumnWidth   *string  `json:"columnWidth"`
+		Align         *string  `json:"align"`
+		LetterSpacing *float64 `json:"letterSpacing"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -700,7 +728,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.FontFamily = *body.FontFamily
 	}
 	if body.FontSize != nil {
-		current.FontSize = clamp(*body.FontSize, 15, 20)
+		current.FontSize = clamp(*body.FontSize, 15, 26)
 	}
 	if body.LineHeight != nil {
 		current.LineHeight = roundStep(clamp(*body.LineHeight, 1.5, 1.85), 0.05)
@@ -711,6 +739,9 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		current.ColumnWidth = *body.ColumnWidth
+	}
+	if body.LetterSpacing != nil {
+		current.LetterSpacing = roundStep(clamp(*body.LetterSpacing, -0.02, 0.08), 0.01)
 	}
 	if body.Align != nil {
 		if !model.ValidAlign(*body.Align) {
@@ -760,12 +791,21 @@ func WithStatic(api http.Handler, dir string) http.Handler {
 }
 
 func setStaticCache(w http.ResponseWriter, requestPath, target string) {
-	if filepath.Base(target) == "index.html" {
-		w.Header().Set("Cache-Control", "no-cache")
-		return
+	switch filepath.Ext(target) {
+	// Not in Go's built-in table, and the Alpine image has no mime.types.
+	case ".woff2":
+		w.Header().Set("Content-Type", "font/woff2")
+	case ".webmanifest":
+		w.Header().Set("Content-Type", "application/manifest+json")
 	}
-	if strings.HasPrefix(requestPath, "/assets/") {
+	switch {
+	// The service worker and the page that registers it must update promptly.
+	case filepath.Base(target) == "index.html" || filepath.Base(target) == "sw.js":
+		w.Header().Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(requestPath, "/assets/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	case strings.HasPrefix(requestPath, "/fonts/"):
+		w.Header().Set("Cache-Control", "public, max-age=2592000")
 	}
 }
 

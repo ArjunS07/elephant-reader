@@ -183,12 +183,13 @@ func TestMigrateRelaxesFontCheck(t *testing.T) {
 		t.Fatalf("preferences not kept: %+v", prefs)
 	}
 	prefs.FontFamily = "bitter"
+	prefs.Theme = "auto"
 	saved, err := store.SavePreferences(prefs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.FontFamily != "bitter" {
-		t.Fatalf("font %q", saved.FontFamily)
+	if saved.FontFamily != "bitter" || saved.Theme != "auto" {
+		t.Fatalf("font %q theme %q", saved.FontFamily, saved.Theme)
 	}
 	if n := countQuery(t, store, `SELECT COUNT(*) FROM user_preferences`); n != 1 {
 		t.Fatalf("rows %d", n)
