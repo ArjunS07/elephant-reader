@@ -3,7 +3,7 @@ import * as api from '../api.ts'
 import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
 import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
 
-const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null }
+const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null, trashedAt: null }
 
 const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
@@ -26,6 +26,10 @@ const dirtyStates = new Set<string>()
 const dirtyHighlights = new Set<string>()
 const noteTimers: Record<string, number> = {}
 const pendingHighlightPatches: Record<string, Partial<Pick<Highlight, 'note' | 'color'>>> = {}
+// The item trashed last, for the Undo bar. Cleared after a few seconds.
+export interface TrashedNotice { id: string; title: string }
+const lastTrashed = ref<TrashedNotice | null>(null)
+let trashTimer = 0
 let initialized = false
 let preferenceTimer = 0
 let preferenceRevision = 0
@@ -111,9 +115,29 @@ function markUnread(id: string) {
   updateState(id, { readAt: null })
 }
 
+// Saving to Later also takes an item out of the trash; the server does the same.
 function saveLater(id: string) {
   const current = states[id] ?? EMPTY
-  updateState(id, { inLater: true, savedAt: current.savedAt ?? new Date().toISOString(), readAt: null }, { inLater: true, readAt: null })
+  updateState(id, { inLater: true, savedAt: current.savedAt ?? new Date().toISOString(), readAt: null, trashedAt: null }, { inLater: true, readAt: null })
+}
+
+// Trashing hides an item everywhere but Trash. The rest of its state stays,
+// so restoring it puts it back where it was, Later included.
+function trashItem(id: string, title = '') {
+  updateState(id, { trashedAt: new Date().toISOString() }, { trash: true })
+  lastTrashed.value = { id, title }
+  window.clearTimeout(trashTimer)
+  trashTimer = window.setTimeout(() => { lastTrashed.value = null }, 6000)
+}
+
+function restoreItem(id: string) {
+  if (lastTrashed.value?.id === id) dismissTrashed()
+  updateState(id, { trashedAt: null }, { trash: false })
+}
+
+function dismissTrashed() {
+  window.clearTimeout(trashTimer)
+  lastTrashed.value = null
 }
 
 function removeLater(id: string) {
@@ -218,6 +242,12 @@ function setNav(list: NavList, rows: RowModel[]) {
   navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
 }
 
+// The Undo bar's state, without loading the library: the app shell uses it
+// before sign-in.
+export function useTrashNotice() {
+  return { lastTrashed, restoreItem, dismissTrashed }
+}
+
 export function useLibrary() {
   void initialize()
   return {
@@ -240,6 +270,10 @@ export function useLibrary() {
     toggleFavorite,
     saveLater,
     removeLater,
+    trashItem,
+    restoreItem,
+    lastTrashed,
+    dismissTrashed,
     setProgress,
     hydrateHighlights,
     addHighlight,

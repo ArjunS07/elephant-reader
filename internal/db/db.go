@@ -58,6 +58,7 @@ func (s *Store) Migrate() error {
 		{"items", "content_hash", "TEXT"},
 		{"highlights", "color", "TEXT NOT NULL DEFAULT 'amber'"},
 		{"user_item_state", "favorited_at", "TEXT"},
+		{"user_item_state", "trashed_at", "TEXT"},
 		{"user_preferences", "letter_spacing", "REAL NOT NULL DEFAULT 0"},
 		{"items", "url_key", "TEXT"},
 	} {
@@ -70,6 +71,9 @@ func (s *Store) Migrate() error {
 	}
 	// Partial, so it holds only favorites. Created after the column exists.
 	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS state_favorited ON user_item_state(favorited_at) WHERE favorited_at IS NOT NULL`); err != nil {
+		return err
+	}
+	if _, err := s.SQL.Exec(`CREATE INDEX IF NOT EXISTS state_trashed ON user_item_state(trashed_at) WHERE trashed_at IS NOT NULL`); err != nil {
 		return err
 	}
 	// Existing databases created a global UNIQUE index on items.canonical_url.

@@ -7,8 +7,10 @@ struct LaterView: View {
     @State private var rows: [ItemRow] = []
     @State private var loaded = false
 
-    /// Items leave the list as soon as they are read or removed.
-    private var visible: [ItemRow] { rows.filter { library.state(for: $0).inLater } }
+    /// Items leave the list as soon as they are read, removed or trashed.
+    private var visible: [ItemRow] {
+        rows.filter { let state = library.state(for: $0); return state.inLater && !state.isTrashed }
+    }
 
     var body: some View {
         List {
@@ -93,13 +95,21 @@ struct ReadView: View {
     @State private var scope: APIClient.ReadScope = .read
     @State private var loaded = false
 
+    /// Trash shows trashed items until they are restored; every other scope
+    /// drops an item as soon as it is trashed.
+    private var visible: [ItemRow] {
+        rows.filter { library.state(for: $0).isTrashed == (scope == .trash) }
+    }
+
+    private static let chips: [(String, APIClient.ReadScope)] = [("All Read", .read), ("Favorites", .favorites), ("Trash", .trash)]
+
     var body: some View {
         List {
-            ForEach(rows) { row in
+            ForEach(visible) { row in
                 ItemListRow(row: row, context: .read)
             }
-            if loaded && rows.isEmpty {
-                Text(query.isEmpty ? "Nothing here yet." : "No matches.")
+            if loaded && visible.isEmpty {
+                Text(query.isEmpty ? (scope == .trash ? "Trash is empty." : "Nothing here yet.") : "No matches.")
                     .font(.subheadline)
                     .foregroundStyle(palette.secondary)
                     .frame(maxWidth: .infinity)
@@ -111,7 +121,8 @@ struct ReadView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
-        .scrollsToTop(on: .read, firstID: rows.first?.id)
+        .scrollsToTop(on: .read, firstID: visible.first?.id)
+        .animation(.snappy(duration: 0.2), value: visible.map(\.id))
         .navigationTitle("Read")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -119,18 +130,19 @@ struct ReadView: View {
                 // The feed's chips rather than a system segmented control,
                 // so filters look the same everywhere.
                 VStack(spacing: 0) {
-                    FolderFilter(folders: ["All Read", "Favorites"], selection: Binding(
-                        get: { scope == .favorites ? "Favorites" : "All Read" },
-                        set: { scope = $0 == "Favorites" ? .favorites : .read }))
+                    FolderFilter(folders: Self.chips.map { $0.0 }, selection: Binding(
+                        get: { Self.chips.first { $0.1 == scope }?.0 ?? "All Read" },
+                        set: { name in scope = Self.chips.first { $0.0 == name }?.1 ?? .read }))
                     Rectangle().fill(palette.border).frame(height: 0.5)
                 }
             }
         }
-        .searchable(text: $query, prompt: scope == .favorites ? "Search favorites" : "Search")
+        .searchable(text: $query, prompt: scope == .favorites ? "Search favorites" : scope == .trash ? "Search trash" : "Search")
         .searchScopes($scope, activation: .onSearchPresentation) {
             Text("Read").tag(APIClient.ReadScope.read)
             Text("Everything").tag(APIClient.ReadScope.all)
             Text("Favorites").tag(APIClient.ReadScope.favorites)
+            Text("Trash").tag(APIClient.ReadScope.trash)
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

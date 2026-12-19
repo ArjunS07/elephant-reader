@@ -27,7 +27,7 @@ SELECT
   i.content_markdown, i.plain_text, i.excerpt, i.metadata_json, i.created_at, i.updated_at,
   src.id, src.name, src.source_type, src.folder, src.default_open_mode, src.default_queue,
   src.feed_url, src.email_alias, src.config_json, src.enabled, src.last_fetched_at, src.etag, src.last_modified, src.last_error, src.last_status, src.created_at, src.updated_at,
-  IFNULL(st.in_later, 0), st.saved_at, st.read_at, IFNULL(st.read_progress, 0), st.favorited_at,
+  IFNULL(st.in_later, 0), st.saved_at, st.read_at, IFNULL(st.read_progress, 0), st.favorited_at, st.trashed_at,
   (SELECT COUNT(*) FROM highlights h WHERE h.item_id = i.id)
 FROM items i
 JOIN sources src ON src.id = i.source_id
@@ -720,6 +720,10 @@ type StatePatch struct {
 	// Favorite sets or clears the favorite. Favoriting again keeps the
 	// original time.
 	Favorite *bool
+	// Trash moves the item to the trash or restores it. The rest of its
+	// state is kept, so a restored item returns to Later if it was there.
+	// Saving it to Later restores it.
+	Trash *bool
 }
 
 func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, error) {
@@ -736,10 +740,10 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 			return err
 		}
 		var inLater int
-		var saved, read, favorited sql.NullString
+		var saved, read, favorited, trashed sql.NullString
 		var progress float64
-		if err := tx.QueryRow(`SELECT in_later, saved_at, read_at, read_progress, favorited_at FROM user_item_state WHERE item_id = ?`, id).
-			Scan(&inLater, &saved, &read, &progress, &favorited); err != nil {
+		if err := tx.QueryRow(`SELECT in_later, saved_at, read_at, read_progress, favorited_at, trashed_at FROM user_item_state WHERE item_id = ?`, id).
+			Scan(&inLater, &saved, &read, &progress, &favorited, &trashed); err != nil {
 			return err
 		}
 		if patch.Favorite != nil {
@@ -763,15 +767,25 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 		if patch.ReadAtSet {
 			read = nullablePtr(patch.ReadAt)
 		}
+		if patch.InLater != nil && *patch.InLater {
+			trashed = sql.NullString{}
+		}
+		if patch.Trash != nil {
+			if !*patch.Trash {
+				trashed = sql.NullString{}
+			} else if !trashed.Valid {
+				trashed = sql.NullString{String: now, Valid: true}
+			}
+		}
 		laterWins := patch.InLater != nil && *patch.InLater && !(patch.ReadAtSet && patch.ReadAt != nil && *patch.ReadAt != "")
 		settleShelf(&inLater, &saved, &read, laterWins)
 		if patch.ProgressSet {
 			progress = clampProgress(patch.ReadProgress)
 		}
 		_, err := tx.Exec(`
-UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, read_progress = ?, favorited_at = ?, updated_at = ?
+UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, read_progress = ?, favorited_at = ?, trashed_at = ?, updated_at = ?
 WHERE item_id = ?
-`, inLater, saved, read, progress, favorited, now, id)
+`, inLater, saved, read, progress, favorited, trashed, now, id)
 		return err
 	})
 	if err != nil {
@@ -940,6 +954,7 @@ func (s *Store) Counts(folder, sourceID string) (map[string]int, error) {
 SELECT i.published_day, COUNT(*)
 FROM items i
 JOIN sources src ON src.id = i.source_id
+LEFT JOIN user_item_state st ON st.item_id = i.id
 `+join+where+`
 GROUP BY i.published_day
 ORDER BY i.published_day
@@ -975,7 +990,7 @@ func (s *Store) DayItems(day, folder, sourceID string) ([]model.ItemRow, error) 
 
 func (s *Store) Later() ([]model.ItemRow, error) {
 	rows, err := s.SQL.Query(listSelect + `
-WHERE src.enabled = 1 AND st.in_later = 1 AND st.read_at IS NULL
+WHERE src.enabled = 1 AND st.in_later = 1 AND st.read_at IS NULL AND st.trashed_at IS NULL
 ORDER BY st.saved_at DESC, i.id DESC
 `)
 	if err != nil {
@@ -987,7 +1002,7 @@ ORDER BY st.saved_at DESC, i.id DESC
 // Search returns every matching item, read or unread. Read searches read items only.
 func (s *Store) Search(match string, limit, offset int) ([]model.ItemRow, error) {
 	limit, offset = clampPage(limit, offset)
-	query := listSelect + ` WHERE 1 = 1`
+	query := listSelect + ` WHERE st.trashed_at IS NULL`
 	var args []any
 	if match != "" {
 		query += ` AND i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)`
@@ -1003,12 +1018,17 @@ func (s *Store) Search(match string, limit, offset int) ([]model.ItemRow, error)
 }
 
 func (s *Store) Read(match string, limit, offset int) ([]model.ItemRow, error) {
-	return s.shelf(` WHERE st.read_at IS NOT NULL`, `st.read_at`, match, limit, offset)
+	return s.shelf(` WHERE st.read_at IS NOT NULL AND st.trashed_at IS NULL`, `st.read_at`, match, limit, offset)
 }
 
 // Favorites returns favorited items, read or not, newest favorite first.
 func (s *Store) Favorites(match string, limit, offset int) ([]model.ItemRow, error) {
-	return s.shelf(` WHERE st.favorited_at IS NOT NULL`, `st.favorited_at`, match, limit, offset)
+	return s.shelf(` WHERE st.favorited_at IS NOT NULL AND st.trashed_at IS NULL`, `st.favorited_at`, match, limit, offset)
+}
+
+// Trash returns trashed items, most recently trashed first.
+func (s *Store) Trash(match string, limit, offset int) ([]model.ItemRow, error) {
+	return s.shelf(` WHERE st.trashed_at IS NOT NULL`, `st.trashed_at`, match, limit, offset)
 }
 
 // shelf lists items matching where, newest first by orderBy, optionally
@@ -1064,7 +1084,7 @@ WHERE last_fetched_at IS NOT NULL AND last_fetched_at != ''
 // It returns extra joins, then the WHERE clause; args follow that order.
 func (s *Store) filterSQL(folder, sourceID string) (string, string, []any, error) {
 	join := ""
-	parts := []string{"WHERE src.enabled = 1"}
+	parts := []string{"WHERE src.enabled = 1", "st.trashed_at IS NULL"}
 	var args []any
 	if strings.HasPrefix(folder, "fld_") {
 		ok, err := s.FolderExists(folder)
@@ -1158,7 +1178,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 	var source model.Source
 	var src sourceScan
 	var inLater int
-	var saved, read, favorited sql.NullString
+	var saved, read, favorited, trashed sql.NullString
 	var progress float64
 	var count int
 	dest := []any{
@@ -1167,7 +1187,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 		&markdown, &item.PlainText, &excerpt, &meta, &item.CreatedAt, &item.UpdatedAt,
 	}
 	dest = append(dest, src.dest(&source)...)
-	dest = append(dest, &inLater, &saved, &read, &progress, &favorited, &count)
+	dest = append(dest, &inLater, &saved, &read, &progress, &favorited, &trashed, &count)
 	if err := sc.Scan(dest...); err != nil {
 		return model.Item{}, model.Source{}, model.UserItemState{}, 0, err
 	}
@@ -1187,6 +1207,7 @@ func scanRow(sc scanner) (model.Item, model.Source, model.UserItemState, int, er
 		ReadAt:       StringPtr(read),
 		ReadProgress: progress,
 		FavoritedAt:  StringPtr(favorited),
+		TrashedAt:    StringPtr(trashed),
 	}
 	return item, source, state, count, nil
 }
@@ -1258,9 +1279,17 @@ func applyInitialTx(tx *sql.Tx, id string, initial *model.InitialState, now stri
 	}
 	laterWins := initial.InLater != nil && *initial.InLater && (initial.ReadAt == nil || *initial.ReadAt == "")
 	settleShelf(&inLater, &saved, &read, laterWins)
+	// Saving a page to Later again is a request to read it, so it leaves the
+	// trash. Other re-ingests (a seed or import run) leave the trash alone.
+	untrash := 0
+	if initial.InLater != nil && *initial.InLater {
+		untrash = 1
+	}
 	_, err := tx.Exec(`
-UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, updated_at = ? WHERE item_id = ?
-`, inLater, saved, read, now, id)
+UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?,
+  trashed_at = CASE WHEN ? = 1 THEN NULL ELSE trashed_at END, updated_at = ?
+WHERE item_id = ?
+`, inLater, saved, read, untrash, now, id)
 	return err
 }
 

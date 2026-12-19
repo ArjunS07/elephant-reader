@@ -96,7 +96,7 @@ struct APIClient: Sendable {
     }
 
     enum ReadScope: String, CaseIterable, Identifiable, Sendable {
-        case read, all, favorites
+        case read, all, favorites, trash
         var id: String { rawValue }
     }
 
@@ -104,7 +104,7 @@ struct APIClient: Sendable {
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
-        if scope == .favorites { query.append(URLQueryItem(name: "scope", value: "favorites")) }
+        if scope == .favorites || scope == .trash { query.append(URLQueryItem(name: "scope", value: scope.rawValue)) }
         else if !q.isEmpty && scope == .all { query.append(URLQueryItem(name: "scope", value: "all")) }
         let body: ItemsBody = try await get("v1/read", query: query)
         return body.items
@@ -121,6 +121,7 @@ struct APIClient: Sendable {
         var readAt: String??
         var readProgress: Double?
         var favorite: Bool?
+        var trash: Bool?
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
@@ -128,9 +129,10 @@ struct APIClient: Sendable {
             if let readAt { try container.encode(readAt, forKey: .readAt) }
             try container.encodeIfPresent(readProgress, forKey: .readProgress)
             try container.encodeIfPresent(favorite, forKey: .favorite)
+            try container.encodeIfPresent(trash, forKey: .trash)
         }
 
-        enum CodingKeys: String, CodingKey { case inLater, readAt, readProgress, favorite }
+        enum CodingKeys: String, CodingKey { case inLater, readAt, readProgress, favorite, trash }
     }
 
     func patchState(_ id: String, _ patch: StatePatch) async throws -> ItemState {

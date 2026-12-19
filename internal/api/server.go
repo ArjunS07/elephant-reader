@@ -242,12 +242,15 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// scope=all searches every item; scope=favorites lists favorites, read or
-	// not; the default lists or searches what you have read.
+	// not; scope=trash lists the trash; the default lists or searches what
+	// you have read. Only scope=trash includes trashed items.
 	var items []model.ItemRow
 	var err error
 	switch scope := r.URL.Query().Get("scope"); {
 	case scope == "favorites":
 		items, err = s.Store.Favorites(match, limit, offset)
+	case scope == "trash":
+		items, err = s.Store.Trash(match, limit, offset)
 	case scope == "all" && match != "":
 		items, err = s.Store.Search(match, limit, offset)
 	default:
@@ -341,6 +344,14 @@ func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch.Favorite = &v
+	}
+	if raw, ok := body["trash"]; ok {
+		var v bool
+		if err := json.Unmarshal(raw, &v); err != nil {
+			writeError(w, http.StatusBadRequest, "trash must be a boolean")
+			return
+		}
+		patch.Trash = &v
 	}
 	if raw, ok := body["readProgress"]; ok {
 		var v float64

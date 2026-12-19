@@ -96,7 +96,9 @@ function feedKey(dayKey: string, folder: string, source: string) {
   return JSON.stringify({ day: dayKey, folder, source, order: order.value })
 }
 const cacheKey = computed(() => feedKey(day.value, folderId.value, sourceId.value))
-const rows = computed(() => (data.value?.items ?? []).map((row) => ({ ...row, state: stateFor(row.item.id, row.state) })))
+const rows = computed(() => (data.value?.items ?? [])
+  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
+  .filter((row) => !row.state.trashedAt))
 const refreshing = ref(false)
 const clock = ref(Date.now())
 let clockTimer = 0

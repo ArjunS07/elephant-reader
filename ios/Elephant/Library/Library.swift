@@ -18,6 +18,14 @@ final class Library {
     }()
     var sources: [Source] = []
     var lastError: String?
+    /// The item trashed last, for the Undo bar.
+    var lastTrashed: TrashedNotice?
+
+    struct TrashedNotice: Equatable {
+        let id: String
+        let title: String
+        let fallback: ItemState
+    }
     var signedIn = AccountStore.isConfigured
 
     /// Whether the device is in dark mode, for the "auto" theme. RootView
@@ -45,6 +53,7 @@ final class Library {
         AccountStore.token = nil
         ResponseCache.clear()
         states = [:]
+        lastTrashed = nil
         signedIn = false
     }
 
@@ -112,9 +121,23 @@ final class Library {
         update(id, from: fallback, { $0.readAt = nil }, patch: .init(readAt: .some(nil)))
     }
 
+    // Saving to Later also takes an item out of the trash, as on the server.
     func saveLater(_ id: String, from fallback: ItemState) {
         let at = Self.now()
-        update(id, from: fallback, { $0.inLater = true; $0.savedAt = $0.savedAt ?? at; $0.readAt = nil }, patch: .init(inLater: true, readAt: .some(nil)))
+        update(id, from: fallback, { $0.inLater = true; $0.savedAt = $0.savedAt ?? at; $0.readAt = nil; $0.trashedAt = nil }, patch: .init(inLater: true, readAt: .some(nil)))
+    }
+
+    /// Hides the item everywhere but Trash. The rest of its state stays, so
+    /// restoring puts it back where it was, Later included.
+    func trash(_ id: String, title: String, from fallback: ItemState) {
+        let at = Self.now()
+        update(id, from: fallback, { $0.trashedAt = at }, patch: .init(trash: true))
+        lastTrashed = TrashedNotice(id: id, title: title, fallback: fallback)
+    }
+
+    func restore(_ id: String, from fallback: ItemState) {
+        if lastTrashed?.id == id { lastTrashed = nil }
+        update(id, from: fallback, { $0.trashedAt = nil }, patch: .init(trash: false))
     }
 
     func removeLater(_ id: String, from fallback: ItemState) {

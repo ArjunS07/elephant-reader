@@ -41,6 +41,7 @@ struct RootView: View {
             library.systemDark = Palette.systemIsDark
         }
         .overlay(alignment: .bottom) { ErrorToast() }
+        .overlay(alignment: .bottom) { TrashUndoBar() }
     }
 }
 
@@ -197,6 +198,42 @@ private struct SectionShortcuts: View {
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// "Moved to Trash" with Undo, after trashing an item. Fades after a few
+/// seconds.
+private struct TrashUndoBar: View {
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let notice = library.lastTrashed {
+            HStack(spacing: 12) {
+                Text("Moved to Trash")
+                    .font(.footnote)
+                    .foregroundStyle(palette.fg)
+                    .lineLimit(1)
+                Button("Undo") {
+                    withAnimation { library.restore(notice.id, from: notice.fallback) }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(palette.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(palette.raised, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border))
+            .padding(.bottom, 64)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Moved \(notice.title) to Trash")
+            .accessibilityAction(named: "Undo") { library.restore(notice.id, from: notice.fallback) }
+            .task(id: notice.id) {
+                try? await Task.sleep(for: .seconds(6))
+                withAnimation { if library.lastTrashed == notice { library.lastTrashed = nil } }
+            }
+        }
     }
 }
 
