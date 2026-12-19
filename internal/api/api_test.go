@@ -239,13 +239,13 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	}
 	decode(t, res, &ingested)
 
-	res = do(t, server, http.MethodGet, "/v1/feed?folder=Papers", auth, nil)
+	res = do(t, server, http.MethodGet, "/v1/feed?sourceId=src_papers", auth, nil)
 	var feed model.Feed
 	decode(t, res, &feed)
 	if feed.Day != "2026-11-26" || len(feed.Items) != 2 || feed.Counts["2026-11-26"] != 2 || feed.Counts["2026-11-24"] != 0 {
 		t.Fatalf("papers feed %+v", feed)
 	}
-	res = do(t, server, http.MethodGet, "/v1/feed?day=2026-11-24&folder=Papers", auth, nil)
+	res = do(t, server, http.MethodGet, "/v1/feed?day=2026-11-24&sourceId=src_papers", auth, nil)
 	decode(t, res, &feed)
 	if feed.Day != "2026-11-24" || len(feed.Items) != 0 || feed.NextDay == nil || *feed.NextDay != "2026-11-26" {
 		t.Fatalf("empty paper day %+v", feed)
@@ -413,7 +413,7 @@ func TestSyncRSS(t *testing.T) {
 	if res.StatusCode != http.StatusOK || synced.ItemsAdded != 1 || synced.Failed != 0 || len(synced.Errors) != 0 {
 		t.Fatalf("sync %+v status %d", synced, res.StatusCode)
 	}
-	rows, err := store.DayItems("2026-11-24", "RSS", "")
+	rows, err := store.DayItems("2026-11-24", "", "src_harbor")
 	if err != nil || len(rows) != 1 || rows[0].Item.Title != "Latency budget" || rows[0].Item.Author != "Harbor" {
 		t.Fatalf("synced %+v %v", rows, err)
 	}
