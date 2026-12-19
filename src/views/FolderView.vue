@@ -48,19 +48,18 @@
           <template v-for="group in groups" :key="group.type">
             <tr class="rule-type">
               <td>
-                <button type="button" class="disclose" :aria-expanded="open.has(group.type)" :aria-label="`Sources in ${group.label}`" @click="toggle(group.type)">
+                <button type="button" class="disclose" :aria-expanded="open.has(group.type)" @click="toggle(group.type)">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.5l4.5 4.5L8 14.5" /></svg>
+                  {{ group.label }} <span>{{ group.sources.length }}</span>
                 </button>
-                {{ group.label }}
               </td>
-              <td class="rule-count">{{ group.sources.length }}</td>
               <td class="rule-overrides">{{ overrideCount(group) || '' }}</td>
               <td><CapPicker :value="ruleFor('type', group.type)" @change="setRule('type', group.type, $event)" /></td>
             </tr>
             <template v-if="open.has(group.type)">
               <tr v-for="source in group.sources" :key="source.id" class="rule-source" :class="{ paused: !source.enabled }">
-                <td colspan="3">{{ source.name }}</td>
-                <td><CapPicker :value="ruleFor('source', source.id)" inherit @change="setRule('source', source.id, $event)" /></td>
+                <td colspan="2">{{ source.name }}</td>
+                <td><CapPicker :value="ruleFor('source', source.id)" :inherited="ruleFor('type', group.type)" inherit @change="setRule('source', source.id, $event)" /></td>
               </tr>
             </template>
           </template>
@@ -68,7 +67,10 @@
       </table>
 
       <details v-if="preview?.sample.length" class="folder-sample">
-        <summary>{{ preview.sampleDay }} · {{ preview.sample.length }}</summary>
+        <summary>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.5l4.5 4.5L8 14.5" /></svg>
+          {{ preview.sampleDay }} <span>{{ preview.sample.length }}</span>
+        </summary>
         <ol>
           <li v-for="entry in preview.sample" :key="entry.id"><span>{{ entry.sourceName }}</span>{{ entry.title }}</li>
         </ol>
@@ -85,11 +87,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import * as api from '../api.ts'
 import CapPicker, { type CapValue } from '../components/CapPicker.vue'
 import { useLibrary } from '../lib/store.ts'
-import type { FolderPreview, FolderRule, Source, SourceType } from '../types.ts'
-
-const TYPE_LABELS: Record<SourceType, string> = {
-  rss: 'RSS', newsletter: 'Newsletters', youtube: 'Video', hn: 'HN', papers: 'Papers', podcast: 'Podcasts', snapshot: 'Briefings', manual: 'Saved',
-}
+import { formatLabel } from '../lib/folders.ts'
+import type { FolderPreview, FolderRule, Source } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -117,7 +116,7 @@ const groups = computed(() => {
     byType.set(source.sourceType, list)
   }
   return [...byType.entries()]
-    .map(([type, list]) => ({ type, label: TYPE_LABELS[type as SourceType] ?? type, sources: list.sort((a, b) => a.name.localeCompare(b.name)) }))
+    .map(([type, list]) => ({ type, label: formatLabel(type), sources: list.sort((a, b) => a.name.localeCompare(b.name)) }))
     .sort((a, b) => b.sources.length - a.sources.length)
 })
 const dirty = computed(() => JSON.stringify(sortRules(rules.value)) !== saved.value)

@@ -1,7 +1,7 @@
 <template>
-  <span class="cap-picker">
+  <span class="cap-picker" :class="{ inherited: mode === 'inherit' }">
     <select :value="mode" :aria-label="inherit ? 'Override for this source' : 'Rule for this type'" @change="onMode(($event.target as HTMLSelectElement).value)">
-      <option v-if="inherit" value="inherit">·</option>
+      <option v-if="inherit" value="inherit">{{ inheritedLabel }}</option>
       <option value="off">{{ inherit ? 'off' : '—' }}</option>
       <option value="all">all</option>
       <option value="day">/day</option>
@@ -27,17 +27,26 @@ export type CapValue = { capCount: number | null; capPeriod: 'day' | 'week' } | 
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{ value: CapValue; inherit?: boolean }>()
+// inherited is the type's rule, shown (muted) while a source follows it.
+const props = defineProps<{ value: CapValue; inherit?: boolean; inherited?: CapValue }>()
 const emit = defineEmits<{ change: [value: CapValue] }>()
 
 // A type with no rule is simply not in the folder ("—"). A source with no
-// rule follows its type ("·"); "off" is a cap of 0, which excludes it.
+// rule follows its type and shows the type's rule, muted; "off" is a cap of
+// 0, which excludes it.
 const mode = computed(() => {
   const value = props.value
   if (!value) return props.inherit ? 'inherit' : 'off'
   if (value.capCount === null) return 'all'
   if (value.capCount === 0) return 'off'
   return value.capPeriod
+})
+
+const inheritedLabel = computed(() => {
+  const value = props.inherited
+  if (!value || value.capCount === 0) return '—'
+  if (value.capCount === null) return 'all'
+  return `${value.capCount}/${value.capPeriod}`
 })
 
 function onMode(next: string) {

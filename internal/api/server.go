@@ -540,6 +540,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	if body.ID == "" {
 		body.ID = s.newSourceID(body.Name)
 	}
+	sourceType, label, topic := model.ByFormat(body.SourceType, body.Folder)
 	enabled := true
 	if body.Enabled != nil {
 		enabled = *body.Enabled
@@ -547,8 +548,8 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	source, err := s.Store.InsertSource(model.Source{
 		ID:              body.ID,
 		Name:            strings.TrimSpace(body.Name),
-		SourceType:      body.SourceType,
-		Folder:          body.Folder,
+		SourceType:      sourceType,
+		Folder:          label,
 		DefaultOpenMode: body.DefaultOpenMode,
 		DefaultQueue:    body.DefaultQueue,
 		FeedURL:         body.FeedURL,
@@ -559,6 +560,12 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeStoreError(w, err)
 		return
+	}
+	if topic != "" {
+		if err := s.Store.FileSource(source.ID, topic); err != nil {
+			writeStoreError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusCreated, source)
 }

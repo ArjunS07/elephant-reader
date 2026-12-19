@@ -71,18 +71,25 @@ func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOp
 		if draft.Config == nil {
 			draft.Config = map[string]any{}
 		}
-		if _, err := store.InsertSource(model.Source{
+		sourceType, label, topic := model.ByFormat(draft.SourceType, draft.Folder)
+		source, err := store.InsertSource(model.Source{
 			ID:              newID("src_"),
 			Name:            draft.Name,
-			SourceType:      draft.SourceType,
-			Folder:          draft.Folder,
+			SourceType:      sourceType,
+			Folder:          label,
 			DefaultOpenMode: draft.DefaultOpenMode,
 			DefaultQueue:    draft.DefaultQueue,
 			FeedURL:         strings.TrimSpace(draft.FeedURL),
 			Config:          draft.Config,
 			Enabled:         true,
-		}); err != nil {
+		})
+		if err != nil {
 			return result, err
+		}
+		if topic != "" {
+			if err := store.FileSource(source.ID, topic); err != nil {
+				return result, err
+			}
 		}
 		result.Added++
 	}

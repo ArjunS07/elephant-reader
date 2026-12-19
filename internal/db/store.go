@@ -374,7 +374,7 @@ SELECT id FROM sources WHERE source_type = 'manual' AND default_queue = 'later' 
 		ID:              "src_chrome",
 		Name:            "Chrome",
 		SourceType:      "manual",
-		Folder:          "Blogs",
+		Folder:          "Saved",
 		DefaultOpenMode: "external",
 		DefaultQueue:    "later",
 		Enabled:         true,
