@@ -226,3 +226,125 @@ func (s *Store) DeleteFolder(id string) error {
 	_, err = s.SQL.Exec(`DELETE FROM folders WHERE id = ?`, id)
 	return err
 }
+
+// topicFolderTx returns the id of the folder named topic, creating it at the
+// end of the list when there is none. Names match without regard to case.
+func topicFolderTx(tx *sql.Tx, topic, now string) (string, error) {
+	name, err := cleanFolderName(topic)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = tx.QueryRow(`SELECT id FROM folders WHERE is_inbox = 0 AND name = ? COLLATE NOCASE`, name).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	id = "fld_" + uuid.NewString()[:8]
+	_, err = tx.Exec(`
+INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at)
+VALUES (?, ?, (SELECT IFNULL(MAX(position), 0) + 1 FROM folders), 0, ?, ?)`, id, name, now, now)
+	return id, err
+}
+
+// fileSourceTx sends a source into a topic folder with no cap, and admits
+// the items it already has. Backfilled items are pinned, as at seeding.
+func fileSourceTx(tx *sql.Tx, sourceID, topic, now string) error {
+	folderID, err := topicFolderTx(tx, topic, now)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+INSERT OR IGNORE INTO folder_rules (id, folder_id, match, match_value, cap_count, cap_period, created_at, updated_at)
+VALUES (?, ?, 'source', ?, NULL, 'day', ?, ?)`, "rule_"+uuid.NewString()[:8], folderID, sourceID, now, now); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`
+INSERT OR IGNORE INTO item_folders (folder_id, item_id, published_day, period, score, admitted_at, pinned_at)
+SELECT ?, i.id, i.published_day, i.published_day, 0, ?, ?
+FROM items i WHERE i.source_id = ?`, folderID, now, now, sourceID)
+	return err
+}
+
+// FileSource sends a source into the folder named topic, creating it if
+// needed. Imports use it for an OPML outline's parent.
+func (s *Store) FileSource(sourceID, topic string) error {
+	return s.withTx(func(tx *sql.Tx) error { return fileSourceTx(tx, sourceID, topic, Now()) })
+}
+
+// sourcesByFormatOnce makes a source's folder field name its format only.
+// Each topic label (AI, Econ, ...) becomes a folder holding its sources, and
+// ML Digest sources join Papers.
+func (s *Store) sourcesByFormatOnce() error {
+	const id = "sources_by_format_v1"
+	var n int
+	if err := s.SQL.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE id = ?`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	if err := s.withTx(func(tx *sql.Tx) error {
+		now := Now()
+		type row struct{ id, sourceType, folder string }
+		rows, err := tx.Query(`SELECT id, source_type, folder FROM sources ORDER BY folder, name`)
+		if err != nil {
+			return err
+		}
+		var all []row
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.sourceType, &r.folder); err != nil {
+				rows.Close()
+				return err
+			}
+			all = append(all, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, r := range all {
+			sourceType, label, topic := model.ByFormat(r.sourceType, r.folder)
+			if topic != "" {
+				if err := fileSourceTx(tx, r.id, topic, now); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(`UPDATE sources SET source_type = ?, folder = ?, updated_at = ? WHERE id = ?`,
+				sourceType, label, now, r.id); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(`INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)`, id, now)
+		return err
+	}); err != nil {
+		return fmt.Errorf("sources by format: %w", err)
+	}
+	return nil
+}
+
+// SourceTopics maps each source with a source rule in a folder other than
+// Inbox to that folder's name, the first by position when there are several.
+func (s *Store) SourceTopics() (map[string]string, error) {
+	rows, err := s.SQL.Query(`
+SELECT r.match_value, f.name FROM folder_rules r
+JOIN folders f ON f.id = r.folder_id
+WHERE r.match = 'source' AND f.is_inbox = 0 AND (r.cap_count IS NULL OR r.cap_count > 0)
+ORDER BY f.position DESC, f.name DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var sourceID, name string
+		if err := rows.Scan(&sourceID, &name); err != nil {
+			return nil, err
+		}
+		out[sourceID] = name
+	}
+	return out, rows.Err()
+}

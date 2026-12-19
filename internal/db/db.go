@@ -106,7 +106,10 @@ func (s *Store) Migrate() error {
 	if err := s.dropOvercastLinks(); err != nil {
 		return err
 	}
-	return s.seedFoldersOnce()
+	if err := s.seedFoldersOnce(); err != nil {
+		return err
+	}
+	return s.sourcesByFormatOnce()
 }
 
 // relaxFontCheck drops the CHECKs on user_preferences.font_family and theme

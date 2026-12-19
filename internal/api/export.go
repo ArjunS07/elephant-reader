@@ -51,6 +51,11 @@ func (s *Server) exportSources(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	topics, err := s.Store.SourceTopics()
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	now := time.Now().UTC()
 	stamp := now.Format("2006-01-02")
 	switch strings.ToLower(r.URL.Query().Get("format")) {
@@ -58,7 +63,7 @@ func (s *Server) exportSources(w http.ResponseWriter, r *http.Request) {
 		out := make([]exportedSource, 0, len(sources))
 		for _, src := range sources {
 			out = append(out, exportedSource{
-				Name: src.Name, SourceType: src.SourceType, Folder: src.Folder,
+				Name: src.Name, SourceType: src.SourceType, Folder: exportFolder(src, topics),
 				FeedURL: src.FeedURL, EmailAlias: src.EmailAlias,
 				DefaultOpenMode: src.DefaultOpenMode, DefaultQueue: src.DefaultQueue,
 				Enabled: src.Enabled, Config: src.Config,
@@ -67,7 +72,7 @@ func (s *Server) exportSources(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="elephant-sources-`+stamp+`.json"`)
 		writeJSON(w, http.StatusOK, map[string]any{"exportedAt": now.Format(time.RFC3339), "sources": out})
 	case "", "opml", "xml":
-		doc := opmlDoc{Version: "2.0", Title: "Elephant sources", Created: now.Format(time.RFC1123Z), Body: opmlFolders(sources)}
+		doc := opmlDoc{Version: "2.0", Title: "Elephant sources", Created: now.Format(time.RFC1123Z), Body: opmlFolders(sources, topics)}
 		body, err := xml.MarshalIndent(doc, "", "  ")
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -84,7 +89,15 @@ func (s *Server) exportSources(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func opmlFolders(sources []model.Source) []opmlOutline {
+// exportFolder is the source's topic folder, else its format.
+func exportFolder(src model.Source, topics map[string]string) string {
+	if topic := topics[src.ID]; topic != "" {
+		return topic
+	}
+	return src.Folder
+}
+
+func opmlFolders(sources []model.Source, topics map[string]string) []opmlOutline {
 	groups := map[string][]opmlOutline{}
 	for _, src := range sources {
 		entry := opmlOutline{Text: src.Name, Title: src.Name, Kind: src.SourceType, EmailAlias: src.EmailAlias}
@@ -95,7 +108,7 @@ func opmlFolders(sources []model.Source) []opmlOutline {
 		if !src.Enabled {
 			entry.Paused = "true"
 		}
-		folder := strings.TrimSpace(src.Folder)
+		folder := strings.TrimSpace(exportFolder(src, topics))
 		if folder == "" {
 			folder = "Other"
 		}

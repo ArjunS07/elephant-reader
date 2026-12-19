@@ -196,3 +196,43 @@ func TestFolderDayFollowsItem(t *testing.T) {
 		t.Fatalf("folder day not updated: %d", got)
 	}
 }
+
+// Topic labels become folders holding their sources, ML Digest joins Papers,
+// and every source's folder field names its format.
+func TestMigrateSourcesByFormat(t *testing.T) {
+	store := openTestDB(t)
+	seedFolderFixture(t, store)
+	for _, stmt := range []string{
+		`UPDATE sources SET folder = 'AI' WHERE id = 'src_blog'`,
+		`UPDATE sources SET folder = 'ML Digest' WHERE id = 'src_off'`,
+		`INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at) VALUES ('fld_ai', 'ai', 1, 0, '', '')`,
+		`DELETE FROM schema_migrations WHERE id = 'sources_by_format_v1'`,
+	} {
+		if _, err := store.SQL.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	blog, _ := store.GetSource("src_blog")
+	digest, _ := store.GetSource("src_off")
+	chrome, _ := store.GetSource("src_chrome")
+	if blog.Folder != "RSS" || digest.SourceType != "papers" || digest.Folder != "Papers" || chrome.Folder != "Saved" {
+		t.Fatalf("blog %q, digest %q %q, chrome %q", blog.Folder, digest.SourceType, digest.Folder, chrome.Folder)
+	}
+	// The existing "ai" folder is reused, holds the source and its items.
+	if got := countQuery(t, store, `SELECT COUNT(*) FROM folders WHERE is_inbox = 0`); got != 1 {
+		t.Fatalf("%d folders", got)
+	}
+	if got := countQuery(t, store, `SELECT COUNT(*) FROM folder_rules WHERE folder_id = 'fld_ai' AND match = 'source' AND match_value = 'src_blog' AND cap_count IS NULL`); got != 1 {
+		t.Fatalf("%d rules", got)
+	}
+	if got := countQuery(t, store, `SELECT COUNT(*) FROM item_folders WHERE folder_id = 'fld_ai'`); got != 2 {
+		t.Fatalf("%d items in AI", got)
+	}
+	topics, err := store.SourceTopics()
+	if err != nil || topics["src_blog"] != "ai" || len(topics) != 1 {
+		t.Fatalf("topics %+v %v", topics, err)
+	}
+}
