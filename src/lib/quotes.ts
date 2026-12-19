@@ -1,16 +1,12 @@
 import type { DiscussionQuote, Item } from '../types.ts'
 
+// The server lifts both from metadata onto the item.
 export function quotesOf(item: Item): DiscussionQuote[] {
-  const shared = item.discussionQuotes ?? []
-  if (shared.length) return shared
-  if (item.metadata.kind === 'paper' || item.metadata.kind === 'generic') return item.metadata.discussionQuotes ?? []
-  return []
+  return item.discussionQuotes ?? []
 }
 
 export function tractionOf(item: Item): string | undefined {
-  if (item.tractionNote) return withoutDotSeparators(item.tractionNote)
-  if (item.metadata.kind === 'paper' && item.metadata.tractionNote) return withoutDotSeparators(item.metadata.tractionNote)
-  return undefined
+  return item.tractionNote ? withoutDotSeparators(item.tractionNote) : undefined
 }
 
 function withoutDotSeparators(value: string): string {

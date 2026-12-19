@@ -5,6 +5,7 @@
 // listens for messages on window.webkit.messageHandlers.elephant.
 import { applyHighlights, anchorFromRoot, layoutNotes } from '../../src/lib/highlight.ts'
 import { articleHtml } from '../../src/lib/article.ts'
+import { safeUrl } from '../../src/lib/format.ts'
 import { escapeHtml } from '../../src/lib/markdown.ts'
 import { quotesOf, tractionOf } from '../../src/lib/quotes.ts'
 import type { Highlight, Item, Source, UserItemState } from '../../src/types.ts'
@@ -52,8 +53,9 @@ function commentaryHtml(item: Item): string {
   if (quotes.length) {
     parts.push('<section class="commentary"><h2>Discussion</h2>')
     for (const quote of quotes) {
-      const speaker = quote.url
-        ? `<a href="${escapeHtml(quote.url)}">${escapeHtml(quote.speaker)}</a>`
+      const url = safeUrl(quote.url)
+      const speaker = url
+        ? `<a href="${escapeHtml(url)}">${escapeHtml(quote.speaker)}</a>`
         : `<span>${escapeHtml(quote.speaker)}</span>`
       const extra = [quote.affiliation, quote.traction].filter(Boolean).map((value) => `<span>${escapeHtml(value!)}</span>`).join('')
       parts.push(`<figure><blockquote>${escapeHtml(quote.text)}</blockquote><figcaption>${speaker}${extra}</figcaption></figure>`)

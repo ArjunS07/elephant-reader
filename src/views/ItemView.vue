@@ -39,7 +39,7 @@
         <figure v-for="(quote, index) in quotesOf(detail.item)" :key="index">
           <blockquote>{{ quote.text }}</blockquote>
           <figcaption>
-            <a v-if="quote.url" :href="quote.url" target="_blank" rel="noopener noreferrer">{{ quote.speaker }}</a>
+            <a v-if="safeUrl(quote.url)" :href="safeUrl(quote.url)!" target="_blank" rel="noopener noreferrer">{{ quote.speaker }}</a>
             <span v-else>{{ quote.speaker }}</span>
             <span v-if="quote.affiliation">{{ quote.affiliation }}</span>
             <span v-if="quote.traction">{{ quote.traction }}</span>
@@ -130,7 +130,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, feed, item as getItem, later, read, type ItemDetail } from '../api.ts'
 import { articleHtml } from '../lib/article.ts'
-import { hostname, isHttpUrl, openAction, originalUrl } from '../lib/format.ts'
+import { hostname, isHttpUrl, openAction, originalUrl, safeUrl } from '../lib/format.ts'
 import { anchorFromRoot, applyHighlights, layoutNotes } from '../lib/highlight.ts'
 import { quotesOf, tractionOf } from '../lib/quotes.ts'
 import { useLibrary, type NavEntry, type NavList } from '../lib/store.ts'

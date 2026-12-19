@@ -286,6 +286,9 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 	input.CanonicalURL = SanitizeURL(input.CanonicalURL)
 	input.DiscussionURL = SanitizeURL(input.DiscussionURL)
 	input.ActionURL = SanitizeURL(input.ActionURL)
+	for i := range input.DiscussionQuotes {
+		input.DiscussionQuotes[i].URL = SanitizeURL(input.DiscussionQuotes[i].URL)
+	}
 	input.Title = strings.TrimSpace(input.Title)
 	if input.CanonicalURL == "" || input.Title == "" {
 		return db.PreparedItem{}, fmt.Errorf("title and canonicalUrl are required")
