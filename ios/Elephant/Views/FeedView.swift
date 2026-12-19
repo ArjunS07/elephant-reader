@@ -1,47 +1,48 @@
 import SwiftUI
 
-/// The feed, one Pacific-time day at a time, newest day first. The title is
-/// the day; swiping from either edge steps between days that have items and
-/// the calendar jumps.
+/// The feed, one Pacific-time day at a time. The days sit side by side in a
+/// paging scroll view, older to the left: a sideways swipe follows the
+/// finger, settles with the system's own paging physics, and bounces at
+/// the newest day. The calendar jumps.
 struct FeedView: View {
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
 
-    @State private var page: FeedPage?
-    @State private var day: String?
     @State private var folder = "All"
     @State private var loading = false
     @State private var error: String?
     @State private var showCalendar = false
     @State private var syncing = false
 
-    /// Pages already fetched this session, by "day|folder", so swiping
-    /// between days shows the next one at once.
+    /// Pages fetched this session, by "day|folder".
     @State private var pages: [String: FeedPage] = [:]
-    /// Which way the last day change went: older days come in from the
-    /// left, newer from the right, like turning pages.
-    @State private var travel: Edge = .trailing
-    /// The list's live horizontal offset while a day swipe is under way.
-    @State private var drag: CGFloat = 0
-    @State private var bounced = 0
+    /// The days laid out so far, oldest first. Grows by one at either end
+    /// as you reach it, so the next swipe always has a page to show.
+    @State private var days: [String] = []
+    /// The day on screen, kept in step with the scroll view.
+    @State private var visible: String?
+
+    private func key(_ day: String) -> String { "\(day)|\(folder)" }
+    private var page: FeedPage? { visible.flatMap { pages[key($0)] } }
 
     var body: some View {
-        ZStack {
-            list
-                .id(page.map { "\($0.day)|\(folder)" } ?? "")
-                .transition(.asymmetric(
-                    insertion: .move(edge: travel),
-                    removal: .move(edge: travel == .leading ? .trailing : .leading)))
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    dayList(day)
+                        .containerRelativeFrame(.horizontal)
+                }
+            }
+            .scrollTargetLayout()
         }
-        .offset(x: drag)
-        .clipped()
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $visible)
+        .scrollIndicators(.hidden)
         .background(palette.bg)
-        .simultaneousGesture(daySwipe)
-        // Folders stay put under the title, outside the list, so there's no
-        // section-header gap above them.
+        // Folders stay put under the title, outside the pages.
         .safeAreaInset(edge: .top, spacing: 0) {
-            if page != nil {
+            if !days.isEmpty {
                 VStack(spacing: 0) {
                     FolderFilter(folders: folders, selection: $folder)
                     Rectangle().fill(palette.border).frame(height: 0.5)
@@ -50,27 +51,37 @@ struct FeedView: View {
             }
         }
         .overlay {
-            if loading && page == nil { ProgressView() }
+            if days.isEmpty {
+                if let error {
+                    emptyRow(error, action: "Try Again") { Task { await start(at: nil) } }
+                } else if loading {
+                    ProgressView()
+                }
+            }
         }
         .navigationTitle(page.map { Formatting.dayHeading($0.day) } ?? "Feed")
         // Inline: a large title collapsing over the folder chips (which sit
         // outside the list) slid across the bar's own text.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .task(id: "\(day ?? "")|\(folder)") { await load() }
-        .sensoryFeedback(.impact(weight: .light), trigger: bounced)
-        .sensoryFeedback(.selection, trigger: page?.day) { old, new in old != nil && new != nil }
+        // First load, and again for each folder, staying on the same day.
+        .task(id: folder) { await start(at: visible) }
+        .onChange(of: visible) { _, day in
+            guard let day else { return }
+            Task { await settle(on: day) }
+        }
+        .sensoryFeedback(.selection, trigger: visible) { old, new in old != nil && new != nil }
         .accessibilityAction(named: "Previous Day") { step(older: true) }
         .accessibilityAction(named: "Next Day") { step(older: false) }
     }
 
-    private var list: some View {
-        List {
-            if let page {
+    /// One day's list, or a spinner while it loads.
+    @ViewBuilder private func dayList(_ day: String) -> some View {
+        if let page = pages[key(day)] {
+            List {
                 ForEach(page.items.filter { !library.state(for: $0).isTrashed }) { row in
                     ItemListRow(row: row, context: .feed)
                 }
-                dayFooter(page)
                 if page.items.isEmpty {
                     // An empty state says why and offers the way out.
                     if folder != "All" {
@@ -79,68 +90,107 @@ struct FeedView: View {
                         emptyRow("Nothing on this day.")
                     }
                 }
-            } else if let error {
-                emptyRow(error, action: "Try Again") { Task { await load() } }
+                dayFooter(page)
             }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(palette.bg)
-        .environment(\.defaultMinListRowHeight, 0)
-        .scrollsToTop(on: .feed, firstID: page?.items.first?.id)
-        .refreshable { await load() }
-    }
-
-    /// Swipe sideways anywhere to change days: right for the day before,
-    /// left for the day after. A mostly vertical drag is left to the list.
-    @State private var horizontal: Bool?
-
-    private var daySwipe: some Gesture {
-        DragGesture(minimumDistance: 14)
-            .onChanged { value in
-                let dx = value.translation.width, dy = value.translation.height
-                if horizontal == nil { horizontal = abs(dx) > abs(dy) * 1.5 }
-                guard horizontal == true else { return }
-                let blocked = dx > 0 ? page?.prevDay == nil : page?.nextDay == nil
-                // Nowhere to go: stretch a little and resist.
-                drag = blocked ? dx * 0.2 : dx
-            }
-            .onEnded { value in
-                defer { horizontal = nil }
-                guard horizontal == true else { return }
-                let dx = value.predictedEndTranslation.width
-                let older = dx > 0
-                let target = older ? page?.prevDay : page?.nextDay
-                if abs(dx) > 110, target != nil {
-                    drag = 0
-                    step(older: older)
-                } else {
-                    if abs(value.translation.width) > 30, target == nil { bounced += 1 }
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { drag = 0 }
-                }
-            }
-    }
-
-    private func step(older: Bool) {
-        guard let page, let target = older ? page.prevDay : page.nextDay else {
-            bounced += 1
-            return
-        }
-        travel = older ? .leading : .trailing
-        if let cached = pages["\(target)|\(folder)"] {
-            show(cached, animated: true)
-        }
-        day = target
-    }
-
-    private func show(_ next: FeedPage, animated: Bool) {
-        library.remember(next.items)
-        if animated {
-            withAnimation(.snappy(duration: 0.3)) { page = next }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(palette.bg)
+            .environment(\.defaultMinListRowHeight, 0)
+            .scrollsToTop(on: .feed, firstID: page.items.first?.id)
+            .refreshable { await refresh(day) }
         } else {
-            page = next
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task(id: key(day)) { _ = await fetch(day) }
         }
-        router.setQueue(.feed, next.items)
+    }
+
+    /// Scrolls to the day before or after, as the footer buttons and
+    /// VoiceOver do.
+    private func step(older: Bool) {
+        guard let page, let target = older ? page.prevDay : page.nextDay else { return }
+        go(to: target)
+    }
+
+    private func go(to day: String) {
+        if days.contains(day) {
+            withAnimation(.snappy(duration: 0.35)) { visible = day }
+        } else {
+            // Far away (the calendar): start a new strip there.
+            days = [day]
+            visible = day
+        }
+    }
+
+    /// Lays out the strip around a day (nil for the newest).
+    private func start(at day: String?) async {
+        loading = true
+        defer { loading = false }
+        guard let first = await fetch(day) else { return }
+        days = [first.day]
+        visible = first.day
+        await settle(on: first.day)
+    }
+
+    /// A day came on screen: make it the reader's queue and lay out its
+    /// neighbors, so the next swipe in either direction lands on a page.
+    private func settle(on day: String) async {
+        guard let page = await fetch(day), visible == day else { return }
+        router.setQueue(.feed, page.items)
+        // Adding a page before the visible one keeps the visible one in
+        // place: the scroll view holds its position by id.
+        if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
+        if let newer = page.nextDay, !days.contains(newer) { days.append(newer) }
+        for neighbor in [page.prevDay, page.nextDay].compactMap({ $0 }) {
+            _ = await fetch(neighbor)
+        }
+    }
+
+    /// A day's page from this session's pages, else the server. The newest
+    /// day is also kept on disk, so the app opens on it at once.
+    @discardableResult
+    private func fetch(_ day: String?) async -> FeedPage? {
+        if let day, let cached = pages[key(day)] { return cached }
+        guard let client = library.client else { return nil }
+        let diskKey = "feed-\(folder)"
+        if day == nil, pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey) {
+            store(cached)
+            Task { await refresh(nil) }
+            return cached
+        }
+        do {
+            let next = try await client.feed(day: day, folder: folder)
+            if day == nil { ResponseCache.save(next, key: diskKey) }
+            store(next)
+            error = nil
+            return next
+        } catch is CancellationError {
+            return nil
+        } catch {
+            self.error = error.localizedDescription
+            library.report(error)
+            return nil
+        }
+    }
+
+    private func store(_ page: FeedPage) {
+        library.remember(page.items)
+        pages[key(page.day)] = page
+        if visible == page.day { router.setQueue(.feed, page.items) }
+    }
+
+    /// Pull to refresh: fetch the day again, in place.
+    private func refresh(_ day: String?) async {
+        guard let client = library.client else { return }
+        do {
+            let next = try await client.feed(day: day, folder: folder)
+            if day == nil || day == next.latest { ResponseCache.save(next, key: "feed-\(folder)") }
+            store(next)
+            if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
+        } catch is CancellationError {
+        } catch {
+            library.report(error)
+        }
     }
 
     private var folders: [String] { FolderFilter.names(for: library.sources) }
@@ -157,8 +207,8 @@ struct FeedView: View {
                 // A sheet on iPhone, a popover from the button on iPad.
                 .popover(isPresented: $showCalendar) {
                     DayPickerSheet(page: page, folder: folder) { picked in
-                        day = picked
                         showCalendar = false
+                        go(to: picked)
                     }
                 }
             Menu {
@@ -167,7 +217,7 @@ struct FeedView: View {
                 }
                 .disabled(syncing)
                 if let latest = page?.latest, page?.day != latest {
-                    Button { day = latest } label: { Label("Jump to Latest", systemImage: "arrow.uturn.forward") }
+                    Button { go(to: latest) } label: { Label("Jump to Latest", systemImage: "arrow.uturn.forward") }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -181,7 +231,7 @@ struct FeedView: View {
     private func dayFooter(_ page: FeedPage) -> some View {
         HStack {
             if let older = page.prevDay {
-                Button { step(older: true) } label: {
+                Button { go(to: older) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                         Text(Formatting.dayHeading(older))
@@ -190,7 +240,7 @@ struct FeedView: View {
             }
             Spacer()
             if let newer = page.nextDay {
-                Button { step(older: false) } label: {
+                Button { go(to: newer) } label: {
                     HStack(spacing: 4) {
                         Text(Formatting.dayHeading(newer))
                         Image(systemName: "chevron.right")
@@ -224,43 +274,6 @@ struct FeedView: View {
             .listRowSeparator(.hidden)
     }
 
-    private func load() async {
-        guard let client = library.client else { return }
-        // Only the newest day is cached: it's what the app opens on.
-        let cacheKey = "feed-\(folder)"
-        if page == nil, day == nil, let cached = ResponseCache.load(FeedPage.self, key: cacheKey) {
-            library.remember(cached.items)
-            page = cached
-            router.setQueue(.feed, cached.items)
-        }
-        loading = true
-        defer { loading = false }
-        do {
-            let next = try await client.feed(day: day, folder: folder)
-            if day == nil { ResponseCache.save(next, key: cacheKey) }
-            pages["\(next.day)|\(folder)"] = next
-            // Only slide when the day changed; a refresh of the same day
-            // updates in place.
-            show(next, animated: page?.day != next.day)
-            error = nil
-            await prefetch(next)
-        } catch is CancellationError {
-        } catch {
-            self.error = error.localizedDescription
-            library.report(error)
-        }
-    }
-
-    /// The days either side, so a swipe has something to show at once.
-    private func prefetch(_ page: FeedPage) async {
-        guard let client = library.client else { return }
-        for neighbor in [page.prevDay, page.nextDay].compactMap({ $0 }) where pages["\(neighbor)|\(folder)"] == nil {
-            if let fetched = try? await client.feed(day: neighbor, folder: folder) {
-                pages["\(neighbor)|\(folder)"] = fetched
-            }
-        }
-    }
-
     private func syncAll() async {
         guard let client = library.client else { return }
         syncing = true
@@ -271,8 +284,8 @@ struct FeedView: View {
                 try await Task.sleep(for: .seconds(2))
                 status = try await client.syncStatus()
             }
-            day = nil
-            await load()
+            pages = [:]
+            await start(at: nil)
         } catch {
             library.report(error)
         }
