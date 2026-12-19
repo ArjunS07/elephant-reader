@@ -3,7 +3,7 @@
 Send the page you're on to elephant, to read later or to read now.
 
 - **Read later** saves the page into Later. If it was already in your library and marked read, it goes back into Later.
-- **Read now** saves the page under Read and opens it in elephant's reader in the next tab. From the reader, **Move to Later** puts it back in Later.
+- **Read now** opens the page in elephant's reader in the next tab. An article is saved to Later and marked read once you reach its end, so one you stop halfway through is still waiting. A page saved as a link opens on its site and counts as read straight away.
 - **Undo** in the popup takes a just-saved page back out of Later.
 
 The page is cleaned up with Mozilla Readability in the tab, and the cleaned HTML is sent to `POST /v1/ingest` as `contentHtml`. The server converts it to markdown with the same code as feeds and newsletters (`internal/content`). Saved pages land in the `Chrome` manual source (`src_chrome`, created on first save if missing) and open in the reader. When the article text can't be read (PDFs, the Chrome Web Store, very short pages) the link is saved and opens externally. Saving the same URL again updates the existing item.

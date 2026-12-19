@@ -1,4 +1,4 @@
-// The iOS reader page. scripts/build-ios-reader.mjs bundles this file with the
+// The iOS reader page. ios/scripts/build-reader.mjs bundles this file with the
 // web app's own markdown, article, and highlight code into
 // ios/Elephant/Resources/Reader/reader.js, so articles render the same way on
 // both. The app calls window.elephant.render(...) once the page has loaded and
