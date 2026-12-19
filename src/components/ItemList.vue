@@ -74,7 +74,7 @@
       </div>
     </li>
   </ul>
-  <p v-else-if="!loading" class="empty-state">Nothing here yet.</p>
+  <p v-else-if="!loading" class="empty-state">Empty</p>
 </template>
 
 <script setup lang="ts">

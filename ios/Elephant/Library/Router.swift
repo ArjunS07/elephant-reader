@@ -1,8 +1,9 @@
 import Foundation
 import Observation
+import SwiftUI
 
 enum AppTab: String, Hashable {
-    case feed, later, read
+    case feed, later, read, sources
 }
 
 /// An item to open in the reader. The rows' fallback state keeps the toolbar
@@ -26,9 +27,19 @@ final class Router {
     /// True while the window is wide enough for the split view (an iPad in
     /// either orientation, not Slide Over or a narrow Split View).
     private(set) var split = false
-    /// On iPad, the reader taking the whole window (list and sidebar
-    /// hidden), toggled from the reader's toolbar.
-    var readerFullScreen = false
+    /// The iPad split view's columns, the one record of what's showing.
+    /// Full screen is just "the reader alone", so the toolbar button, the
+    /// system's sidebar button and a swipe can never disagree about it.
+    var columns: NavigationSplitViewVisibility = .doubleColumn
+    /// True when the sidebar covers the list instead of sitting beside it
+    /// (an iPad in portrait). Picking a section then closes it, like Mail.
+    var sidebarOverlays = false
+
+    /// The reader taking the whole window, toggled from its toolbar.
+    var readerFullScreen: Bool {
+        get { columns == .detailOnly }
+        set { columns = newValue ? .detailOnly : .doubleColumn }
+    }
     /// Each list's articles in the order it shows them, for the reader's
     /// next and previous. Items that open elsewhere are left out.
     private(set) var queues: [AppTab: [ReaderRoute]] = [:]
@@ -39,6 +50,10 @@ final class Router {
     /// The tab bar's selection. Tapping the current tab again goes back to
     /// its list if an article is open, otherwise scrolls the list to the top.
     func select(_ next: AppTab) {
+        // A covering sidebar has done its job once a section is picked; left
+        // open, its dimmed backdrop swallows the next tap (the reader's full
+        // screen button, say) just to close it.
+        if split, sidebarOverlays, columns == .all { columns = .doubleColumn }
         guard next == tab else {
             tab = next
             return
@@ -108,6 +123,8 @@ final class Router {
     func closeReader() {
         if split {
             selection = nil
+            // Nothing open: nothing to be full screen for.
+            if readerFullScreen { columns = .doubleColumn }
         } else if !path.isEmpty {
             path.removeLast()
         }
@@ -136,6 +153,7 @@ final class Router {
             case .feed: feedPath
             case .later: laterPath
             case .read: readPath
+            case .sources: []
             }
         }
         set {
@@ -143,6 +161,7 @@ final class Router {
             case .feed: feedPath = newValue
             case .later: laterPath = newValue
             case .read: readPath = newValue
+            case .sources: break
             }
         }
     }

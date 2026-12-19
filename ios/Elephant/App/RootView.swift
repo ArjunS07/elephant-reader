@@ -69,6 +69,11 @@ private struct TabRoot: View {
             }
             .tabItem { Label("Read", systemImage: "checkmark.circle") }
             .tag(AppTab.read)
+            NavigationStack {
+                SourcesView().paletteBars(palette)
+            }
+            .tabItem { Label("Sources", systemImage: "dot.radiowaves.up.forward") }
+            .tag(AppTab.sources)
         }
         .background { ReaderShortcuts() }
     }
@@ -81,13 +86,12 @@ private struct TabRoot: View {
 private struct SplitRoot: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
-    @State private var columns: NavigationSplitViewVisibility = .doubleColumn
     /// The window's width, so the list can take a third of it.
     @State private var width: CGFloat = 0
 
     var body: some View {
         @Bindable var router = router
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: $router.columns) {
             Sidebar()
                 .paletteBars(palette)
         } content: {
@@ -96,6 +100,7 @@ private struct SplitRoot: View {
                 case .feed: FeedView()
                 case .later: LaterView()
                 case .read: ReadView()
+                case .sources: SourcesView()
                 }
             }
             .paletteBars(palette)
@@ -107,14 +112,9 @@ private struct SplitRoot: View {
                         // A fresh reader per item, so nothing carries over.
                         .id(route.id)
                 } else {
-                    ContentUnavailableView {
-                        Label("Nothing Open", systemImage: "book")
-                    } description: {
-                        Text("Pick something from the list to read it here.")
-                    }
-                    .foregroundStyle(palette.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.bg)
+                    // Nothing open: a blank page. The list beside it says
+                    // what to do.
+                    palette.bg.ignoresSafeArea()
                 }
             }
             .paletteBars(palette)
@@ -122,21 +122,11 @@ private struct SplitRoot: View {
         .navigationSplitViewStyle(.balanced)
         .background { SectionShortcuts() }
         .background { ReaderShortcuts() }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        // In either orientation the list stays beside the reader; opening
-        // something only changes the right-hand side. Full screen, from the
-        // reader's toolbar, hides the list until it's turned off again.
-        .onChange(of: router.readerFullScreen) { _, full in
-            withAnimation(.snappy(duration: 0.3)) { columns = full ? .detailOnly : .doubleColumn }
-        }
-        .onChange(of: columns) { _, next in
-            // Showing the list again by the system's own button (or a swipe)
-            // leaves full screen too.
-            if next != .detailOnly, router.readerFullScreen { router.readerFullScreen = false }
-        }
-        .onChange(of: router.selection) { _, next in
-            // Nothing open: nothing to be full screen for.
-            if next == nil, router.readerFullScreen { router.readerFullScreen = false }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            width = size.width
+            // In portrait the sidebar slides over the list rather than
+            // sitting beside it.
+            router.sidebarOverlays = size.height > size.width
         }
     }
 }
@@ -166,6 +156,7 @@ private struct Sidebar: View {
         (.feed, "Feed", "newspaper"),
         (.later, "Later", "bookmark"),
         (.read, "Read", "checkmark.circle"),
+        (.sources, "Sources", "dot.radiowaves.up.forward"),
     ]
 
     var body: some View {
@@ -199,6 +190,7 @@ private struct SectionShortcuts: View {
             Button("Feed") { router.tab = .feed }.keyboardShortcut("1", modifiers: .command)
             Button("Later") { router.tab = .later }.keyboardShortcut("2", modifiers: .command)
             Button("Read") { router.tab = .read }.keyboardShortcut("3", modifiers: .command)
+            Button("Sources") { router.tab = .sources }.keyboardShortcut("4", modifiers: .command)
         }
         .opacity(0)
         .allowsHitTesting(false)

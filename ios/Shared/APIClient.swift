@@ -83,10 +83,10 @@ struct APIClient: Sendable {
         return try await get("v1/session")
     }
 
-    /// Mixed spreads sources and similar topics through the day, matching
-    /// the web feed's default order.
-    func feed(day: String?, folder: String?) async throws -> FeedPage {
-        var query: [URLQueryItem] = [URLQueryItem(name: "order", value: "mixed")]
+    /// order: "mixed" spreads sources and similar topics through the day
+    /// (the default, as on the web); "newest" is plain newest first.
+    func feed(day: String?, folder: String?, order: String = "mixed") async throws -> FeedPage {
+        var query: [URLQueryItem] = [URLQueryItem(name: "order", value: order == "newest" ? "newest" : "mixed")]
         if let day { query.append(URLQueryItem(name: "day", value: day)) }
         if let folder, folder != "All" { query.append(URLQueryItem(name: "folder", value: folder)) }
         return try await get("v1/feed", query: query)
@@ -157,6 +157,31 @@ struct APIClient: Sendable {
     func sources() async throws -> [Source] {
         let body: SourcesBody = try await get("v1/sources")
         return body.sources
+    }
+
+    struct NewSource: Encodable, Sendable {
+        var name: String
+        var sourceType: String
+        var folder: String
+        var defaultOpenMode: String
+        var defaultQueue = "feed"
+        var feedUrl: String?
+    }
+
+    func createSource(_ body: NewSource) async throws -> Source {
+        try await call("POST", "v1/sources", body: body)
+    }
+
+    func setSourceEnabled(_ id: String, _ enabled: Bool) async throws -> Source {
+        try await call("PATCH", "v1/sources/\(id)", body: ["enabled": enabled])
+    }
+
+    func deleteSource(_ id: String) async throws {
+        _ = try await send("DELETE", "v1/sources/\(id)")
+    }
+
+    func syncSource(_ id: String) async throws {
+        _ = try await send("POST", "v1/sources/\(id)/sync")
     }
 
     func syncAll() async throws -> SyncStatus {

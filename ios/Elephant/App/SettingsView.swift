@@ -12,7 +12,7 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
-                    section("Reading", note: "Shared with the web app. In an article, Aa changes these too.") {
+                    section("Reading") {
                         ReaderAppearanceSheet(inset: false)
                     }
                     section("Account") {
@@ -34,10 +34,10 @@ struct SettingsView: View {
                         .padding(.vertical, 10)
                     }
                     section("Sending pages") {
-                        Text("In Safari or any app, tap Share, then elephant. Choose Read Later or Read Now.")
+                        Text("Share → elephant")
                             .padding(.vertical, 10)
                         rule
-                        Text("In Shortcuts, use the Save to elephant action, for example on the Action button or Back Tap.")
+                        Text("Shortcuts → Save to elephant")
                             .padding(.vertical, 10)
                     }
                     .font(.footnote)

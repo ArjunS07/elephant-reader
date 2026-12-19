@@ -77,7 +77,7 @@ enum PageSaver {
 
     static func save(_ page: CapturedPage, mode: SaveMode) async throws -> Item {
         guard let client = APIClient.current else {
-            throw APIError(status: 0, message: "Open elephant and sign in first.")
+            throw APIError(status: 0, message: "Not signed in")
         }
         return try await client.ingest(body(for: page, mode: mode))
     }

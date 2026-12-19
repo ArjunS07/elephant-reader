@@ -47,10 +47,6 @@
         </figure>
       </section>
 
-      <nav v-if="neighbors.next" class="up-next" aria-label="Next article">
-        <span>Up next in {{ from }}</span>
-        <RouterLink :to="itemRoute(neighbors.next.id)" replace>{{ neighbors.next.title }}</RouterLink>
-      </nav>
     </article>
 
     <div
@@ -131,7 +127,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError, feed, item as getItem, later, read, type ItemDetail } from '../api.ts'
 import { articleHtml } from '../lib/article.ts'
 import { hostname, isHttpUrl, openAction, originalUrl } from '../lib/format.ts'
@@ -234,7 +230,7 @@ async function load() {
     error.value = reason instanceof ApiError && reason.status === 404
       ? 'Article not found.'
       : !navigator.onLine
-        ? 'You’re offline, and this article isn’t saved on this device yet.'
+        ? 'Offline, and not saved on this device.'
         : reason instanceof Error ? reason.message : 'Could not load article'
     loading.value = false
   }

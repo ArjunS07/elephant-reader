@@ -17,7 +17,7 @@
 
     <form v-if="adding" class="source-form" @submit.prevent="save">
       <div class="form-grid">
-        <label><span>Name</span><input v-model="name" required placeholder="Source name" /></label>
+        <label><span>Name</span><input v-model="name" required /></label>
         <label><span>Feed URL</span><input v-model="feedUrl" type="url" placeholder="https://example.com/feed.xml" /></label>
       </div>
       <div class="form-footer">
@@ -36,11 +36,11 @@
       </div>
       <label class="search-box compact">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
-        <input v-model="query" type="search" placeholder="Filter sources" aria-label="Filter sources" />
+        <input v-model="query" type="search" placeholder="Filter" aria-label="Filter sources" />
       </label>
     </div>
 
-    <p v-if="!ready && !sources.length" class="status-line">Loading sources…</p>
+    <p v-if="!ready && !sources.length" class="status-line">Loading…</p>
     <p v-if="error" class="status-line error">{{ error }}</p>
     <p v-if="notice" class="status-line success">{{ notice }}</p>
     <div class="source-list">
