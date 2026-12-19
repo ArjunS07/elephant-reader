@@ -3,11 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"testing"
-	"time"
-
-	"elephant/internal/db"
 )
 
 func TestYouTubeCSV(t *testing.T) {
@@ -43,7 +39,7 @@ func TestOPMLImportsOvercastAsPodcasts(t *testing.T) {
 	overcast := []byte(`<?xml version="1.0"?><opml version="1.0"><head><title>Overcast Podcast Subscriptions</title></head><body>
 		<outline text="Latent Space" type="rss" xmlUrl="https://www.latent.space/feed" overcastId="1844"/>
 	</body></opml>`)
-	store := openImportDB(t)
+	store := openLADB(t)
 	result, err := ImportBytes(context.Background(), store, overcast, ImportOptions{Filename: "subs.opml"})
 	if err != nil || result.Added != 1 {
 		t.Fatalf("%+v %v", result, err)
@@ -67,7 +63,7 @@ func TestOPMLImportsOvercastAsPodcasts(t *testing.T) {
 }
 
 func TestImportDedup(t *testing.T) {
-	store := openImportDB(t)
+	store := openLADB(t)
 	body := []byte("Channel ID,Channel URL,Channel title\nUCabc,https://www.youtube.com/channel/UCabc,Example\nUCabc,https://www.youtube.com/channel/UCabc,Example again\n")
 	first, err := ImportBytes(context.Background(), store, body, ImportOptions{Filename: "takeout.csv"})
 	if err != nil {
@@ -87,18 +83,4 @@ func TestImportDedup(t *testing.T) {
 	if err != nil || len(sources) != 1 || sources[0].Name != "Example" {
 		t.Fatalf("%+v %v", sources, err)
 	}
-}
-
-func openImportDB(t *testing.T) *db.Store {
-	t.Helper()
-	loc, err := time.LoadLocation("America/Los_Angeles")
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := db.Open(filepath.Join(t.TempDir(), "import.db"), loc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	return store
 }

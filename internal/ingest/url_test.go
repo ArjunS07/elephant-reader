@@ -31,7 +31,7 @@ func TestSanitizeURL(t *testing.T) {
 }
 
 func TestIngestStripsUnsafeURLs(t *testing.T) {
-	store := openImportDB(t)
+	store := openLADB(t)
 	svc := New(store)
 	if _, err := svc.Ingest(context.Background(), []model.IngestItem{{
 		CanonicalURL: "javascript:alert(1)",

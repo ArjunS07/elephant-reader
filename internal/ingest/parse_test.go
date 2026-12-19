@@ -465,7 +465,7 @@ func TestYouTubeShortsExcluded(t *testing.T) {
 		t.Fatal("podcast title hashtag should be kept")
 	}
 
-	store := openParseDB(t)
+	store := openLADB(t)
 	if _, err := store.InsertSource(model.Source{
 		ID: "src_yt", Name: "Channel", SourceType: "youtube", Folder: "Video",
 		DefaultOpenMode: "external", DefaultQueue: "feed", Enabled: true,
@@ -496,7 +496,7 @@ func TestYouTubeShortsExcluded(t *testing.T) {
 }
 
 func TestResyncUpdatesPublishedDay(t *testing.T) {
-	store := openParseDB(t)
+	store := openLADB(t)
 	if _, err := store.InsertSource(model.Source{
 		ID: "src_pod", Name: "Latent Space", SourceType: "podcast", Folder: "Podcasts",
 		DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
@@ -569,7 +569,8 @@ func titles(items []model.IngestItem) []string {
 	return out
 }
 
-func openParseDB(t *testing.T) *db.Store {
+// openLADB opens a scratch database in the feed time zone.
+func openLADB(t *testing.T) *db.Store {
 	t.Helper()
 	loc, err := time.LoadLocation("America/Los_Angeles")
 	if err != nil {

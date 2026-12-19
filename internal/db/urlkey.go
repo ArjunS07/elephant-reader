@@ -53,20 +53,10 @@ func URLKey(raw string) string {
 	}
 	key := host + path
 	if len(query) > 0 {
-		names := make([]string, 0, len(query))
-		for name := range query {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		parts := make([]string, 0, len(names))
-		for _, name := range names {
-			values := query[name]
+		for _, values := range query {
 			sort.Strings(values)
-			for _, value := range values {
-				parts = append(parts, url.QueryEscape(name)+"="+url.QueryEscape(value))
-			}
 		}
-		key += "?" + strings.Join(parts, "&")
+		key += "?" + query.Encode()
 	}
 	return key
 }
