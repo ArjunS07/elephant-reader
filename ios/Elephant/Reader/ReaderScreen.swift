@@ -240,7 +240,7 @@ struct ReaderScreen: View {
             // survives the app being closed mid-article.
             if abs(value - scroll.saved) >= 0.05 {
                 scroll.saved = value
-                library.setProgress(detail.item.id, value, from: detail.state)
+                library.saveProgressQuietly(detail.item.id, value)
             }
         case .scrolled(let up):
             // Hide the bar while reading down; any scroll up brings it back.

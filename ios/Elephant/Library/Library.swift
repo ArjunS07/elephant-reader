@@ -150,6 +150,17 @@ final class Library {
         update(id, from: fallback, { $0.favoritedAt = favorite ? at : nil }, patch: .init(favorite: favorite))
     }
 
+    /// Saves the reading position on the server while an article is being
+    /// read, without touching the shared state. Every list and toolbar on
+    /// screen watches that state (on iPad, all three columns at once), so
+    /// writing to it mid-scroll rebuilt them all and made scrolling stutter.
+    /// The lists catch up when the reader closes (setProgress).
+    func saveProgressQuietly(_ id: String, _ value: Double) {
+        guard let client, !pending.contains(id) else { return }
+        let progress = min(1, max(0, value))
+        Task { _ = try? await client.patchState(id, .init(readProgress: progress)) }
+    }
+
     func setProgress(_ id: String, _ value: Double, from fallback: ItemState) {
         let progress = min(1, max(0, value))
         guard abs((states[id] ?? fallback).readProgress - progress) >= 0.004 else { return }
