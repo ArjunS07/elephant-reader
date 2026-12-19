@@ -740,3 +740,22 @@ func mustLoc(t *testing.T) *time.Location {
 	}
 	return loc
 }
+
+func TestWriteJSONCachedRevalidates(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSONCached(w, r, map[string]int{"n": 1})
+	})
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	etag := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || etag == "" || rec.Header().Get("Content-Type") != "application/json" || rec.Body.String() != "{\"n\":1}\n" {
+		t.Fatalf("first: %d %q %q", rec.Code, etag, rec.Body.String())
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	handler(rec, req)
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("revalidate: %d %q", rec.Code, rec.Body.String())
+	}
+}

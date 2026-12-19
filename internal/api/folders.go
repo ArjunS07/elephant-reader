@@ -1,13 +1,8 @@
 package api
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"elephant/internal/db"
@@ -27,8 +22,7 @@ func (s *Server) createFolder(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	folder, err := s.Store.CreateFolder(body.Name)
@@ -44,8 +38,7 @@ func (s *Server) patchFolder(w http.ResponseWriter, r *http.Request) {
 		Name     *string `json:"name"`
 		Position *int    `json:"position"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	folder, err := s.Store.PatchFolder(r.PathValue("id"), body.Name, body.Position)
@@ -79,8 +72,7 @@ type rulesBody struct {
 
 func (s *Server) putFolderRules(w http.ResponseWriter, r *http.Request) {
 	var body rulesBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	id := r.PathValue("id")
@@ -99,8 +91,7 @@ func (s *Server) previewFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body rulesBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	preview, err := s.Store.PreviewRules(body.Rules, 14, time.Now())
@@ -116,8 +107,7 @@ func (s *Server) folderSeen(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		IDs []string `json:"ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if len(body.IDs) > 500 {
@@ -142,29 +132,4 @@ func writeFolderError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())
 	}
-}
-
-// writeJSONCached writes v with a content ETag and answers 304 when the
-// client already holds the same body, so background revalidation is cheap.
-func writeJSONCached(w http.ResponseWriter, r *http.Request, v any) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	sum := sha256.Sum256(buf.Bytes())
-	etag := `"` + hex.EncodeToString(sum[:12]) + `"`
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "no-cache")
-	for _, candidate := range strings.Split(r.Header.Get("If-None-Match"), ",") {
-		if strings.TrimSpace(candidate) == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf.Bytes())
 }

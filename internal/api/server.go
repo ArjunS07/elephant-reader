@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -267,8 +269,7 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
 		IDs    []string `json:"ids"`
 		ReadAt string   `json:"readAt"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if len(body.IDs) == 0 || len(body.IDs) > 1000 {
@@ -296,8 +297,7 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	patch := db.StatePatch{}
@@ -362,8 +362,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		Note   string `json:"note"`
 		Color  string `json:"color"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.Quote) == "" {
@@ -401,8 +400,7 @@ func (s *Server) patchHighlight(w http.ResponseWriter, r *http.Request) {
 		Note  *string `json:"note"`
 		Color *string `json:"color"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.Color != nil && !validHighlightColor(*body.Color) {
@@ -496,8 +494,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		Config          map[string]any `json:"config"`
 		Enabled         *bool          `json:"enabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.Name) == "" || !model.ValidSourceType(body.SourceType) || strings.TrimSpace(body.Folder) == "" {
@@ -580,8 +577,7 @@ func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
 		Enabled         *bool          `json:"enabled"`
 		Config          map[string]any `json:"config"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.DefaultOpenMode != nil && !model.ValidOpenMode(*body.DefaultOpenMode) {
@@ -646,8 +642,7 @@ func (s *Server) inbound(w http.ResponseWriter, r *http.Request) {
 		Text       string `json:"text"`
 		ReceivedAt string `json:"receivedAt"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.To) == "" {
@@ -690,8 +685,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		Align         *string  `json:"align"`
 		LetterSpacing *float64 `json:"letterSpacing"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.Theme != nil {
@@ -853,6 +847,33 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
+}
+
+// writeJSONCached writes v with a content ETag. ServeContent answers 304
+// when the client already holds the same body, so revalidation is cheap.
+func writeJSONCached(w http.ResponseWriter, r *http.Request, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:12])+`"`)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "application/json")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(buf.Bytes()))
+}
+
+// decodeJSON reads a request body of at most 1 MiB into v. On failure it
+// writes a 400 and returns false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return false
+	}
+	return true
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

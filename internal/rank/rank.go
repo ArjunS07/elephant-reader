@@ -8,6 +8,7 @@
 package rank
 
 import (
+	"encoding/json"
 	"math"
 	"sort"
 	"time"
@@ -199,6 +200,31 @@ func Percentiles(values []float64) []float64 {
 			}
 		}
 		out[i] = float64(below) / float64(n-1)
+	}
+	return out
+}
+
+// HNQuality is each HN item's points percentile among the HN items, and
+// fallback for every other item and for HN items without readable points.
+func HNQuality(sourceTypes []string, metadata [][]byte, fallback float64) []float64 {
+	out := make([]float64, len(sourceTypes))
+	var idx []int
+	var points []float64
+	for i, sourceType := range sourceTypes {
+		out[i] = fallback
+		if sourceType != "hn" {
+			continue
+		}
+		var meta struct {
+			Points float64 `json:"points"`
+		}
+		if json.Unmarshal(metadata[i], &meta) == nil {
+			idx = append(idx, i)
+			points = append(points, meta.Points)
+		}
+	}
+	for k, p := range Percentiles(points) {
+		out[idx[k]] = p
 	}
 	return out
 }

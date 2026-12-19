@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -45,25 +44,12 @@ type candidate struct {
 // It is HN points as a percentile, then recency.
 func CapScore(cands []candidate) []float64 {
 	n := len(cands)
-	quality := make([]float64, n)
-	var idx []int
-	var points []float64
+	types := make([]string, n)
+	metadata := make([][]byte, n)
 	for i, c := range cands {
-		quality[i] = 0.5
-		if c.sourceType != "hn" {
-			continue
-		}
-		var meta struct {
-			Points float64 `json:"points"`
-		}
-		if json.Unmarshal([]byte(c.metadata), &meta) == nil {
-			idx = append(idx, i)
-			points = append(points, meta.Points)
-		}
+		types[i], metadata[i] = c.sourceType, []byte(c.metadata)
 	}
-	for k, p := range rank.Percentiles(points) {
-		quality[idx[k]] = p
-	}
+	quality := rank.HNQuality(types, metadata, 0.5)
 	byTime := make([]float64, n)
 	for i, c := range cands {
 		t, _ := time.Parse(time.RFC3339Nano, c.publishedAt)
