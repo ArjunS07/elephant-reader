@@ -189,10 +189,15 @@ private struct LinkCard: View {
                                 .buttonStyle(.glassProminent)
                         }
                         if let url = row.item.originalURL {
-                            Button { openURL(url) } label: {
+                            let open = Button { openURL(url) } label: {
                                 Label(row.item.isVideo ? "Watch" : "Open in Browser", systemImage: row.item.isVideo ? "play.fill" : "safari")
                             }
-                            .buttonStyle(row.item.isPodcast ? .glass : .glassProminent)
+                            // The two glass styles are distinct types, so they can't share a ternary.
+                            if row.item.isPodcast {
+                                open.buttonStyle(.glass)
+                            } else {
+                                open.buttonStyle(.glassProminent)
+                            }
                         }
                         if let url = row.item.discussionURL {
                             Button { openURL(url) } label: { Label("Discussion", systemImage: "bubble.left.and.bubble.right") }
