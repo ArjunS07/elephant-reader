@@ -393,6 +393,35 @@ func TestSingleDigitPubDateNotStampedToday(t *testing.T) {
 	}
 }
 
+func TestUndatedPagesSkippedWhenFeedHasDates(t *testing.T) {
+	rss := []byte(`<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<item><title>A real post</title><link>https://example.com/post</link><pubDate>Sun, 25 Oct 2026 10:00:00 +0000</pubDate></item>
+<item><title>Work</title><link>https://example.com/work/</link></item>
+<item><title>Blog posts</title><link>https://example.com/posts/</link></item>
+</channel></rss>`)
+	entries, err := ParseFeed(rss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := EntriesToItems(model.Source{ID: "src_blog", Name: "Blog", SourceType: "rss", DefaultOpenMode: "reader"}, entries)
+	if len(items) != 1 || items[0].Title != "A real post" {
+		t.Fatalf("kept undated pages: %+v", items)
+	}
+
+	undated := []byte(`<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<item><title>Only item</title><link>https://example.com/only</link></item>
+</channel></rss>`)
+	entries, err = ParseFeed(undated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := EntriesToItems(model.Source{ID: "src_blog", Name: "Blog", SourceType: "rss"}, entries); len(items) != 1 {
+		t.Fatalf("dropped entries from a feed with no dates at all: %+v", items)
+	}
+}
+
 func TestYouTubeShortsExcluded(t *testing.T) {
 	source := model.Source{ID: "src_yt", Name: "Channel", SourceType: "youtube", DefaultOpenMode: "external"}
 	entries := []FeedEntry{
