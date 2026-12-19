@@ -14,6 +14,9 @@ options:
 configFiles:
   Debug: Config/Elephant.xcconfig
   Release: Config/Elephant.xcconfig
+packages:
+  ElephantKit:
+    path: ../ElephantKit
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -59,6 +62,7 @@ targets:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
+      - package: ElephantKit
       - target: ShareExtension
   ShareExtension:
     type: app-extension
@@ -82,6 +86,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: ElephantKit
 schemes:
   Elephant:
     build:

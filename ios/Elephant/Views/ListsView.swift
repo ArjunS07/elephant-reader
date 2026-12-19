@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 struct LaterView: View {
@@ -110,9 +111,9 @@ struct ReadView: View {
             // inset: on iPad (iOS 26) the search field's bar covers an inset
             // completely.
             if query.isEmpty {
-                FolderFilter(folders: Self.chips.map { $0.0 }, selection: Binding(
-                    get: { Self.chips.first { $0.1 == scope }?.0 ?? "All Read" },
-                    set: { name in scope = Self.chips.first { $0.0 == name }?.1 ?? .read }))
+                FilterChips(options: Self.chips.map { ($0.1.rawValue, $0.0) }, selection: Binding(
+                    get: { scope.rawValue },
+                    set: { scope = APIClient.ReadScope(rawValue: $0) ?? .read }))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(palette.bg)
                     .listRowSeparator(.hidden, edges: .top)

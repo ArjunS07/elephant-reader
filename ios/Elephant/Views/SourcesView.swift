@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 /// The sources the feed is built from: pause, sync, delete or add one.
@@ -5,7 +6,7 @@ import SwiftUI
 struct SourcesView: View {
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
-    @State private var folder = "All"
+    @State private var folder = Self.all
     @State private var query = ""
     @State private var adding = false
     @State private var busy: String?
@@ -14,9 +15,24 @@ struct SourcesView: View {
     private var visible: [Source] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         return library.sources
-            .filter { FolderFilter.contains($0, folder) }
+            .filter { folder == Self.all || Self.format($0) == folder }
             .filter { needle.isEmpty || [$0.name, $0.feedUrl ?? "", $0.folder].joined(separator: " ").lowercased().contains(needle) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private static let all = "All"
+
+    /// src/lib/folders.ts FORMAT_LABELS, in the web's order.
+    private static let formatLabels: KeyValuePairs<String, String> = ["papers": "Papers", "rss": "RSS", "newsletter": "Newsletters", "hn": "HN", "podcast": "Podcasts", "youtube": "Video", "snapshot": "Briefings", "manual": "Saved"]
+
+    private static func format(_ source: Source) -> String {
+        formatLabels.first { $0.key == source.sourceType }?.value ?? source.sourceType
+    }
+
+    /// The formats that have sources.
+    private var formats: [String] {
+        let present = Set(library.sources.map(Self.format))
+        return [Self.all] + Self.formatLabels.map(\.value).filter(present.contains)
     }
 
     var body: some View {
@@ -24,7 +40,7 @@ struct SourcesView: View {
             // A row rather than a pinned inset: on iPad (iOS 26) the search
             // field's bar covers an inset completely.
             if query.isEmpty {
-                FolderFilter(folders: FolderFilter.names(for: library.sources), selection: $folder)
+                FilterChips(options: formats.map { ($0, $0) }, selection: $folder)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(palette.bg)
                     .listRowSeparator(.hidden, edges: .top)
@@ -95,7 +111,7 @@ struct SourcesView: View {
         busy = source.id
         defer { busy = nil }
         do {
-            try await client.syncSource(source.id)
+            _ = try await client.syncSource(source.id)
             await library.refreshPreferences()
         } catch { library.report(error) }
     }
@@ -103,7 +119,7 @@ struct SourcesView: View {
     private func toggle(_ source: Source) async {
         guard let client = library.client else { return }
         do {
-            let updated = try await client.setSourceEnabled(source.id, !source.enabled)
+            let updated = try await client.patchSource(source.id, ["enabled": .bool(!source.enabled)])
             if let index = library.sources.firstIndex(where: { $0.id == source.id }) { library.sources[index] = updated }
         } catch { library.report(error) }
     }
@@ -178,13 +194,16 @@ private struct AddSourceSheet: View {
         defer { working = false }
         let feed = url.trimmingCharacters(in: .whitespaces)
         do {
-            let created = try await client.createSource(.init(
-                name: name.trimmingCharacters(in: .whitespaces), sourceType: kind.sourceType,
-                folder: kind.rawValue, defaultOpenMode: kind.openMode, feedUrl: feed.isEmpty ? nil : feed))
+            var body: [String: JSONValue] = [
+                "name": .string(name.trimmingCharacters(in: .whitespaces)), "sourceType": .string(kind.sourceType),
+                "folder": .string(kind.rawValue), "defaultOpenMode": .string(kind.openMode), "defaultQueue": .string("feed"),
+            ]
+            if !feed.isEmpty { body["feedUrl"] = .string(feed) }
+            let created = try await client.createSource(body)
             library.sources.append(created)
             dismiss()
             // Fetch it now rather than at the next scheduled sync.
-            try? await client.syncSource(created.id)
+            _ = try? await client.syncSource(created.id)
             await library.refreshPreferences()
         } catch { library.report(error) }
     }

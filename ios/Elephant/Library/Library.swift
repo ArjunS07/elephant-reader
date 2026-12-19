@@ -1,3 +1,4 @@
+import ElephantKit
 import Foundation
 import Observation
 import SwiftUI
@@ -17,6 +18,8 @@ final class Library {
         return prefs
     }()
     var sources: [Source] = []
+    /// Inbox first, then the user's folders in their order.
+    var folders: [Folder] = []
     var lastError: String?
     /// The item trashed last, for the Undo bar.
     var lastTrashed: TrashedNotice?
@@ -60,7 +63,10 @@ final class Library {
     func refreshPreferences() async {
         guard let client else { return }
         if let prefs = try? await client.preferences() { apply(prefs) }
-        if let list = try? await client.sources() { sources = list }
+        async let sourceList = try? client.sources()
+        async let folderList = try? client.folders()
+        if let list = await sourceList { sources = list }
+        if let list = await folderList { folders = list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) } }
     }
 
     func setPreference(_ key: String, _ value: JSONValue) async {
@@ -176,19 +182,17 @@ final class Library {
     /// subway). The reader saves every article it opens the same way.
     func prefetch(_ rows: [ItemRow]) {
         guard !prefetching, let client else { return }
-        let ids = rows.filter { $0.item.opensInReader }.prefix(60).map(\.id).filter { !ResponseCache.has(key: Self.detailKey($0)) }
+        let ids = rows.filter { $0.item.readsInApp }.prefix(60).map(\.id).filter { !ResponseCache.has(key: ResponseCache.detailKey($0)) }
         guard !ids.isEmpty else { return }
         prefetching = true
         Task {
             defer { prefetching = false }
             for id in ids {
                 guard let detail = try? await client.item(id) else { continue }
-                ResponseCache.save(detail, key: Self.detailKey(id))
+                ResponseCache.save(detail, key: ResponseCache.detailKey(id))
             }
         }
     }
-
-    static func detailKey(_ id: String) -> String { "item-\(id)" }
 
     func report(_ error: Error) {
         if error is CancellationError { return }

@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 import UIKit
 
@@ -198,7 +199,7 @@ struct ReaderScreen: View {
         }
         // An article opened before, or saved for later, opens at once and
         // offline; the server's copy replaces it when it arrives.
-        let key = Library.detailKey(route.id)
+        let key = ResponseCache.detailKey(route.id)
         if detail == nil, let cached = ResponseCache.load(ItemDetail.self, key: key) {
             show(cached)
         }

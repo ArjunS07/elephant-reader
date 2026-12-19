@@ -1,3 +1,4 @@
+import ElephantKit
 import SafariServices
 import SwiftUI
 import UIKit
@@ -8,10 +9,15 @@ enum OpenTarget {
     case web(URL)
 }
 
+extension Item {
+    /// Podcasts open their show notes in the reader, including rows saved
+    /// with the retired "deeplink" mode.
+    var readsInApp: Bool { opensInReader || isPodcast }
+}
+
 extension ItemRow {
-    /// Podcasts open their show notes in the reader.
     var openTarget: OpenTarget {
-        if item.opensInReader { return .reader }
+        if item.readsInApp { return .reader }
         if let url = URL(string: item.actionUrl) ?? URL(string: item.canonicalUrl) { return .web(url) }
         return .reader
     }

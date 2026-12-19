@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 enum ListContext {
@@ -86,7 +87,7 @@ struct ItemRowView: View {
 
     /// The row's comments button sits over the meta line's end and shows
     /// the count itself.
-    private var hasDiscussion: Bool { row.discussionURL != nil }
+    private var hasDiscussion: Bool { row.item.discussionURL != nil }
 
     private var metaLine: some View {
         var parts = [timeLabel]
@@ -306,7 +307,7 @@ struct ItemListRow: View {
         // full width.
         ZStack(alignment: .bottomTrailing) {
             OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
-            if let url = row.discussionURL {
+            if let url = row.item.discussionURL {
                 let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
                 Button { ExternalOpener.openWeb(url) } label: {
                     HStack(spacing: 4) {
