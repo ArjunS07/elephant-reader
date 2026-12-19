@@ -234,7 +234,7 @@ async function load() {
     error.value = reason instanceof ApiError && reason.status === 404
       ? 'Article not found.'
       : !navigator.onLine
-        ? 'You’re offline, and this article isn’t saved on this device yet.'
+        ? 'Offline, and not saved on this device.'
         : reason instanceof Error ? reason.message : 'Could not load article'
     loading.value = false
   }

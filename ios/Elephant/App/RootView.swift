@@ -107,14 +107,9 @@ private struct SplitRoot: View {
                         // A fresh reader per item, so nothing carries over.
                         .id(route.id)
                 } else {
-                    ContentUnavailableView {
-                        Label("Nothing Open", systemImage: "book")
-                    } description: {
-                        Text("Pick something from the list to read it here.")
-                    }
-                    .foregroundStyle(palette.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.bg)
+                    // Nothing open: a blank page. The list beside it says
+                    // what to do.
+                    palette.bg.ignoresSafeArea()
                 }
             }
             .paletteBars(palette)

@@ -10,6 +10,8 @@ struct FeedView: View {
     @Environment(\.palette) private var palette
 
     @State private var folder = "All"
+    /// Mixed or newest first, kept on this device like the web's choice.
+    @AppStorage("feedOrder") private var order = "mixed"
     @State private var loading = false
     @State private var error: String?
     @State private var showCalendar = false
@@ -23,7 +25,7 @@ struct FeedView: View {
     /// The day on screen, kept in step with the scroll view.
     @State private var visible: String?
 
-    private func key(_ day: String) -> String { "\(day)|\(folder)" }
+    private func key(_ day: String) -> String { "\(day)|\(folder)|\(order)" }
     private var page: FeedPage? { visible.flatMap { pages[key($0)] } }
 
     var body: some View {
@@ -65,7 +67,7 @@ struct FeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         // First load, and again for each folder, staying on the same day.
-        .task(id: folder) { await start(at: visible) }
+        .task(id: "\(folder)|\(order)") { await start(at: visible) }
         .onChange(of: visible) { _, day in
             guard let day else { return }
             Task { await settle(on: day) }
@@ -83,11 +85,11 @@ struct FeedView: View {
                     ItemListRow(row: row, context: .feed)
                 }
                 if page.items.isEmpty {
-                    // An empty state says why and offers the way out.
+                    // Empty in a folder: the way out is the whole message.
                     if folder != "All" {
-                        emptyRow("Nothing in \(folder) on this day.", action: "Show All") { folder = "All" }
+                        emptyRow(nil, action: "Show All") { folder = "All" }
                     } else {
-                        emptyRow("Nothing on this day.")
+                        emptyRow("Empty")
                     }
                 }
                 dayFooter(page)
@@ -152,14 +154,14 @@ struct FeedView: View {
     private func fetch(_ day: String?) async -> FeedPage? {
         if let day, let cached = pages[key(day)] { return cached }
         guard let client = library.client else { return nil }
-        let diskKey = "feed-\(folder)"
+        let diskKey = "feed-\(folder)-\(order)"
         if day == nil, pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey) {
             store(cached)
             Task { await refresh(nil) }
             return cached
         }
         do {
-            let next = try await client.feed(day: day, folder: folder)
+            let next = try await client.feed(day: day, folder: folder, order: order)
             if day == nil { ResponseCache.save(next, key: diskKey) }
             store(next)
             error = nil
@@ -183,8 +185,8 @@ struct FeedView: View {
     private func refresh(_ day: String?) async {
         guard let client = library.client else { return }
         do {
-            let next = try await client.feed(day: day, folder: folder)
-            if day == nil || day == next.latest { ResponseCache.save(next, key: "feed-\(folder)") }
+            let next = try await client.feed(day: day, folder: folder, order: order)
+            if day == nil || day == next.latest { ResponseCache.save(next, key: "feed-\(folder)-\(order)") }
             store(next)
             if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
         } catch is CancellationError {
@@ -202,6 +204,14 @@ struct FeedView: View {
                     .keyboardShortcut(",", modifiers: .command)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            // One icon that shows the current order; tapping flips it.
+            Button {
+                order = order == "mixed" ? "newest" : "mixed"
+            } label: {
+                Image(systemName: order == "mixed" ? "shuffle" : "arrow.down")
+            }
+            .accessibilityLabel(order == "mixed" ? "Mixed Order" : "Newest First")
+            .accessibilityHint("Switches the order")
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
                 // A sheet on iPhone, a popover from the button on iPad.
@@ -256,12 +266,14 @@ struct FeedView: View {
         .listRowSeparator(.hidden)
     }
 
-    private func emptyRow(_ text: String, action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
+    private func emptyRow(_ text: String?, action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
         VStack(spacing: 10) {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(palette.secondary)
-                .multilineTextAlignment(.center)
+            if let text {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center)
+            }
             if let action {
                 Button(action, action: perform)
                     .font(.subheadline.weight(.medium))

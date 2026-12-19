@@ -18,7 +18,7 @@ struct LaterView: View {
                 ItemListRow(row: row, context: .later)
             }
             if loaded && visible.isEmpty {
-                Text("Nothing saved for later. Use Share → elephant in Safari to add pages.")
+                Text("Empty")
                     .font(.subheadline)
                     .foregroundStyle(palette.secondary)
                     .multilineTextAlignment(.center)
@@ -109,7 +109,7 @@ struct ReadView: View {
                 ItemListRow(row: row, context: .read)
             }
             if loaded && visible.isEmpty {
-                Text(query.isEmpty ? (scope == .trash ? "Trash is empty." : "Nothing here yet.") : "No matches.")
+                Text(query.isEmpty ? "Empty" : "No matches")
                     .font(.subheadline)
                     .foregroundStyle(palette.secondary)
                     .frame(maxWidth: .infinity)
@@ -137,7 +137,7 @@ struct ReadView: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: scope == .favorites ? "Search favorites" : scope == .trash ? "Search trash" : "Search")
+        .searchable(text: $query)
         .searchScopes($scope, activation: .onSearchPresentation) {
             Text("Read").tag(APIClient.ReadScope.read)
             Text("Everything").tag(APIClient.ReadScope.all)

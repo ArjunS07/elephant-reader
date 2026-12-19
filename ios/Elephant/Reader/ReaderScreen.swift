@@ -190,7 +190,7 @@ struct ReaderScreen: View {
 
     private func load() async {
         guard let client = library.client else {
-            error = "Sign in to elephant in Settings to read this."
+            error = "Not signed in"
             return
         }
         // An article opened before, or saved for later, opens at once and

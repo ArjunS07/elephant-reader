@@ -3,7 +3,7 @@
     <header class="page-title">
       <h1>Read later</h1>
     </header>
-    <p v-if="loading && !loaded.length" class="status-line">Loading your queue…</p>
+    <p v-if="loading && !loaded.length" class="status-line">Loading…</p>
     <div v-else-if="error && !loaded.length" class="error-state">
       <p>{{ error }}</p>
       <button type="button" class="button secondary" @click="load">Try again</button>
