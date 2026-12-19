@@ -82,7 +82,7 @@
         ref="noteInput"
         rows="5"
         :value="liveHighlight.note"
-        placeholder="Add a thought about this passage…"
+        placeholder="Note"
         @input="library.updateHighlight(liveHighlight.id, { note: ($event.target as HTMLTextAreaElement).value })"
       />
       <div class="highlight-palette" aria-label="Highlight color">
