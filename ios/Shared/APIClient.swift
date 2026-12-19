@@ -159,6 +159,31 @@ struct APIClient: Sendable {
         return body.sources
     }
 
+    struct NewSource: Encodable, Sendable {
+        var name: String
+        var sourceType: String
+        var folder: String
+        var defaultOpenMode: String
+        var defaultQueue = "feed"
+        var feedUrl: String?
+    }
+
+    func createSource(_ body: NewSource) async throws -> Source {
+        try await call("POST", "v1/sources", body: body)
+    }
+
+    func setSourceEnabled(_ id: String, _ enabled: Bool) async throws -> Source {
+        try await call("PATCH", "v1/sources/\(id)", body: ["enabled": enabled])
+    }
+
+    func deleteSource(_ id: String) async throws {
+        _ = try await send("DELETE", "v1/sources/\(id)")
+    }
+
+    func syncSource(_ id: String) async throws {
+        _ = try await send("POST", "v1/sources/\(id)/sync")
+    }
+
     func syncAll() async throws -> SyncStatus {
         let data = try await send("POST", "v1/sync")
         return try Self.decoder.decode(SyncStatus.self, from: data)

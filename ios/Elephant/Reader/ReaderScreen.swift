@@ -90,8 +90,7 @@ struct ReaderScreen: View {
             // The resolved palette, so "auto" arrives as warm or dark.
             theme: library.palette.name, font: prefs.fontFamily,
             fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
-            letterSpacing: prefs.letterSpacing ?? 0,
-            next: router.neighbor(1)?.title)
+            letterSpacing: prefs.letterSpacing ?? 0)
     }
 
     /// The chosen size at the default text size, scaled like body text for
@@ -148,7 +147,7 @@ struct ReaderScreen: View {
                     // iPad: give the article the whole window, or put the
                     // list back beside it.
                     Button {
-                        router.readerFullScreen.toggle()
+                        withAnimation(.snappy(duration: 0.3)) { router.readerFullScreen.toggle() }
                     } label: {
                         Image(systemName: router.readerFullScreen
                               ? "arrow.down.right.and.arrow.up.left"
@@ -156,6 +155,11 @@ struct ReaderScreen: View {
                     }
                     .accessibilityLabel(router.readerFullScreen ? "Exit Full Screen" : "Full Screen")
                     .keyboardShortcut("f", modifiers: [.command, .control])
+                }
+                if let url = originalURL(detail.item) {
+                    // As on the web: the original page, one tap away.
+                    Button { ExternalOpener.openWeb(url) } label: { Image(systemName: "arrow.up.right") }
+                        .accessibilityLabel("Open Original")
                 }
                 Menu {
                     if router.neighbor(-1) != nil || router.neighbor(1) != nil {
@@ -175,7 +179,6 @@ struct ReaderScreen: View {
                     }
                     Divider()
                     if let url = originalURL(detail.item) {
-                        Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
                         ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
                     }
                     if let raw = detail.item.discussionUrl, let url = URL(string: raw) {
@@ -254,8 +257,6 @@ struct ReaderScreen: View {
             }
         case .tapHighlight(let id):
             editing = highlights.first { $0.id == id }
-        case .next:
-            router.step(1)
         case .tap:
             barsHidden.toggle()
         }

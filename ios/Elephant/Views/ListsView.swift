@@ -105,6 +105,18 @@ struct ReadView: View {
 
     var body: some View {
         List {
+            // The feed's chips rather than a system segmented control, so
+            // filters look the same everywhere. A row rather than a pinned
+            // inset: on iPad (iOS 26) the search field's bar covers an inset
+            // completely.
+            if query.isEmpty {
+                FolderFilter(folders: Self.chips.map { $0.0 }, selection: Binding(
+                    get: { Self.chips.first { $0.1 == scope }?.0 ?? "All Read" },
+                    set: { name in scope = Self.chips.first { $0.0 == name }?.1 ?? .read }))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(palette.bg)
+                    .listRowSeparator(.hidden, edges: .top)
+            }
             ForEach(visible) { row in
                 ItemListRow(row: row, context: .read)
             }
@@ -125,18 +137,6 @@ struct ReadView: View {
         .animation(.snappy(duration: 0.2), value: visible.map(\.id))
         .navigationTitle("Read")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if query.isEmpty {
-                // The feed's chips rather than a system segmented control,
-                // so filters look the same everywhere.
-                VStack(spacing: 0) {
-                    FolderFilter(folders: Self.chips.map { $0.0 }, selection: Binding(
-                        get: { Self.chips.first { $0.1 == scope }?.0 ?? "All Read" },
-                        set: { name in scope = Self.chips.first { $0.0 == name }?.1 ?? .read }))
-                    Rectangle().fill(palette.border).frame(height: 0.5)
-                }
-            }
-        }
         .searchable(text: $query)
         .searchScopes($scope, activation: .onSearchPresentation) {
             Text("Read").tag(APIClient.ReadScope.read)

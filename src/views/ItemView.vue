@@ -47,10 +47,6 @@
         </figure>
       </section>
 
-      <nav v-if="neighbors.next" class="up-next" aria-label="Next article">
-        <span>Up next in {{ from }}</span>
-        <RouterLink :to="itemRoute(neighbors.next.id)" replace>{{ neighbors.next.title }}</RouterLink>
-      </nav>
     </article>
 
     <div
@@ -131,7 +127,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError, feed, item as getItem, later, read, type ItemDetail } from '../api.ts'
 import { articleHtml } from '../lib/article.ts'
 import { hostname, isHttpUrl, openAction, originalUrl } from '../lib/format.ts'

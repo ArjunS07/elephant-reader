@@ -434,11 +434,6 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
 
 .continue-link { display: inline-block; margin: .6rem 0 1rem; padding: .55rem .8rem; border-radius: 2px; color: var(--accent); background: var(--accent-soft); font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; }
 .continue-link:hover { color: var(--accent-hover); }
-.up-next { display: grid; gap: .25rem; margin-top: 3rem; padding-top: 1.1rem; border-top: 1px solid var(--border); font-family: Inter, system-ui, sans-serif; }
-.up-next span { color: var(--secondary); font-size: 12px; }
-.up-next a { color: var(--fg); font-family: Bitter, Georgia, serif; font-size: 1.1rem; font-weight: 600; line-height: 1.3; }
-.up-next a:hover { color: var(--accent); }
-.up-next a::after { content: " →"; color: var(--accent); }
 
 /* Footnote markers and their back links stay in the page. */
 .article a.fragment-link:link, .article a.fragment-link:visited { padding: 0 .1em; text-decoration: none; }

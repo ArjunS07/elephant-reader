@@ -19,8 +19,6 @@ interface RenderInput {
   fontSize: number
   lineHeight: number
   letterSpacing: number
-  // The next article in the list, for "Up next" at the end.
-  next?: string | null
 }
 
 type Message =
@@ -30,7 +28,6 @@ type Message =
   | { type: 'tapHighlight'; id: string }
   | { type: 'selection'; active: boolean }
   | { type: 'direction'; up: boolean; atTop: boolean }
-  | { type: 'next' }
 
 declare global {
   interface Window {
@@ -83,9 +80,7 @@ function render(input: RenderInput) {
     `<header class="article-header"><h1><span>${escapeHtml(input.item.title)}</span></h1></header>`,
     `<div class="article-prose">${articleHtml(input.item, input.source)}</div>`,
     commentaryHtml(input.item),
-    '<nav class="up-next" aria-label="Next article" hidden><span>Up next</span><a href="#" id="up-next"></a></nav>',
   ].join('')
-  setNext({ title: input.next ?? null })
   prose = article.querySelector<HTMLElement>('.article-prose')
   if (prose) applyHighlights(prose, input.highlights)
   markNotes()
@@ -102,14 +97,6 @@ function render(input: RenderInput) {
       onScroll()
     }, 120)
   })
-}
-
-function setNext(next: { title: string | null }) {
-  const nav = document.querySelector<HTMLElement>('.up-next')
-  const link = document.getElementById('up-next')
-  if (!nav || !link) return
-  nav.hidden = !next.title
-  link.textContent = next.title ?? ''
 }
 
 // On a wide iPad reader the margin notes sit in the right-hand gutter, like
@@ -251,11 +238,6 @@ function followFragment(link: HTMLElement) {
 
 document.addEventListener('click', (event) => {
   const target = event.target as HTMLElement | null
-  if (target?.closest('#up-next')) {
-    event.preventDefault()
-    post({ type: 'next' })
-    return
-  }
   const fragment = target?.closest<HTMLElement>('a.fragment-link')
   if (fragment) {
     event.preventDefault()
@@ -290,5 +272,5 @@ document.addEventListener('selectionchange', () => {
   post({ type: 'selection', active: Boolean(selection && !selection.isCollapsed) })
 })
 
-const api = { render, setHighlights, applyAppearance, highlightSelection, setNext }
+const api = { render, setHighlights, applyAppearance, highlightSelection }
 window.elephant = api
