@@ -291,8 +291,22 @@ func isHTTPURL(v string) bool {
 }
 
 func EntriesToItems(source model.Source, entries []FeedEntry) []model.IngestItem {
+	// Site-wide feeds (Hugo, Jekyll and similar) often list section and
+	// about pages with no date beside the dated posts. Those would be stamped
+	// with the fetch time and land in today's feed on every new sync, so when
+	// a feed dates any of its entries, the undated ones are skipped.
+	dated := false
+	for _, entry := range entries {
+		if !entry.Published.IsZero() {
+			dated = true
+			break
+		}
+	}
 	var out []model.IngestItem
 	for _, entry := range entries {
+		if dated && entry.Published.IsZero() {
+			continue
+		}
 		link := strings.TrimSpace(entry.Link)
 		if link == "" {
 			link = strings.TrimSpace(entry.EnclosureURL)
