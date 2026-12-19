@@ -122,6 +122,8 @@ export interface UserItemState {
   readProgress: number
   // Set while the item is a favorite; independent of Read and Later.
   favoritedAt: string | null
+  // Set while the item is in the trash. Trashed items leave every list but Trash.
+  trashedAt: string | null
 }
 
 export interface Highlight {

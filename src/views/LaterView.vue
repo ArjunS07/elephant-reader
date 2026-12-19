@@ -35,7 +35,7 @@ const loading = ref(!loaded.value.length)
 const error = ref('')
 const rows = computed(() => loaded.value
   .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => row.state.inLater && !row.state.readAt))
+  .filter((row) => row.state.inLater && !row.state.readAt && !row.state.trashedAt))
 
 async function load() {
   loading.value = true

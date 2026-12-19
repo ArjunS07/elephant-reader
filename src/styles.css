@@ -222,7 +222,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .item-actions button.strong { color: var(--accent); }
 .discussion-link { display: inline-grid; width: 30px; height: 30px; place-items: center; border-radius: 2px; color: var(--muted); }
 .discussion-link:hover { color: var(--fg); background: var(--accent-soft); }
-.item-actions .favorite-toggle { display: inline-grid; width: 30px; height: 30px; padding: 0; place-items: center; }
+.item-actions .favorite-toggle, .item-actions .trash-button { display: inline-grid; width: 30px; height: 30px; padding: 0; place-items: center; }
+.trash-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .favorite-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .item-actions .favorite-toggle[data-on="true"] { color: var(--accent); }
 .favorite-toggle[data-on="true"] svg { fill: currentColor; }
@@ -591,3 +592,10 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
 .folder-sample ol { margin: .35rem 0 0; padding: 0; list-style: none; }
 .folder-sample li { overflow: hidden; padding: .1rem 0; text-overflow: ellipsis; white-space: nowrap; }
 .folder-sample li span { display: inline-block; width: 9rem; overflow: hidden; margin-right: .5rem; color: var(--muted); text-overflow: ellipsis; vertical-align: bottom; }
+
+/* Undo bar after moving an item to Trash. */
+.undo-bar { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: .35rem; max-width: min(34rem, calc(100vw - 2rem)); padding: .45rem .5rem .45rem .9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); box-shadow: 0 6px 24px rgba(0,0,0,.12); font-size: 13px; transform: translateX(-50%); }
+.undo-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-bar button { padding: .3rem .5rem; border-radius: 2px; color: var(--accent); background: transparent; cursor: pointer; font-size: 13px; font-weight: 600; }
+.undo-bar button:hover { background: var(--accent-soft); }
+.undo-bar .undo-close { color: var(--muted); font-weight: 400; }

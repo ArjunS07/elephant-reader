@@ -32,6 +32,11 @@
     <RouterView v-slot="{ Component }">
       <component :is="Component" />
     </RouterView>
+    <div v-if="lastTrashed" class="undo-bar" role="status">
+      <span class="undo-text">Moved to Trash<template v-if="lastTrashed.title">: {{ lastTrashed.title }}</template></span>
+      <button type="button" @click="restoreItem(lastTrashed.id)">Undo</button>
+      <button type="button" class="undo-close" aria-label="Dismiss" @click="dismissTrashed">×</button>
+    </div>
   </div>
 </template>
 
@@ -40,8 +45,11 @@ import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { ApiError, createSession, deleteSession, getSession, onUnauthorized } from './api.ts'
 import AppHeader from './components/AppHeader.vue'
 import { clearOffline } from './lib/offline.ts'
+import { useTrashNotice } from './lib/store.ts'
 
 type Gate = 'checking' | 'locked' | 'open'
+
+const { lastTrashed, restoreItem, dismissTrashed } = useTrashNotice()
 
 const gate = ref<Gate>('checking')
 const passphrase = ref('')

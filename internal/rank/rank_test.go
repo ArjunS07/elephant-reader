@@ -141,3 +141,29 @@ func TestPercentiles(t *testing.T) {
 		t.Fatalf("single %v", p)
 	}
 }
+
+func TestShareScaleSinksASource(t *testing.T) {
+	var items []Candidate
+	for i := 0; i < 20; i++ {
+		items = append(items, Candidate{ID: fmt.Sprint("hn", i), SourceID: "hn", PublishedAt: at(23).Add(-time.Duration(i) * time.Minute), Quality: -1})
+		items = append(items, Candidate{ID: fmt.Sprint("o", i), SourceID: fmt.Sprint("other", i%5), PublishedAt: at(22).Add(-time.Duration(i) * time.Minute), Quality: -1})
+	}
+	countTop := func(p Params) int {
+		n := 0
+		for _, i := range Order(items, p)[:10] {
+			if items[i].SourceID == "hn" {
+				n++
+			}
+		}
+		return n
+	}
+	even := countTop(Defaults())
+	p := Defaults()
+	p.ShareScale = map[string]float64{"hn": 0.4}
+	scaled := countTop(p)
+	order := Order(items, p)
+	isPermutation(t, order, len(items))
+	if scaled >= even || scaled > 3 {
+		t.Fatalf("HN in the top 10: %d scaled vs %d unscaled", scaled, even)
+	}
+}

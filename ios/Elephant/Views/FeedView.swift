@@ -79,7 +79,7 @@ struct FeedView: View {
     @ViewBuilder private func dayList(_ day: String) -> some View {
         if let page = pages[key(day)] {
             List {
-                ForEach(page.items) { row in
+                ForEach(page.items.filter { !library.state(for: $0).isTrashed }) { row in
                     ItemListRow(row: row, context: .feed)
                 }
                 if page.items.isEmpty {
