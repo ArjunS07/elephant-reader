@@ -37,7 +37,7 @@ node scripts/import-instapaper.mjs instapaper-export.csv          # dry run
 ELEPHANT_API_TOKEN=... node scripts/import-instapaper.mjs instapaper-export.csv --send
 ```
 
-YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast sources that open in Overcast. Other OPML outlines become RSS sources. A feed URL that already exists is skipped.
+YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast sources, whose episodes open their show notes in the reader. Other OPML outlines become RSS sources. A feed URL that already exists is skipped.
 
 ## Reading offline and fonts
 

@@ -168,11 +168,6 @@ struct ReaderScreen: View {
                     if let raw = detail.item.discussionUrl, let url = URL(string: raw) {
                         Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
                     }
-                    if detail.item.isPodcast, let overcast = ItemRow(item: detail.item, source: detail.source, state: detail.state, highlightCount: 0).overcastURL {
-                        Button { ExternalOpener.openOvercast(overcast) } label: {
-                            Label("Open in Overcast", systemImage: "headphones")
-                        }
-                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }

@@ -49,7 +49,9 @@ struct Item: Codable, Hashable, Identifiable, Sendable {
     var kind: String { metadata["kind"]?.string ?? "generic" }
     var isPodcast: Bool { kind == "podcast" }
     var isVideo: Bool { kind == "youtube" }
-    var opensInReader: Bool { openMode == "reader" && !isPodcast }
+    /// Podcasts always open their show notes, including rows saved with the
+    /// retired "deeplink" mode.
+    var opensInReader: Bool { openMode == "reader" || isPodcast }
 
     var durationMinutes: Int? {
         guard let minutes = metadata["durationMin"]?.number, minutes > 0 else { return nil }

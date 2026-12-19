@@ -13,7 +13,7 @@ func TestSanitizeURL(t *testing.T) {
 		"http://example.com":        "http://example.com",
 		"  https://example.com/x  ": "https://example.com/x",
 		"HTTPS://example.com/y":     "HTTPS://example.com/y",
-		"overcast://x-callback-url/add?url=https%3A%2F%2Fexample.com": "overcast://x-callback-url/add?url=https%3A%2F%2Fexample.com",
+		"overcast://x-callback-url/add?url=https%3A%2F%2Fexample.com": "",
 		"javascript:alert(1)":                      "",
 		"JaVaScRiPt:alert(1)":                      "",
 		"data:text/html,hi":                        "",
@@ -57,7 +57,7 @@ func TestIngestStripsUnsafeURLs(t *testing.T) {
 		ActionURL:    "overcast://x-callback-url/add?url=https%3A%2F%2Fexample.com%2Ffeed",
 		Title:        "Episode",
 	}})
-	if err != nil || results[0].Item.ActionURL != "overcast://x-callback-url/add?url=https%3A%2F%2Fexample.com%2Ffeed" {
-		t.Fatalf("overcast %+v %v", results, err)
+	if err != nil || results[0].Item.ActionURL != "https://example.com/ep" {
+		t.Fatalf("overcast action kept %+v %v", results, err)
 	}
 }

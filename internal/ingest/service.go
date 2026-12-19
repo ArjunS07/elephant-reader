@@ -322,9 +322,6 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 		if !model.ValidOpenMode(input.OpenMode) {
 			input.OpenMode = "reader"
 		}
-		if source.SourceType == "podcast" && input.OpenMode == "deeplink" {
-			input.OpenMode = "reader"
-		}
 	}
 	if input.ActionURL == "" {
 		input.ActionURL = input.CanonicalURL

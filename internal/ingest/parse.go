@@ -343,9 +343,6 @@ func EntriesToItems(source model.Source, entries []FeedEntry) []model.IngestItem
 		switch source.SourceType {
 		case "podcast":
 			meta = map[string]any{"kind": "podcast", "showName": source.Name, "durationMin": entry.DurationMin}
-			if oc := overcastURL(source); oc != "" {
-				meta["overcastUrl"] = oc
-			}
 			if entry.EnclosureURL != "" {
 				meta["enclosureUrl"] = entry.EnclosureURL
 			}
@@ -367,9 +364,6 @@ func EntriesToItems(source model.Source, entries []FeedEntry) []model.IngestItem
 		if !model.ValidOpenMode(mode) {
 			mode = "reader"
 		}
-		if source.SourceType == "podcast" && mode == "deeplink" {
-			mode = "reader"
-		}
 		out = append(out, model.IngestItem{
 			SourceID:        source.ID,
 			ExternalID:      external,
@@ -385,19 +379,6 @@ func EntriesToItems(source model.Source, entries []FeedEntry) []model.IngestItem
 		})
 	}
 	return out
-}
-
-func overcastURL(source model.Source) string {
-	if source.SourceType != "podcast" || source.Config == nil {
-		return ""
-	}
-	if raw, ok := source.Config["overcastUrl"].(string); ok && strings.TrimSpace(raw) != "" {
-		return strings.TrimSpace(raw)
-	}
-	if id, ok := source.Config["overcastId"].(string); ok && strings.TrimSpace(id) != "" && strings.TrimSpace(source.FeedURL) != "" {
-		return "overcast://x-callback-url/add?url=" + url.QueryEscape(source.FeedURL)
-	}
-	return ""
 }
 
 func fallbackAuthor(source model.Source, canonical string) string {

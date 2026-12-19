@@ -19,7 +19,8 @@ extension for sending pages from Safari and other apps. iOS 17 or later.
 - **Theme, font and size** come from the same preferences as the web app's
   Aa menu, so changing them on one changes both. *Auto* follows dark mode.
   The article text also scales with the system text size (Dynamic Type).
-- **Podcasts** open in Overcast (see below).
+- **Podcasts** open their show notes in the reader. *Open Original* in the
+  long-press menu goes to the episode page.
 - **Share sheet**: *Read Later* or *Read Now*. Read Now opens the article and
   keeps it in Later until you reach the end. In Safari it runs the Chrome
   extension's Readability extraction on the live page, so the article text is
@@ -57,23 +58,6 @@ extension for sending pages from Safari and other apps. iOS 17 or later.
 
 The project file is generated, so it is not committed. Run `xcodegen` again
 after pulling changes that add or move files.
-
-## Overcast
-
-A podcast item opens the best Overcast link it has, in this order:
-
-1. `metadata.overcastEpisodeUrl`, an `overcast.fm/+…` episode link, when the
-   server provides one.
-2. `metadata.overcastUrl` or the source's `config.overcastUrl`: the show's
-   `overcast.fm/itunes<id>` page, set by the Overcast OPML import. It opens
-   the show in the Overcast app.
-3. `overcast://x-callback-url/add?url=<feed>`, which opens the show's
-   subscribe prompt in Overcast.
-
-Overcast has no documented link to a single episode, so today taps land on
-the show. Long-press a podcast and choose **Show Notes** to read the episode
-description in the reader. Opening a podcast or a link never marks it read;
-swipe or use Mark Read when you're done.
 
 ## Rebuilding the reader and share scripts
 
