@@ -15,7 +15,7 @@ func TestExportSourcesRoundTrip(t *testing.T) {
 	server, store := newServer(t, "")
 	defer server.Close()
 	for _, src := range []model.Source{
-		{ID: "src_a", Name: "Asterisk & Co", SourceType: "rss", Folder: "Blogs", DefaultOpenMode: "reader", DefaultQueue: "feed", FeedURL: "https://a.example/feed.xml", Enabled: true},
+		{ID: "src_a", Name: "Asterisk & Co", SourceType: "rss", Folder: "RSS", DefaultOpenMode: "reader", DefaultQueue: "feed", FeedURL: "https://a.example/feed.xml", Enabled: true},
 		{ID: "src_b", Name: "Morning Note", SourceType: "newsletter", Folder: "Newsletters", DefaultOpenMode: "reader", DefaultQueue: "feed", EmailAlias: "morning", Enabled: false},
 		{ID: "src_c", Name: "Papers", SourceType: "papers", Folder: "Papers", DefaultOpenMode: "reader", DefaultQueue: "feed", FeedURL: "https://c.example/rss", Enabled: true},
 	} {
@@ -24,13 +24,17 @@ func TestExportSourcesRoundTrip(t *testing.T) {
 		}
 	}
 
+	if err := store.FileSource("src_a", "AI"); err != nil {
+		t.Fatal(err)
+	}
+
 	res := do(t, server, http.MethodGet, "/v1/sources/export", "", nil)
 	opml, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.Header.Get("Content-Disposition"), ".opml") {
 		t.Fatalf("opml status %d headers %v", res.StatusCode, res.Header)
 	}
-	for _, want := range []string{`<outline text="Blogs"`, `xmlUrl="https://a.example/feed.xml"`, `Asterisk &amp; Co`, `elephantEmail="morning"`, `elephantPaused="true"`} {
+	for _, want := range []string{`<outline text="AI"`, `xmlUrl="https://a.example/feed.xml"`, `Asterisk &amp; Co`, `elephantEmail="morning"`, `elephantPaused="true"`} {
 		if !strings.Contains(string(opml), want) {
 			t.Fatalf("opml missing %q:\n%s", want, opml)
 		}
@@ -77,7 +81,19 @@ func TestExportSourcesRoundTrip(t *testing.T) {
 			t.Fatalf("papers source imported as %q", src.SourceType)
 		}
 	}
-	if folders["https://a.example/feed.xml"] != "Blogs" || folders["https://c.example/rss"] != "Papers" || len(imported) != 2 {
+	if folders["https://a.example/feed.xml"] != "RSS" || folders["https://c.example/rss"] != "Papers" || len(imported) != 2 {
 		t.Fatalf("imported %+v", imported)
+	}
+	topics, err := freshStore.SourceTopics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(topics) != 1 {
+		t.Fatalf("topics %+v", topics)
+	}
+	for _, name := range topics {
+		if name != "AI" {
+			t.Fatalf("topics %+v", topics)
+		}
 	}
 }

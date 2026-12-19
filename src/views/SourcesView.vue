@@ -70,19 +70,19 @@
 import { computed, ref } from 'vue'
 import { createSource, deleteSource, importSources, syncAll, syncSource, syncStatus } from '../api.ts'
 import { hostname, relativeTime } from '../lib/format.ts'
-import { sourceInFolder, sourceTabNames } from '../lib/folders.ts'
+import { FORMAT_LABELS, sourceInFormat, sourceTabNames } from '../lib/folders.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { Source } from '../types.ts'
 
-const addTypes = [
-  { id: 'Papers', sourceType: 'papers', folder: 'Papers', openMode: 'reader' },
-  { id: 'RSS', sourceType: 'rss', folder: 'RSS', openMode: 'reader' },
-  { id: 'Newsletters', sourceType: 'newsletter', folder: 'Newsletters', openMode: 'reader' },
-  { id: 'HN', sourceType: 'hn', folder: 'HN', openMode: 'external' },
-  { id: 'Podcasts', sourceType: 'podcast', folder: 'Podcasts', openMode: 'reader' },
-  { id: 'Video', sourceType: 'youtube', folder: 'Video', openMode: 'external' },
-  { id: 'Briefings', sourceType: 'snapshot', folder: 'Briefings', openMode: 'external' },
-] as const
+const addTypes = ([
+  { sourceType: 'papers', openMode: 'reader' },
+  { sourceType: 'rss', openMode: 'reader' },
+  { sourceType: 'newsletter', openMode: 'reader' },
+  { sourceType: 'hn', openMode: 'external' },
+  { sourceType: 'podcast', openMode: 'reader' },
+  { sourceType: 'youtube', openMode: 'external' },
+  { sourceType: 'snapshot', openMode: 'external' },
+] as const).map((entry) => ({ ...entry, id: FORMAT_LABELS[entry.sourceType], folder: FORMAT_LABELS[entry.sourceType] }))
 
 const { sources, ready, reloadSources, toggleSource } = useLibrary()
 const tab = ref('All')
@@ -91,7 +91,7 @@ const adding = ref(false)
 const exporting = ref(false)
 const name = ref('')
 const feedUrl = ref('')
-const kind = ref<typeof addTypes[number]['id']>('RSS')
+const kind = ref('RSS')
 const notice = ref('')
 const error = ref('')
 const busy = ref('')
@@ -104,10 +104,10 @@ function cue(source: Source) {
 }
 const visibleTabs = computed(() => sourceTabNames(sources.value))
 const activeTab = computed(() => visibleTabs.value.includes(tab.value) ? tab.value : 'All')
-const counts = computed(() => Object.fromEntries(visibleTabs.value.map((value) => [value, sources.value.filter((source) => sourceInFolder(source, value)).length])))
+const counts = computed(() => Object.fromEntries(visibleTabs.value.map((value) => [value, sources.value.filter((source) => sourceInFormat(source, value)).length])))
 const visibleSources = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return sources.value.filter((source) => sourceInFolder(source, activeTab.value) && (!needle || [source.name, source.feedUrl, source.emailAlias, source.folder].join(' ').toLowerCase().includes(needle)))
+  return sources.value.filter((source) => sourceInFormat(source, activeTab.value) && (!needle || [source.name, source.feedUrl, source.emailAlias].join(' ').toLowerCase().includes(needle)))
 })
 
 function youtubeFeed(value: string) {

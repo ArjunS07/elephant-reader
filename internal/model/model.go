@@ -1,6 +1,9 @@
 package model
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 type Source struct {
 	ID              string         `json:"id"`
@@ -171,6 +174,54 @@ type IngestResult struct {
 
 // SourceTypes lists every source type, in the order the schema CHECK names them.
 var SourceTypes = []string{"rss", "newsletter", "youtube", "hn", "papers", "podcast", "snapshot", "manual"}
+
+// FormatLabels names each source type. A source's folder field holds its
+// type's label; topics live in folders.
+var FormatLabels = map[string]string{
+	"rss": "RSS", "newsletter": "Newsletters", "youtube": "Video", "hn": "HN",
+	"papers": "Papers", "podcast": "Podcasts", "snapshot": "Briefings", "manual": "Saved",
+}
+
+// FormatLabel is the label for a source type, or "" for an unknown type.
+func FormatLabel(sourceType string) string {
+	return FormatLabels[sourceType]
+}
+
+// IsFormatLabel reports whether a folder label names a format rather than a
+// topic. "ML Digest", "Blogs" and "Later" are older labels that were never
+// topics.
+func IsFormatLabel(label string) bool {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return true
+	}
+	for _, known := range []string{"ML Digest", "Blogs", "Later"} {
+		if strings.EqualFold(known, label) {
+			return true
+		}
+	}
+	for _, known := range FormatLabels {
+		if strings.EqualFold(known, label) {
+			return true
+		}
+	}
+	return false
+}
+
+// ByFormat splits a source's type and folder label into its format and its
+// topic: ML Digest sources are papers, and a label that is not a format is a
+// topic, returned for a folder to hold. The label returned names the format.
+func ByFormat(sourceType, folder string) (string, string, string) {
+	folder = strings.TrimSpace(folder)
+	if strings.EqualFold(folder, "ML Digest") {
+		sourceType = "papers"
+	}
+	topic := ""
+	if !IsFormatLabel(folder) {
+		topic = folder
+	}
+	return sourceType, FormatLabel(sourceType), topic
+}
 
 func ValidSourceType(v string) bool {
 	for _, t := range SourceTypes {

@@ -298,26 +298,12 @@ struct FolderFilter: View {
     @Binding var selection: String
     @Environment(\.palette) private var palette
 
-    /// src/lib/folders.ts feedFilterNames: the core folders that have
-    /// sources, then any custom folders.
+    /// The formats that have sources. Topics live in folders, and a source's
+    /// folder field names its format (src/lib/folders.ts).
     static func names(for sources: [Source]) -> [String] {
-        let core = ["Papers", "ML Digest", "RSS", "Newsletters", "HN", "Podcasts", "Video", "Briefings"]
-        func contains(_ source: Source, _ folder: String) -> Bool {
-            switch folder {
-            case "Papers": return source.sourceType == "papers" || source.folder == "Papers"
-            case "RSS": return source.sourceType == "rss"
-            case "Newsletters": return source.sourceType == "newsletter" || source.folder == "Newsletters"
-            case "HN": return source.sourceType == "hn" || source.folder == "HN"
-            case "Podcasts": return source.sourceType == "podcast" || source.folder == "Podcasts"
-            case "Video": return source.sourceType == "youtube" || source.folder == "Video"
-            default: return source.folder == folder
-            }
-        }
-        let populated = sources.isEmpty ? core : core.filter { name in sources.contains { contains($0, name) } }
-        let extra = Set(sources.map { $0.folder.trimmingCharacters(in: .whitespaces) })
-            .filter { !$0.isEmpty && !core.contains($0) && $0 != "Blogs" }
-            .sorted()
-        return ["All"] + populated + extra
+        let core = ["Papers", "RSS", "Newsletters", "HN", "Podcasts", "Video", "Briefings"]
+        let populated = sources.isEmpty ? core : core.filter { name in sources.contains { $0.folder == name } }
+        return ["All"] + populated
     }
 
     var body: some View {
