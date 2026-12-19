@@ -367,26 +367,21 @@ struct DayPickerSheet: View {
         _date = State(initialValue: page.flatMap { Formatting.day(fromKey: $0.day) } ?? .now)
     }
 
-    /// Tapping a day goes straight to it.
+    /// Just the calendar: tapping a day goes straight to it, and a tap
+    /// outside or a swipe down closes it, so it needs no title or Cancel.
     var body: some View {
-        NavigationStack {
-            DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .environment(\.timeZone, Formatting.feedZone)
-                .padding(.horizontal)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background(palette.bg)
-                .navigationTitle("Go to Day")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
-                }
-                .onChange(of: date) { _, picked in onPick(Formatting.dayKey(picked)) }
-        }
-        .frame(minWidth: 340, idealWidth: 380, minHeight: 440)
-        .presentationDetents([.height(440)])
+        DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .environment(\.timeZone, Formatting.feedZone)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(palette.bg)
+            .onChange(of: date) { _, picked in onPick(Formatting.dayKey(picked)) }
+        .frame(minWidth: 320, idealWidth: 340, minHeight: 340)
+        .presentationDetents([.height(380)])
+        .presentationDragIndicator(.visible)
         .presentationBackground(palette.bg)
     }
 

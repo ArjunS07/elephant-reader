@@ -82,7 +82,8 @@ private struct SplitRoot: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @State private var columns: NavigationSplitViewVisibility = .doubleColumn
-    @State private var portrait = false
+    /// The window's width, so the list can take a third of it.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         @Bindable var router = router
@@ -98,7 +99,7 @@ private struct SplitRoot: View {
                 }
             }
             .paletteBars(palette)
-            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 480)
+            .navigationSplitViewColumnWidth(max(300, (width / 3).rounded()))
         } detail: {
             NavigationStack {
                 if let route = router.selection {
@@ -121,17 +122,21 @@ private struct SplitRoot: View {
         .navigationSplitViewStyle(.balanced)
         .background { SectionShortcuts() }
         .background { ReaderShortcuts() }
-        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { tall in
-            portrait = tall
-            // Nothing to read yet in portrait: show the list instead of an
-            // empty page.
-            if tall, router.selection == nil { columns = .doubleColumn }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // In either orientation the list stays beside the reader; opening
+        // something only changes the right-hand side. Full screen, from the
+        // reader's toolbar, hides the list until it's turned off again.
+        .onChange(of: router.readerFullScreen) { _, full in
+            withAnimation(.snappy(duration: 0.3)) { columns = full ? .detailOnly : .doubleColumn }
+        }
+        .onChange(of: columns) { _, next in
+            // Showing the list again by the system's own button (or a swipe)
+            // leaves full screen too.
+            if next != .detailOnly, router.readerFullScreen { router.readerFullScreen = false }
         }
         .onChange(of: router.selection) { _, next in
-            // In portrait the list covers the reader; get it out of the way.
-            if portrait, next != nil { withAnimation { columns = .detailOnly } }
-            // Closing an item in portrait (Mark Read) brings the list back.
-            if portrait, next == nil { withAnimation { columns = .doubleColumn } }
+            // Nothing open: nothing to be full screen for.
+            if next == nil, router.readerFullScreen { router.readerFullScreen = false }
         }
     }
 }

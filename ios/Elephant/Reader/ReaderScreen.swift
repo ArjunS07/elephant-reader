@@ -144,6 +144,19 @@ struct ReaderScreen: View {
                 }
                 .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
                 AppearanceButton()
+                if router.split {
+                    // iPad: give the article the whole window, or put the
+                    // list back beside it.
+                    Button {
+                        router.readerFullScreen.toggle()
+                    } label: {
+                        Image(systemName: router.readerFullScreen
+                              ? "arrow.down.right.and.arrow.up.left"
+                              : "arrow.up.left.and.arrow.down.right")
+                    }
+                    .accessibilityLabel(router.readerFullScreen ? "Exit Full Screen" : "Full Screen")
+                    .keyboardShortcut("f", modifiers: [.command, .control])
+                }
                 Menu {
                     if router.neighbor(-1) != nil || router.neighbor(1) != nil {
                         Button { router.step(1) } label: { Label("Next Article", systemImage: "chevron.down") }
@@ -327,7 +340,7 @@ struct HighlightEditor: View {
                         .accessibilityLabel(option.name)
                     }
                 }
-                TextField("Add a thought about this passage…", text: $highlight.note, axis: .vertical)
+                TextField("Note", text: $highlight.note, axis: .vertical)
                     .lineLimit(3...8)
                     .padding(10)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 4))

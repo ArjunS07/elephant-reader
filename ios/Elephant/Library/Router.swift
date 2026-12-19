@@ -26,6 +26,9 @@ final class Router {
     /// True while the window is wide enough for the split view (an iPad in
     /// either orientation, not Slide Over or a narrow Split View).
     private(set) var split = false
+    /// On iPad, the reader taking the whole window (list and sidebar
+    /// hidden), toggled from the reader's toolbar.
+    var readerFullScreen = false
     /// Each list's articles in the order it shows them, for the reader's
     /// next and previous. Items that open elsewhere are left out.
     private(set) var queues: [AppTab: [ReaderRoute]] = [:]
