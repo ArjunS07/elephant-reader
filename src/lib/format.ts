@@ -36,7 +36,7 @@ export function hostname(url: string): string {
   }
 }
 
-const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'overcast:'])
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:'])
 
 export function safeUrl(input: string | null | undefined): string | null {
   if (input == null) return null

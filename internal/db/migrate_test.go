@@ -14,7 +14,7 @@ func TestUpdateItemRewritesPublishedDay(t *testing.T) {
 	store := openTestDB(t)
 	if _, err := store.InsertSource(model.Source{
 		ID: "src_pod", Name: "Latent Space", SourceType: "podcast", Folder: "Podcasts",
-		DefaultOpenMode: "deeplink", DefaultQueue: "feed", Enabled: true,
+		DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestUpdateItemRewritesPublishedDay(t *testing.T) {
 		ID: "item_ep", SourceID: "src_pod", ExternalID: "ep-2022",
 		CanonicalURL: "https://example.com/ep", Title: "Libsyn episode", Author: "Show",
 		PublishedAt: "2026-11-27T18:00:00Z", PublishedDay: "2026-11-27",
-		OpenMode: "deeplink", ActionURL: "https://example.com/ep",
+		OpenMode: "reader", ActionURL: "https://example.com/ep",
 		PlainText: "original notes", Metadata: json.RawMessage(`{"kind":"podcast"}`),
 	}, nil)
 	if err != nil {
@@ -32,7 +32,7 @@ func TestUpdateItemRewritesPublishedDay(t *testing.T) {
 		SourceID: "src_pod", ExternalID: "ep-2022",
 		CanonicalURL: "https://example.com/ep", Title: "Libsyn episode retitled", Author: "Show",
 		PublishedAt: "2022-03-04T15:00:00Z", PublishedDay: "2022-03-04",
-		OpenMode: "deeplink", ActionURL: "https://example.com/ep",
+		OpenMode: "reader", ActionURL: "https://example.com/ep",
 		PlainText: "corrected notes", Metadata: json.RawMessage(`{"kind":"podcast"}`),
 	}, nil)
 	if err != nil {
@@ -288,4 +288,41 @@ func openTestDB(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	return store
+}
+
+func TestMigrateDropsOvercastLinks(t *testing.T) {
+	store := openTestDB(t)
+	if _, err := store.InsertSource(model.Source{
+		ID: "src_pod", Name: "Latent Space", SourceType: "podcast", Folder: "Podcasts",
+		DefaultOpenMode: "deeplink", DefaultQueue: "feed", Enabled: true,
+		Config: map[string]any{"overcastId": "1844", "overcastUrl": "https://overcast.fm/itunes4242", "itunesId": "4242", "keep": "yes"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.InsertItem(ItemWrite{
+		ID: "item_ep", SourceID: "src_pod", ExternalID: "ep",
+		CanonicalURL: "https://example.com/ep", Title: "Episode", Author: "Show",
+		PublishedAt: "2026-11-27T18:00:00Z", PublishedDay: "2026-11-27",
+		OpenMode: "deeplink", ActionURL: "overcast://x-callback-url/add?url=x",
+		PlainText: "notes", Metadata: json.RawMessage(`{"kind":"podcast","overcastUrl":"https://overcast.fm/itunes4242"}`),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.dropOvercastLinks(); err != nil {
+		t.Fatal(err)
+	}
+	var mode, action, meta string
+	if err := store.SQL.QueryRow(`SELECT open_mode, action_url, metadata_json FROM items WHERE id = 'item_ep'`).Scan(&mode, &action, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "reader" || action != "https://example.com/ep" || meta != `{"kind":"podcast"}` {
+		t.Fatalf("item %s %s %s", mode, action, meta)
+	}
+	var srcMode, config string
+	if err := store.SQL.QueryRow(`SELECT default_open_mode, config_json FROM sources WHERE id = 'src_pod'`).Scan(&srcMode, &config); err != nil {
+		t.Fatal(err)
+	}
+	if srcMode != "reader" || config != `{"keep":"yes"}` {
+		t.Fatalf("source %s %s", srcMode, config)
+	}
 }

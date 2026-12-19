@@ -71,7 +71,7 @@ func TestSyncCapsRetriesAndHash(t *testing.T) {
 
 	hits.Store(0)
 	if _, err := store.InsertSource(model.Source{
-		ID: "src_retry", Name: "Retry", SourceType: "podcast", Folder: "Podcasts", DefaultOpenMode: "deeplink", DefaultQueue: "feed",
+		ID: "src_retry", Name: "Retry", SourceType: "podcast", Folder: "Podcasts", DefaultOpenMode: "reader", DefaultQueue: "feed",
 		FeedURL: feed.URL + "/retry", Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestOldCatalogKeepsMinimum(t *testing.T) {
 	svc.Opts = SyncOptions{MaxItems: 25, BackfillDays: 60, MinItems: 5}
 	if _, err := store.InsertSource(model.Source{
 		ID: "src_hh", Name: "Hardcore History", SourceType: "podcast", Folder: "Podcasts",
-		DefaultOpenMode: "deeplink", DefaultQueue: "feed", FeedURL: feed.URL, Enabled: true,
+		DefaultOpenMode: "reader", DefaultQueue: "feed", FeedURL: feed.URL, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

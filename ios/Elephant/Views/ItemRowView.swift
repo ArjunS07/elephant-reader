@@ -70,12 +70,11 @@ struct ItemRowView: View {
             .multilineTextAlignment(.leading)
     }
 
-    /// A small glyph after titles that leave the reader: headphones for
-    /// Overcast, a play button for video, an arrow for other links.
+    /// A small glyph after titles that leave the reader: a play button for
+    /// video, an arrow for other links.
     private var kindGlyph: Text {
         let symbol: String?
         switch row.openTarget {
-        case .overcast: symbol = "headphones"
         case .web: symbol = row.item.isVideo ? "play.rectangle" : "arrow.up.right"
         case .reader: symbol = nil
         }
@@ -198,14 +197,6 @@ struct ItemRowActions: ViewModifier {
             Label(state.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
         }
         Divider()
-        if row.item.isPodcast {
-            if let overcast = row.overcastURL {
-                Button { ExternalOpener.openOvercast(overcast) { router.open(row.id) } } label: {
-                    Label("Open in Overcast", systemImage: "headphones")
-                }
-            }
-            Button { router.open(row.id) } label: { Label("Show Notes", systemImage: "doc.text") }
-        }
         if let url = URL(string: row.item.canonicalUrl) {
             Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
             ShareLink(item: url, subject: Text(row.item.title)) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -261,7 +252,7 @@ extension View {
     }
 }
 
-/// Opens a row: the reader, Overcast, or the web. Opening an item never
+/// Opens a row: the reader or the web. Opening an item never
 /// marks it read; only reaching the end in the reader or Mark Read does.
 struct OpenItemButton<Label: View>: View {
     let row: ItemRow
@@ -274,8 +265,6 @@ struct OpenItemButton<Label: View>: View {
             case .reader:
                 router.open(row.id)
                 return
-            case .overcast(let url):
-                ExternalOpener.openOvercast(url) { router.open(row.id) }
             case .web(let url):
                 ExternalOpener.openWeb(url)
             }

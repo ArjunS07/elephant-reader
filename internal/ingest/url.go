@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// SanitizeURL keeps http, https, and overcast URLs and drops every other
+// SanitizeURL keeps http and https URLs and drops every other
 // scheme, including javascript, data, and vbscript.
 func SanitizeURL(raw string) string {
 	raw = strings.TrimSpace(raw)
@@ -21,8 +21,6 @@ func SanitizeURL(raw string) string {
 		if parsed.Hostname() == "" {
 			return ""
 		}
-		return raw
-	case "overcast":
 		return raw
 	default:
 		return ""

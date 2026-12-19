@@ -183,7 +183,7 @@ func ValidSourceType(v string) bool {
 
 func ValidOpenMode(v string) bool {
 	switch v {
-	case "reader", "external", "deeplink":
+	case "reader", "external":
 		return true
 	default:
 		return false

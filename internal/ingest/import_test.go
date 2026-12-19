@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +24,7 @@ func TestYouTubeCSV(t *testing.T) {
 	}
 }
 
-func TestOPMLAndOvercastAction(t *testing.T) {
+func TestOPMLImportsOvercastAsPodcasts(t *testing.T) {
 	standard := []byte(`<?xml version="1.0"?><opml version="1.0"><head><title>Feeds</title></head><body>
 		<outline text="Blogs"><outline text="Harbor" xmlUrl="https://harbor.example/feed.xml"/></outline>
 		<outline text="Loose" xmlUrl="https://loose.example/rss"/>
@@ -45,12 +44,7 @@ func TestOPMLAndOvercastAction(t *testing.T) {
 		<outline text="Latent Space" type="rss" xmlUrl="https://www.latent.space/feed" overcastId="1844"/>
 	</body></opml>`)
 	store := openImportDB(t)
-	result, err := ImportBytes(context.Background(), store, overcast, ImportOptions{
-		Filename: "subs.opml",
-		Lookup: func(context.Context, string, string) (string, error) {
-			return "4242", nil
-		},
-	})
+	result, err := ImportBytes(context.Background(), store, overcast, ImportOptions{Filename: "subs.opml"})
 	if err != nil || result.Added != 1 {
 		t.Fatalf("%+v %v", result, err)
 	}
@@ -59,7 +53,7 @@ func TestOPMLAndOvercastAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := sources[0]
-	if source.SourceType != "podcast" || source.Config["overcastId"] != "1844" || source.Config["overcastUrl"] != "https://overcast.fm/itunes4242" {
+	if source.SourceType != "podcast" || source.Folder != "Podcasts" || source.DefaultOpenMode != "reader" || len(source.Config) != 0 {
 		t.Fatalf("%+v", source)
 	}
 	items := EntriesToItems(source, []FeedEntry{{Title: "Episode", Link: "https://www.latent.space/p/ep", ID: "ep"}})
@@ -67,22 +61,8 @@ func TestOPMLAndOvercastAction(t *testing.T) {
 		t.Fatalf("%+v", items[0])
 	}
 	var meta map[string]any
-	if err := json.Unmarshal(items[0].Metadata, &meta); err != nil || meta["overcastUrl"] != "https://overcast.fm/itunes4242" {
+	if err := json.Unmarshal(items[0].Metadata, &meta); err != nil || meta["kind"] != "podcast" || meta["overcastUrl"] != nil {
 		t.Fatalf("meta %+v %v", meta, err)
-	}
-
-	fallback := source
-	fallback.Config = map[string]any{"overcastId": "1844"}
-	items = EntriesToItems(fallback, []FeedEntry{{Title: "Episode", Link: "https://www.latent.space/p/ep", ID: "ep"}})
-	if items[0].ActionURL != "https://www.latent.space/p/ep" {
-		t.Fatalf("action %s", items[0].ActionURL)
-	}
-	if err := json.Unmarshal(items[0].Metadata, &meta); err != nil {
-		t.Fatal(err)
-	}
-	showURL, _ := meta["overcastUrl"].(string)
-	if !strings.HasPrefix(showURL, "overcast://x-callback-url/add?url=") || !strings.Contains(showURL, "latent.space") {
-		t.Fatalf("fallback %s", showURL)
 	}
 }
 

@@ -47,7 +47,7 @@ func TestParseRSSAndAtom(t *testing.T) {
 	if entries[0].Published.UTC().Format(time.RFC3339) != "2026-11-25T16:00:00Z" {
 		t.Fatalf("published %s", entries[0].Published)
 	}
-	items := EntriesToItems(model.Source{ID: "src_pod", Name: "Latent Space", SourceType: "podcast", DefaultOpenMode: "deeplink"}, entries)
+	items := EntriesToItems(model.Source{ID: "src_pod", Name: "Latent Space", SourceType: "podcast", DefaultOpenMode: "reader"}, entries)
 	if len(items) != 1 || items[0].OpenMode != "reader" || items[0].ActionURL != "https://www.latent.space/p/contact" {
 		t.Fatalf("items %+v", items)
 	}
@@ -194,7 +194,7 @@ func TestEnclosureFallbackAndAuthor(t *testing.T) {
 	if entries[0].EnclosureURL != "https://traffic.megaphone.fm/EP1.mp3" || entries[0].EnclosureType != "audio/mpeg" || entries[0].EnclosureLength != 12345 {
 		t.Fatalf("enclosure %+v", entries[0])
 	}
-	source := model.Source{ID: "src_trip", Name: "The Rest Is Politics", SourceType: "podcast", DefaultOpenMode: "deeplink", Config: map[string]any{"overcastUrl": "https://overcast.fm/itunes99"}}
+	source := model.Source{ID: "src_trip", Name: "The Rest Is Politics", SourceType: "podcast", DefaultOpenMode: "reader"}
 	items := EntriesToItems(source, entries)
 	if len(items) != 2 {
 		t.Fatalf("items %d", len(items))
@@ -206,7 +206,7 @@ func TestEnclosureFallbackAndAuthor(t *testing.T) {
 		t.Fatalf("mode %+v", items[0])
 	}
 	var meta map[string]any
-	if err := json.Unmarshal(items[0].Metadata, &meta); err != nil || meta["overcastUrl"] != "https://overcast.fm/itunes99" || meta["enclosureUrl"] != "https://traffic.megaphone.fm/EP1.mp3" {
+	if err := json.Unmarshal(items[0].Metadata, &meta); err != nil || meta["enclosureUrl"] != "https://traffic.megaphone.fm/EP1.mp3" {
 		t.Fatalf("meta %+v", meta)
 	}
 	if items[1].ExternalID != "https://traffic.omny.fm/EP2.mp3" || items[1].Author != "The Rest Is Politics" {
@@ -383,7 +383,7 @@ func TestSingleDigitPubDateNotStampedToday(t *testing.T) {
 	if entries[0].Published.UTC().Format(time.RFC3339) != "2022-03-04T15:00:00Z" {
 		t.Fatalf("published %s", entries[0].Published)
 	}
-	items := EntriesToItems(model.Source{ID: "src_pod", Name: "Show", SourceType: "podcast", DefaultOpenMode: "deeplink"}, entries)
+	items := EntriesToItems(model.Source{ID: "src_pod", Name: "Show", SourceType: "podcast", DefaultOpenMode: "reader"}, entries)
 	if len(items) != 1 || items[0].PublishedAt != "2022-03-04T15:00:00Z" {
 		t.Fatalf("stamped %+v", items)
 	}
@@ -454,7 +454,7 @@ func TestYouTubeShortsExcluded(t *testing.T) {
 		t.Fatalf("duration filter dropped a watch video: %+v", items)
 	}
 
-	podcast := EntriesToItems(model.Source{ID: "src_pod", Name: "Show", SourceType: "podcast", DefaultOpenMode: "deeplink"}, []FeedEntry{
+	podcast := EntriesToItems(model.Source{ID: "src_pod", Name: "Show", SourceType: "podcast", DefaultOpenMode: "reader"}, []FeedEntry{
 		{Title: "Episode mentions #shorts", Link: "https://example.com/pod", ID: "pod"},
 	})
 	if len(podcast) != 1 {
@@ -495,7 +495,7 @@ func TestResyncUpdatesPublishedDay(t *testing.T) {
 	store := openParseDB(t)
 	if _, err := store.InsertSource(model.Source{
 		ID: "src_pod", Name: "Latent Space", SourceType: "podcast", Folder: "Podcasts",
-		DefaultOpenMode: "deeplink", DefaultQueue: "feed", Enabled: true,
+		DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

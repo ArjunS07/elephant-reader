@@ -31,10 +31,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>overcast</string>
-	</array>
 	<key>ElephantAppGroup</key>
 	<string>$(ELEPHANT_APP_GROUP)</string>
 	<key>ElephantKeychainGroup</key>

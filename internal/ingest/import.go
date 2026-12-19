@@ -4,16 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"encoding/json"
 	"encoding/xml"
-	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
-	"sync"
-	"time"
 
 	"elephant/internal/db"
 	"elephant/internal/model"
@@ -28,7 +23,6 @@ type ImportResult struct {
 type ImportOptions struct {
 	Filename string
 	Format   string
-	Lookup   func(ctx context.Context, title, feedURL string) (string, error)
 }
 
 type sourceDraft struct {
@@ -39,7 +33,6 @@ type sourceDraft struct {
 	DefaultQueue    string
 	FeedURL         string
 	Config          map[string]any
-	Overcast        bool
 }
 
 func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOptions) (ImportResult, error) {
@@ -53,9 +46,6 @@ func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOp
 		drafts, err = ParseYouTubeCSV(data)
 	}
 	if err != nil {
-		return ImportResult{}, err
-	}
-	if err := enrichOvercast(ctx, drafts, opt.Lookup); err != nil {
 		return ImportResult{}, err
 	}
 	existing, err := store.FeedURLs()
@@ -165,13 +155,13 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 	dec.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) { return input, nil }
 	var headTitle string
 	var inTitle bool
-	var overcast bool
+	var podcasts bool
 	type frame struct {
 		name string
 		feed bool
 	}
 	type outline struct {
-		name, xmlURL, overcast, parent, kind string
+		name, xmlURL, parent, kind string
 	}
 	var stack []frame
 	var outlines []outline
@@ -197,9 +187,9 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 				text = attr(el, "title")
 			}
 			xmlURL := attr(el, "xmlUrl")
-			overcastID := attr(el, "overcastId")
-			if overcastID != "" {
-				overcast = true
+			// Overcast's export marks each show with an overcastId.
+			if attr(el, "overcastId") != "" {
+				podcasts = true
 			}
 			parent := ""
 			for i := len(stack) - 1; i >= 0; i-- {
@@ -209,7 +199,7 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 				}
 			}
 			if xmlURL != "" {
-				outlines = append(outlines, outline{text, xmlURL, overcastID, parent, attr(el, "elephantType")})
+				outlines = append(outlines, outline{text, xmlURL, parent, attr(el, "elephantType")})
 				stack = append(stack, frame{name: text, feed: true})
 			} else {
 				stack = append(stack, frame{name: text})
@@ -228,8 +218,9 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 			}
 		}
 	}
+	// An Overcast export is a list of podcasts.
 	if strings.Contains(strings.ToLower(headTitle), "overcast") {
-		overcast = true
+		podcasts = true
 	}
 	var out []sourceDraft
 	for _, outline := range outlines {
@@ -247,14 +238,10 @@ func ParseOPML(data []byte) ([]sourceDraft, error) {
 			DefaultQueue: "feed",
 			Config:       map[string]any{},
 		}
-		if overcast {
+		if podcasts {
 			draft.SourceType = "podcast"
 			draft.Folder = "Podcasts"
-			draft.DefaultOpenMode = "deeplink"
-			draft.Overcast = true
-			if outline.overcast != "" {
-				draft.Config["overcastId"] = outline.overcast
-			}
+			draft.DefaultOpenMode = "reader"
 		} else {
 			draft.SourceType = "rss"
 			draft.DefaultOpenMode = "reader"
@@ -278,85 +265,8 @@ func defaultOpenMode(sourceType string) string {
 	switch sourceType {
 	case "hn", "youtube", "snapshot":
 		return "external"
-	case "podcast":
-		return "deeplink"
 	}
 	return "reader"
-}
-
-func enrichOvercast(ctx context.Context, drafts []sourceDraft, lookup func(context.Context, string, string) (string, error)) error {
-	if lookup == nil {
-		lookup = LookupItunes
-	}
-	sem := make(chan struct{}, 8)
-	var wg sync.WaitGroup
-	for i := range drafts {
-		if !drafts[i].Overcast {
-			continue
-		}
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			job, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			itunesID, err := lookup(job, drafts[i].Name, drafts[i].FeedURL)
-			if err == nil && strings.TrimSpace(itunesID) != "" {
-				id := strings.TrimSpace(itunesID)
-				drafts[i].Config["itunesId"] = id
-				drafts[i].Config["overcastUrl"] = "https://overcast.fm/itunes" + id
-				return
-			}
-			drafts[i].Config["overcastUrl"] = "overcast://x-callback-url/add?url=" + url.QueryEscape(drafts[i].FeedURL)
-		}(i)
-	}
-	wg.Wait()
-	return ctx.Err()
-}
-
-func LookupItunes(ctx context.Context, title, feedURL string) (string, error) {
-	if strings.TrimSpace(title) == "" {
-		return "", fmt.Errorf("missing title")
-	}
-	endpoint := "https://itunes.apple.com/search?entity=podcast&limit=8&term=" + url.QueryEscape(title)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "elephant/1.0")
-	client := &http.Client{Timeout: 2 * time.Second}
-	res, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil {
-		return "", err
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return "", fmt.Errorf("itunes %s", res.Status)
-	}
-	var payload struct {
-		Results []struct {
-			CollectionID int64  `json:"collectionId"`
-			FeedURL      string `json:"feedUrl"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", err
-	}
-	want := NormalizeFeedURL(feedURL)
-	for _, result := range payload.Results {
-		if result.CollectionID == 0 {
-			continue
-		}
-		if NormalizeFeedURL(result.FeedURL) == want {
-			return fmt.Sprintf("%d", result.CollectionID), nil
-		}
-	}
-	return "", fmt.Errorf("no itunes match")
 }
 
 func NormalizeFeedURL(raw string) string {

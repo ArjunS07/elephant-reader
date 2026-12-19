@@ -79,7 +79,7 @@ const addTypes = [
   { id: 'RSS', sourceType: 'rss', folder: 'RSS', openMode: 'reader' },
   { id: 'Newsletters', sourceType: 'newsletter', folder: 'Newsletters', openMode: 'reader' },
   { id: 'HN', sourceType: 'hn', folder: 'HN', openMode: 'external' },
-  { id: 'Podcasts', sourceType: 'podcast', folder: 'Podcasts', openMode: 'deeplink' },
+  { id: 'Podcasts', sourceType: 'podcast', folder: 'Podcasts', openMode: 'reader' },
   { id: 'Video', sourceType: 'youtube', folder: 'Video', openMode: 'external' },
   { id: 'Briefings', sourceType: 'snapshot', folder: 'Briefings', openMode: 'external' },
 ] as const

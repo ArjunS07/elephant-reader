@@ -1,6 +1,6 @@
 export type SourceType = 'rss' | 'newsletter' | 'youtube' | 'hn' | 'papers' | 'podcast' | 'snapshot' | 'manual'
 
-export type OpenMode = 'reader' | 'external' | 'deeplink'
+export type OpenMode = 'reader' | 'external'
 
 // auto follows the device: Warm in light mode, Dark in dark mode.
 export type ThemeName = 'light' | 'warm' | 'dark' | 'auto'
