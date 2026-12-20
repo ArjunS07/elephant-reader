@@ -17,7 +17,7 @@ struct ItemListColumn: View {
         ScrollViewReader { proxy in
             List(selection: $navigator.selection) {
                 ForEach(rows) { row in
-                    ItemRowView(row: row, state: library.state(for: row), showDay: navigator.sidebar.readScope != nil || navigator.sidebar == .later)
+                    ItemRowView(row: row, state: library.state(for: row), list: navigator.sidebar)
                         .tag(row.id)
                         .draggable(row.id) {
                             Label(row.item.title, systemImage: "doc.text").padding(6)
@@ -28,6 +28,8 @@ struct ItemListColumn: View {
             }
             .listStyle(.inset)
             .alternatingRowBackgrounds(.disabled)
+            .scrollContentBackground(.hidden)
+            .background(Color(nsColor: library.palette.list).ignoresSafeArea())
             .contextMenu(forSelectionType: String.self) { ids in
                 ItemMenu(rows: navigator.rows.filter { ids.contains($0.id) })
             } primaryAction: { ids in
@@ -39,7 +41,9 @@ struct ItemListColumn: View {
             }
             .onChange(of: navigator.selectedID) { _, id in
                 guard let id else { return }
-                withAnimation { proxy.scrollTo(id) }
+                // After the table finishes its own selection change; scrolling
+                // inside it is a reentrant table operation.
+                DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
             }
         }
         .overlay { emptyState(rows.isEmpty) }
@@ -128,11 +132,9 @@ struct ItemListColumn: View {
                 library.syncAll()
                 Task { await navigator.load() }
             } label: {
-                if library.isSyncing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                // Spins while syncing; one fixed-size icon either way.
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .symbolEffect(.rotate, options: .repeating, isActive: library.isSyncing)
             }
             .help("Refresh (⌘R)")
         }
@@ -176,17 +178,19 @@ private struct DayNavigator: View {
                     .frame(minWidth: 82)
             }
             
-            .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
-                DayCalendar(selection: navigator.page?.day, days: navigator.daysWithItems) { day in
-                    showCalendar = false
-                    navigator.go(to: day)
-                }
-            }
             Button { navigator.newer() } label: { Label("Next Day", systemImage: "chevron.right") }
                 .disabled(!navigator.canGoNewer)
                 .help("Next day (⌘])")
         }
         .controlGroupStyle(.navigation)
+        // On the group: a toolbar control group draws as one segmented
+        // control, so a popover on one of its buttons never shows.
+        .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
+            DayCalendar(selection: navigator.page?.day, days: navigator.daysWithItems) { day in
+                showCalendar = false
+                navigator.go(to: day)
+            }
+        }
     }
 }
 

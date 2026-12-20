@@ -9,7 +9,12 @@ struct Sidebar: View {
 
     var body: some View {
         @Bindable var navigator = navigator
-        List(selection: Binding<SidebarItem?>(get: { navigator.sidebar }, set: { if let item = $0 { navigator.sidebar = item } })) {
+        List(selection: Binding<SidebarItem?>(get: { navigator.sidebar }, set: { item in
+            // Switching lists empties the item table; do it after this
+            // table's own selection change, not inside it.
+            guard let item else { return }
+            DispatchQueue.main.async { navigator.sidebar = item }
+        })) {
             Section("Feed") {
                 Label("Inbox", systemImage: "tray")
                     .tag(SidebarItem.inbox)
@@ -33,6 +38,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.sidebar).ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SyncFooter()
         }

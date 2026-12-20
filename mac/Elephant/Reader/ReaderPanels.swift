@@ -201,11 +201,15 @@ struct HighlightsInspector: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
             }
         }
+        .background(Color(nsColor: Library.shared.palette.sidebar).ignoresSafeArea())
         .toolbar {
-            ToolbarItem {
-                if !model.highlights.isEmpty {
+            // Only when there is something to copy: an empty toolbar item
+            // has no size, which AppKit warns about.
+            if !model.highlights.isEmpty {
+                ToolbarItem {
                     Button { copyAll() } label: { Label("Copy All as Markdown", systemImage: "doc.on.doc") }
                         .help("Copy as Markdown")
                 }

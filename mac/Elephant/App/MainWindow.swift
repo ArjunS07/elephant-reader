@@ -19,6 +19,8 @@ struct MainWindow: View {
             }
         }
         .environment(\.palette, library.palette)
+        .preferredColorScheme(library.palette.colorScheme)
+        .containerBackground(Color(nsColor: library.palette.bg), for: .window)
         .overlay(alignment: .bottom) { ErrorBanner() }
         .onOpenURL(perform: open)
     }
@@ -57,8 +59,9 @@ struct MainWindow: View {
             storedSidebar = try? JSONEncoder().encode(item)
         }
         .onAppear {
+            // After the sidebar table's first layout, not during it.
             if let storedSidebar, let item = try? JSONDecoder().decode(SidebarItem.self, from: storedSidebar) {
-                navigator.sidebar = item
+                DispatchQueue.main.async { navigator.sidebar = item }
             }
         }
     }

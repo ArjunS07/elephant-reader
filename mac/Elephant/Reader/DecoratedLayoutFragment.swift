@@ -26,18 +26,22 @@ final class DecoratedLayoutFragment: NSTextLayoutFragment {
         guard let first = lines.first, let last = lines.last else { return .zero }
         let top = decoration.position.isFirst ? first.typographicBounds.minY : 0
         let bottom = decoration.position.isLast ? last.typographicBounds.maxY : frame.height
+        // Paragraph-style indents are measured from the container's edge;
+        // this fragment's own frame may already start at the indent.
+        let containerWidth = textLayoutManager?.textContainer?.size.width ?? frame.maxX
+        let origin = -frame.minX
         switch decoration.kind {
         case .code:
             let head = paragraphStyle?.headIndent ?? 0
             let tail = paragraphStyle?.tailIndent ?? 0
             let pad = max(0, -tail)
             let left = max(0, head - pad)
-            return CGRect(x: left, y: top - pad, width: frame.width - left, height: bottom - top + pad * 2)
+            return CGRect(x: origin + left, y: top - pad, width: containerWidth - left, height: bottom - top + pad * 2)
         case .quote(let barX):
-            return CGRect(x: barX, y: top + 2, width: 2, height: max(0, bottom - top - 4))
+            return CGRect(x: origin + barX, y: top + 2, width: 2, height: max(0, bottom - top - 4))
         case .rule:
             let y = (first.typographicBounds.midY).rounded() + 0.5
-            return CGRect(x: 0, y: y, width: frame.width, height: 1)
+            return CGRect(x: origin, y: y, width: containerWidth, height: 1)
         }
     }
 

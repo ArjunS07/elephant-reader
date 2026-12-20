@@ -66,6 +66,8 @@ struct SourcesView: View {
                 Button("Delete…", role: .destructive) { confirmDelete = selected }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.list).ignoresSafeArea())
         .onDeleteCommand {
             confirmDelete = library.sources.filter { navigator.sourceSelection.contains($0.id) }
         }
@@ -252,6 +254,8 @@ private struct SourceForm: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.bg).ignoresSafeArea())
         .navigationTitle(source.name)
     }
 
