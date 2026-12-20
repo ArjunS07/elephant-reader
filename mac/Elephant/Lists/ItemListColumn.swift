@@ -132,11 +132,9 @@ struct ItemListColumn: View {
                 library.syncAll()
                 Task { await navigator.load() }
             } label: {
-                if library.isSyncing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                // Spins while syncing; one fixed-size icon either way.
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .symbolEffect(.rotate, options: .repeating, isActive: library.isSyncing)
             }
             .help("Refresh (⌘R)")
         }

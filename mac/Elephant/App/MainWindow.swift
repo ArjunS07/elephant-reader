@@ -59,8 +59,9 @@ struct MainWindow: View {
             storedSidebar = try? JSONEncoder().encode(item)
         }
         .onAppear {
+            // After the sidebar table's first layout, not during it.
             if let storedSidebar, let item = try? JSONDecoder().decode(SidebarItem.self, from: storedSidebar) {
-                navigator.sidebar = item
+                DispatchQueue.main.async { navigator.sidebar = item }
             }
         }
     }
