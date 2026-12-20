@@ -64,7 +64,9 @@ struct FeedView: View {
                 }
             }
         }
-        .navigationTitle(page.map { Formatting.dayHeading($0.day) } ?? "Feed")
+        // The day on screen, even before its page arrives, and nothing
+        // before the first: a placeholder word would flash and be replaced.
+        .navigationTitle(visible.map(Formatting.dayHeading) ?? "")
         // Inline: a large title collapsing over the folder chips (which sit
         // outside the list) slid across the bar's own text.
         .navigationBarTitleDisplayMode(.inline)
