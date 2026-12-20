@@ -19,6 +19,8 @@ struct MainWindow: View {
             }
         }
         .environment(\.palette, library.palette)
+        .preferredColorScheme(library.palette.colorScheme)
+        .containerBackground(Color(nsColor: library.palette.bg), for: .window)
         .overlay(alignment: .bottom) { ErrorBanner() }
         .onOpenURL(perform: open)
     }

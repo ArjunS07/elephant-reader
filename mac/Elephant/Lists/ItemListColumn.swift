@@ -28,6 +28,8 @@ struct ItemListColumn: View {
             }
             .listStyle(.inset)
             .alternatingRowBackgrounds(.disabled)
+            .scrollContentBackground(.hidden)
+            .background(Color(nsColor: library.palette.list).ignoresSafeArea())
             .contextMenu(forSelectionType: String.self) { ids in
                 ItemMenu(rows: navigator.rows.filter { ids.contains($0.id) })
             } primaryAction: { ids in

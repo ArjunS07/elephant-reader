@@ -33,6 +33,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.sidebar).ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SyncFooter()
         }

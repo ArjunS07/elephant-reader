@@ -42,6 +42,11 @@ struct Palette: Equatable {
         }
     }
 
+    /// One hue, three depths: the sidebar is the deepest shade, the list a
+    /// step lighter, and the reader the page itself.
+    var sidebar: NSColor { surface }
+    var list: NSColor { bg.blended(withFraction: 0.5, of: surface) ?? bg }
+
     var appearance: NSAppearance? { NSAppearance(named: isDark ? .darkAqua : .aqua) }
     var colorScheme: ColorScheme { isDark ? .dark : .light }
 

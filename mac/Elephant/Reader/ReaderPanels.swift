@@ -201,8 +201,10 @@ struct HighlightsInspector: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
             }
         }
+        .background(Color(nsColor: Library.shared.palette.sidebar).ignoresSafeArea())
         .toolbar {
             ToolbarItem {
                 if !model.highlights.isEmpty {
