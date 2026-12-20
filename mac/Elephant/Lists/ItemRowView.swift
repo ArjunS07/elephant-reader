@@ -2,72 +2,79 @@ import AppKit
 import ElephantKit
 import SwiftUI
 
-/// One list row: an unread dot like Mail's, the title in Bitter, byline,
-/// a two-line excerpt, and a monospace meta line.
+/// One list row. Every mark answers a question the list itself doesn't:
+/// the dot and the dimmed title show read state only where a list mixes
+/// read and unread, and the Later and Favorite marks only appear outside
+/// those lists.
 struct ItemRowView: View {
     let row: ItemRow
     let state: ItemState
-    /// Lists that span days show the date; the feed is one day.
-    var showDay = false
+    let list: SidebarItem
+
+    /// Lists where every row has the same read state need no read marks.
+    private var showsReadState: Bool { list != .later && list != .read }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle()
-                .fill(state.isRead ? Color.clear : Color.accentColor)
-                .frame(width: 7, height: 7)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(byline)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(showDay ? Formatting.shortDate(row.item.publishedAt) : Formatting.time(row.item.publishedAt))
-                        .font(Typography.mono(10.5))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize()
-                }
-                Text(row.item.title)
-                    .font(Typography.display(14.5, weight: state.isRead ? .regular : .semibold))
-                    .foregroundStyle(state.isRead ? .secondary : .primary)
-                    .lineLimit(3)
-                if let excerpt {
-                    Text(excerpt)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if !meta.isEmpty || state.inLater || state.isFavorite || kindIcon != nil {
-                    HStack(spacing: 6) {
-                        if let kindIcon { Image(systemName: kindIcon) }
-                        if !meta.isEmpty { Text(meta) }
-                        Spacer(minLength: 0)
-                        if state.isFavorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
-                        if state.inLater { Image(systemName: "bookmark.fill").foregroundStyle(.orange) }
-                        if state.readProgress > 0.02, state.readProgress < 0.98, !state.isRead {
-                            ProgressView(value: state.readProgress)
-                                .progressViewStyle(.linear)
-                                .frame(width: 34)
-                                .controlSize(.mini)
-                        }
-                    }
+        let dim = showsReadState && state.isRead
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(byline)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(dateLabel)
                     .font(Typography.mono(10.5))
                     .foregroundStyle(.tertiary)
-                    .padding(.top, 1)
+                    .fixedSize()
+            }
+            (Text(row.item.title) + kindGlyph)
+                .font(Typography.display(14.5, weight: dim ? .regular : .semibold))
+                .foregroundStyle(dim ? .secondary : .primary)
+                .lineLimit(3)
+            if list != .read, let excerpt {
+                Text(excerpt)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            if !meta.isEmpty || marks {
+                HStack(spacing: 6) {
+                    if !meta.isEmpty { Text(meta) }
+                    Spacer(minLength: 0)
+                    if state.isFavorite, list != .favorites { Image(systemName: "star.fill") }
+                    if state.inLater, list != .later { Image(systemName: "bookmark.fill") }
                 }
+                .font(Typography.mono(10.5))
+                .foregroundStyle(.tertiary)
+                .padding(.top, 1)
             }
         }
         .padding(.vertical, 5)
+        .padding(.leading, 2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(state.isRead ? [] : .isSelected)
+        .accessibilityValue(state.isRead ? "Read" : "Unread")
+    }
+
+    private var marks: Bool {
+        (state.isFavorite && list != .favorites) || (state.inLater && list != .later)
     }
 
     private var byline: String {
         if let lab = row.labLine { return lab }
         return row.bylineParts.joined(separator: " · ")
+    }
+
+    /// The feed is one day, so the time; Later by when it was saved, Read
+    /// by when it was read.
+    private var dateLabel: String {
+        switch list {
+        case .feed: return Formatting.time(row.item.publishedAt)
+        case .later: return Formatting.shortDate(state.savedAt ?? row.item.publishedAt)
+        case .read: return Formatting.shortDate(state.readAt ?? row.item.publishedAt)
+        default: return Formatting.shortDate(row.item.publishedAt)
+        }
     }
 
     private var excerpt: String? {
@@ -77,16 +84,25 @@ struct ItemRowView: View {
         return plain.isEmpty ? nil : plain
     }
 
-    private var meta: String { row.metaParts.joined(separator: ", ") }
-
-    private var kindIcon: String? {
-        switch row.item.kind {
-        case "podcast": return "headphones"
-        case "youtube": return "play.rectangle"
-        case "paper": return "doc.richtext"
-        case "hn": return "flame"
-        default: return row.item.opensInReader ? nil : "arrow.up.right.square"
+    /// Duration, points, quotes, highlights, and reading progress where it
+    /// is partial.
+    private var meta: String {
+        var parts = row.metaParts
+        if !state.isRead, state.readProgress > 0.02, state.readProgress < 0.98 {
+            parts.append("\(Int((state.readProgress * 100).rounded()))%")
         }
+        return parts.joined(separator: "  ")
+    }
+
+    /// A glyph after titles that don't open in the reader.
+    private var kindGlyph: Text {
+        let symbol: String?
+        if row.item.isPodcast { symbol = "headphones" }
+        else if row.item.isVideo { symbol = "play.rectangle" }
+        else if !row.item.opensInReader { symbol = "arrow.up.right" }
+        else { symbol = nil }
+        guard let symbol else { return Text("") }
+        return Text("\u{00A0}\u{00A0}") + Text(Image(systemName: symbol)).font(.caption).foregroundColor(.secondary)
     }
 }
 

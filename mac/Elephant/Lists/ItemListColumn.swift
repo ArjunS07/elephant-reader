@@ -17,7 +17,7 @@ struct ItemListColumn: View {
         ScrollViewReader { proxy in
             List(selection: $navigator.selection) {
                 ForEach(rows) { row in
-                    ItemRowView(row: row, state: library.state(for: row), showDay: navigator.sidebar.readScope != nil || navigator.sidebar == .later)
+                    ItemRowView(row: row, state: library.state(for: row), list: navigator.sidebar)
                         .tag(row.id)
                         .draggable(row.id) {
                             Label(row.item.title, systemImage: "doc.text").padding(6)
@@ -41,7 +41,9 @@ struct ItemListColumn: View {
             }
             .onChange(of: navigator.selectedID) { _, id in
                 guard let id else { return }
-                withAnimation { proxy.scrollTo(id) }
+                // After the table finishes its own selection change; scrolling
+                // inside it is a reentrant table operation.
+                DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
             }
         }
         .overlay { emptyState(rows.isEmpty) }

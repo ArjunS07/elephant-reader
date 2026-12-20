@@ -150,11 +150,12 @@ final class Navigator {
     var subtitle: String {
         switch sidebar {
         case .feed:
-            guard let page else { return "" }
+            // The date control already names the day.
+            guard page != nil else { return "" }
             let count = visibleRows.count
-            return "\(Formatting.dayHeading(page.day)) · \(count) \(count == 1 ? "item" : "items")"
+            return "\(count) \(count == 1 ? "item" : "items")"
         case .sources:
-            return "\(library.sources.count) sources"
+            return "\(library.sources.count)"
         default:
             let count = visibleRows.count
             return count == 0 ? "" : "\(count) \(count == 1 ? "item" : "items")"
