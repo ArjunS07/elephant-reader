@@ -178,17 +178,19 @@ private struct DayNavigator: View {
                     .frame(minWidth: 82)
             }
             
-            .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
-                DayCalendar(selection: navigator.page?.day, days: navigator.daysWithItems) { day in
-                    showCalendar = false
-                    navigator.go(to: day)
-                }
-            }
             Button { navigator.newer() } label: { Label("Next Day", systemImage: "chevron.right") }
                 .disabled(!navigator.canGoNewer)
                 .help("Next day (⌘])")
         }
         .controlGroupStyle(.navigation)
+        // On the group: a toolbar control group draws as one segmented
+        // control, so a popover on one of its buttons never shows.
+        .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
+            DayCalendar(selection: navigator.page?.day, days: navigator.daysWithItems) { day in
+                showCalendar = false
+                navigator.go(to: day)
+            }
+        }
     }
 }
 

@@ -41,6 +41,18 @@ struct ReaderView: View {
                 HighlightsInspector(model: model)
                     .inspectorColumnWidth(min: 220, ideal: 280, max: 400)
             }
+            .overlay(alignment: .bottomTrailing) {
+                if let minutes = model.minutesLeft {
+                    Text("\(minutes) min")
+                        .font(Typography.mono(10.5))
+                        .foregroundStyle(Color(nsColor: palette.muted).opacity(0.8))
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.snappy, value: minutes)
+                        .padding(.trailing, 22)
+                        .padding(.bottom, 14)
+                        .allowsHitTesting(false)
+                }
+            }
             .focusedSceneValue(\.readerItem, current)
             .modifier(WindowTitle(title: navigator == nil ? model.detail?.item.title : nil))
             .task { await model.load() }
@@ -75,40 +87,18 @@ struct ReaderView: View {
 
     // MARK: Toolbar
 
+    /// Left to right, from inward to outward: the reader's own UI
+    /// (highlights panel, appearance), then the item's state (Later,
+    /// Favorite, Read), then actions that leave the app (Share, Browser).
+    /// Spacers keep the three groups apart.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .automatic) {
-            if let minutes = model.minutesLeft {
-                Text("\(minutes) min left")
-                    .font(Typography.mono(11))
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy, value: minutes)
-                    .fixedSize()
+        ToolbarItem {
+            Button { showInspector.toggle() } label: {
+                Label("Highlights", systemImage: "sidebar.trailing")
             }
+            .help("Highlights (⌥⌘I)")
         }
-        ToolbarItemGroup {
-            if let current, let state {
-                Button { library.toggleLater(current, undo: undo) } label: {
-                    Label(state.inLater ? "Remove from Later" : "Read Later", systemImage: state.inLater ? "bookmark.fill" : "bookmark")
-                }
-                .help(state.inLater ? "Remove from Later (⌘L)" : "Read Later (⌘L)")
-                Button { library.toggleFavorite(current, undo: undo) } label: {
-                    Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.fill" : "star")
-                }
-                .help("Favorite (⌘D)")
-                Button { library.toggleRead(current, undo: undo) } label: {
-                    Label(state.isRead ? "Mark as Unread" : "Mark as Read", systemImage: state.isRead ? "checkmark.circle.fill" : "checkmark.circle")
-                }
-                .help(state.isRead ? "Mark as Unread (⇧⌘U)" : "Mark as Read (⇧⌘U)")
-            }
-        }
-        ToolbarItemGroup {
-            Button {
-                NSApp.sendAction(#selector(ArticleTextView.highlightSelection(_:)), to: nil, from: nil)
-            } label: {
-                Label("Highlight", systemImage: "highlighter")
-            }
-            .help("Highlight (⇧⌘H)")
+        ToolbarItem {
             Button { showAppearance.toggle() } label: {
                 Label("Appearance", systemImage: "textformat.size")
             }
@@ -116,22 +106,35 @@ struct ReaderView: View {
             .popover(isPresented: $showAppearance, arrowEdge: .bottom) {
                 AppearancePanel().padding(16).frame(width: 320)
             }
-            if let current, let url = current.item.originalURL {
-                ShareLink(item: url, subject: Text(current.item.title)) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-                
-                Button { openURL(url) } label: {
-                    Label("Open in Browser", systemImage: "safari")
-                }
-                .help("Open in Browser (⇧⌘O)")
-            }
         }
-        ToolbarItem {
-            Button { showInspector.toggle() } label: {
-                Label("Highlights", systemImage: "sidebar.trailing")
+        ToolbarSpacer(.fixed)
+        if let current, let state {
+            ToolbarItemGroup {
+                Button { library.toggleLater(current, undo: undo) } label: {
+                    Label(state.inLater ? "Remove from Later" : "Read Later", systemImage: state.inLater ? "bookmark.fill" : "bookmark")
+                }
+                .help("Later (⌘L)")
+                Button { library.toggleFavorite(current, undo: undo) } label: {
+                    Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.fill" : "star")
+                }
+                .help("Favorite (⌘D)")
+                Button { library.toggleRead(current, undo: undo) } label: {
+                    Label(state.isRead ? "Mark as Unread" : "Mark as Read", systemImage: state.isRead ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+                .help("Read (⇧⌘U)")
             }
-            .help("Highlights (⌥⌘I)")
+            if let url = current.item.originalURL {
+                ToolbarSpacer(.fixed)
+                ToolbarItemGroup {
+                    ShareLink(item: url, subject: Text(current.item.title)) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    Button { openURL(url) } label: {
+                        Label("Open in Browser", systemImage: "safari")
+                    }
+                    .help("Open in Browser (⇧⌘O)")
+                }
+            }
         }
     }
 }
