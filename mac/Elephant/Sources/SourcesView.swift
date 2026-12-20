@@ -19,7 +19,7 @@ struct SourcesView: View {
     private var rows: [Source] {
         let query = filter.trimmingCharacters(in: .whitespaces).lowercased()
         let list = query.isEmpty ? library.sources : library.sources.filter {
-            $0.name.lowercased().contains(query) || $0.folder.lowercased().contains(query) || ($0.feedUrl ?? "").lowercased().contains(query)
+            $0.name.lowercased().contains(query) || ($0.feedUrl ?? "").lowercased().contains(query)
         }
         return list.sorted(using: sortOrder)
     }
@@ -41,7 +41,7 @@ struct SourcesView: View {
                     }
                 }
             }
-            TableColumn("Folder", value: \.folder) { Text($0.folder).foregroundStyle(.secondary) }
+            TableColumn("Type", value: \.folder) { Text($0.folder).foregroundStyle(.secondary) }
                 .width(min: 60, ideal: 90)
             TableColumn("Fetched", value: \.lastFetchedSort) { source in
                 Text(Formatting.relative(source.lastFetchedAt))
@@ -215,19 +215,16 @@ private struct SourceForm: View {
     let source: Source
     @Environment(Library.self) private var library
     @State private var name: String
-    @State private var folder: String
 
     init(source: Source) {
         self.source = source
         _name = State(initialValue: source.name)
-        _folder = State(initialValue: source.folder)
     }
 
     var body: some View {
         Form {
             Section {
                 TextField("Name", text: $name).onSubmit { save(["name": .string(name)]) }
-                TextField("Folder", text: $folder).onSubmit { save(["folder": .string(folder)]) }
                 Toggle("Enabled", isOn: Binding(get: { source.enabled }, set: { save(["enabled": .bool($0)]) }))
             }
             Section("Items") {
@@ -275,7 +272,6 @@ private struct AddFeedSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var url = ""
     @State private var name = ""
-    @State private var folder = "RSS"
     @State private var saving = false
     @State private var error: String?
 
@@ -283,7 +279,6 @@ private struct AddFeedSheet: View {
         Form {
             TextField("Feed URL", text: $url, prompt: Text("https://example.com/feed.xml"))
             TextField("Name", text: $name)
-            TextField("Folder", text: $folder)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
         }
         .formStyle(.grouped)
@@ -307,7 +302,7 @@ private struct AddFeedSheet: View {
         let title = name.trimmingCharacters(in: .whitespaces).isEmpty ? (feed.host() ?? feed.absoluteString) : name
         do {
             _ = try await client.createSource([
-                "name": .string(title), "sourceType": .string("rss"), "folder": .string(folder.isEmpty ? "RSS" : folder),
+                "name": .string(title), "sourceType": .string("rss"), "folder": .string("RSS"),
                 "feedUrl": .string(feed.absoluteString), "defaultOpenMode": .string("reader"), "defaultQueue": .string("feed"),
             ])
             await library.reloadSources()

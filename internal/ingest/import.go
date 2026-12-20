@@ -71,8 +71,8 @@ func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOp
 		if draft.Config == nil {
 			draft.Config = map[string]any{}
 		}
-		sourceType, label, topic := model.ByFormat(draft.SourceType, draft.Folder)
-		source, err := store.InsertSource(model.Source{
+		sourceType, label := model.ByFormat(draft.SourceType, draft.Folder)
+		_, err := store.InsertSource(model.Source{
 			ID:              model.NewID("src_"),
 			Name:            draft.Name,
 			SourceType:      sourceType,
@@ -85,11 +85,6 @@ func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOp
 		})
 		if err != nil {
 			return result, err
-		}
-		if topic != "" {
-			if err := store.FileSource(source.ID, topic); err != nil {
-				return result, err
-			}
 		}
 		result.Added++
 	}

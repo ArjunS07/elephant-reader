@@ -197,41 +197,18 @@ func FormatLabel(sourceType string) string {
 	return FormatLabels[sourceType]
 }
 
-// IsFormatLabel reports whether a folder label names a format rather than a
-// topic. "ML Digest", "Blogs" and "Later" are older labels that were never
-// topics.
-func IsFormatLabel(label string) bool {
-	label = strings.TrimSpace(label)
-	if label == "" {
-		return true
-	}
-	for _, known := range []string{"ML Digest", "Blogs", "Later"} {
-		if strings.EqualFold(known, label) {
-			return true
-		}
-	}
-	for _, known := range FormatLabels {
-		if strings.EqualFold(known, label) {
-			return true
-		}
-	}
-	return false
-}
-
-// ByFormat splits a source's type and folder label into its format and its
-// topic: ML Digest sources are papers, and a label that is not a format is a
-// topic, returned for a folder to hold. The label returned names the format.
-func ByFormat(sourceType, folder string) (string, string, string) {
-	folder = strings.TrimSpace(folder)
-	if strings.EqualFold(folder, "ML Digest") {
+// ByFormat is a source's format and its label: ML Digest sources are papers.
+// A topic label is dropped; folders group by format too.
+func ByFormat(sourceType, folder string) (string, string) {
+	if strings.EqualFold(strings.TrimSpace(folder), "ML Digest") {
 		sourceType = "papers"
 	}
-	topic := ""
-	if !IsFormatLabel(folder) {
-		topic = folder
-	}
-	return sourceType, FormatLabel(sourceType), topic
+	return sourceType, FormatLabel(sourceType)
 }
+
+// FolderFormats are the formats that get a folder, in chip order. Saved
+// items go to Later, so manual sources have none.
+var FolderFormats = []string{"papers", "rss", "newsletter", "hn", "podcast", "youtube", "snapshot"}
 
 func ValidSourceType(v string) bool {
 	return slices.Contains(SourceTypes, v)
