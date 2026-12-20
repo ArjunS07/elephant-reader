@@ -89,4 +89,15 @@ public enum AccountStore {
     private static func deleteToken() {
         SecItemDelete(baseQuery() as CFDictionary)
     }
+
+    // MARK: Hand-off from the share extension
+
+    private static let pendingKey = "pendingOpenItem"
+
+    /// An item the share extension or an App Intent saved with "Read now",
+    /// for the app to open the next time it is active.
+    public static var pendingOpenItem: String? {
+        get { defaults.string(forKey: pendingKey) }
+        set { defaults.set(newValue, forKey: pendingKey) }
+    }
 }

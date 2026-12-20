@@ -486,12 +486,6 @@ func (s *Store) InsertItem(item ItemWrite, initial *model.InitialState) (model.I
 	return results[0].Item, nil
 }
 
-// UpdateItem rewrites an item through the same upsert as ingest.
-func (s *Store) UpdateItem(id string, item ItemWrite, initial *model.InitialState) (model.Item, error) {
-	item.ID = id
-	return s.InsertItem(item, initial)
-}
-
 func upsertTx(tx *sql.Tx, item PreparedItem) (string, bool, error) {
 	write := item.Write
 	if strings.TrimSpace(string(write.Metadata)) == "" {
@@ -1079,14 +1073,14 @@ WHERE last_fetched_at IS NOT NULL AND last_fetched_at != ''
 	return &parsed, nil
 }
 
-// filterSQL narrows a feed query. A folder id reads the folder's stored
-// membership; any other folder value is a source label, as before folders.
+// filterSQL narrows a feed query to a folder's stored membership and to one
+// source. An empty folder or "All" means every enabled source.
 // It returns extra joins, then the WHERE clause; args follow that order.
 func (s *Store) filterSQL(folder, sourceID string) (string, string, []any, error) {
 	join := ""
 	parts := []string{"WHERE src.enabled = 1", "st.trashed_at IS NULL"}
 	var args []any
-	if strings.HasPrefix(folder, "fld_") {
+	if folder != "" && folder != "All" {
 		ok, err := s.FolderExists(folder)
 		if err != nil {
 			return "", "", nil, err
@@ -1096,19 +1090,10 @@ func (s *Store) filterSQL(folder, sourceID string) (string, string, []any, error
 		}
 		join = "JOIN item_folders f ON f.item_id = i.id AND f.folder_id = ?\n"
 		args = append(args, folder)
-		folder = ""
 	}
 	if sourceID != "" {
 		parts = append(parts, "src.id = ?")
 		args = append(args, sourceID)
-	}
-	switch folder {
-	case "", "All":
-	case "RSS":
-		parts = append(parts, "src.source_type = 'rss'")
-	default:
-		parts = append(parts, "src.folder = ?")
-		args = append(args, folder)
 	}
 	return join, strings.Join(parts, " AND ") + " ", args, nil
 }

@@ -68,7 +68,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { createSource, deleteSource, importSources, syncAll, syncSource, syncStatus } from '../api.ts'
+import { createSource, deleteSource, importSources, syncAllAndWait, syncSource } from '../api.ts'
 import { hostname, relativeTime } from '../lib/format.ts'
 import { FORMAT_LABELS, sourceInFormat, sourceTabNames } from '../lib/folders.ts'
 import { useLibrary } from '../lib/store.ts'
@@ -152,12 +152,9 @@ async function runSync(id?: string) {
       notice.value = `Synced ${result.synced}; ${result.itemsAdded} new, ${result.notModified} unchanged, ${result.failed} failed.`
     } else {
       // Sync all runs in the background on the server; follow it to the end.
-      let status = await syncAll()
-      while (status.running) {
-        notice.value = `Syncing ${status.completed + status.failed} of ${status.total} sources…`
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        status = await syncStatus()
-      }
+      const status = await syncAllAndWait((progress) => {
+        notice.value = `Syncing ${progress.completed + progress.failed} of ${progress.total} sources…`
+      })
       notice.value = `Synced ${status.completed} of ${status.total} sources${status.failed ? `; ${status.failed} failed` : ''}.`
     }
     await reloadSources()

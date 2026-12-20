@@ -96,6 +96,8 @@ Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in
 | `ELEPHANT_CORS_ORIGIN` | unset | Optional allowed browser origin. Same-origin requests need nothing, and `*` is ignored |
 | `ELEPHANT_TIMEZONE` | `America/Los_Angeles` | Timezone for `published_day` |
 | `ELEPHANT_SYNC_INTERVAL` | `30m` | How stale feeds may get before the running server syncs them. A Go duration, at least `5m` |
+| `ELEPHANT_MAX_ITEMS_PER_FEED` | `25` | Most items a feed sync keeps from one feed |
+| `ELEPHANT_BACKFILL_DAYS` | `60` | How far back a feed's first sync reaches |
 | `ELEPHANT_SYNC_ON_START` | on | Set to `0` to turn off background syncing: the startup catch-up and the periodic check |
 | `STATIC_DIR` | `dist` | Built frontend. Missing directory still serves the API |
 | `VOYAGE_API_KEY` | unset | Turns on item embeddings (Voyage `voyage-4-lite`, 512 dimensions) for the Mixed feed order. Unset, Mixed uses TF-IDF instead |
@@ -103,12 +105,13 @@ Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in
 
 ## Layout
 
-- `cmd/elephant` starts `serve`, `seed`, or `sync`
+- `cmd/elephant` starts `serve`, `seed`, `sync`, or `import <file> [youtube|opml]`
 - `internal/db` opens SQLite in WAL mode, migrates, and keeps the FTS5 index in sync. Folders are feeds: `folder_rules` send a source, or every source of a type, into a folder, and `item_folders` stores which items each folder holds. Inbox starts with a rule for every type, so it matches the old All feed. A rule can cap a folder at N items a day or a week: after each sync (and after `/v1/ingest`) the best-scoring items fill the open day or week, items already shown (`POST /v1/folders/{id}/seen`) or acted on keep their place, and a period is frozen 6 hours after it ends
 - `internal/api` is the `/v1` HTTP API and the SPA fallback
 - `internal/ingest` upserts items, parses feeds, and accepts newsletter mail
 - `internal/content` converts article HTML to the stored markdown (CommonMark with tables) for feeds, newsletters, the extension, and imports. Fixtures and expected output are in `internal/content/testdata`; after a deliberate change run `go test ./internal/content -update` and review the diff
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
-- `src/api.ts` is the only frontend call into `/v1`
+- `src/api.ts` holds the frontend's `/v1` calls; the offline cache (`src/lib/offline.ts`) and the sources export link fetch directly
 - `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`
 - `ios` is the native iOS app and its share extension. See `ios/README.md`
+- `mac` is the native macOS app, and `ElephantKit` the Swift package it shares. See `mac/README.md`

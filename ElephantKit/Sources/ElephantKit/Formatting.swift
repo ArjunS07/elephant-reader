@@ -54,14 +54,6 @@ public enum Formatting {
         return formatter.string(from: date)
     }
 
-    public static func longDay(_ key: String) -> String {
-        guard let date = day(fromKey: key) else { return key }
-        let formatter = DateFormatter()
-        formatter.timeZone = feedZone
-        formatter.setLocalizedDateFormatFromTemplate("EEEE MMMM d yyyy")
-        return formatter.string(from: date)
-    }
-
     public static func time(_ value: String?) -> String {
         guard let date = date(value) else { return "" }
         return date.formatted(date: .omitted, time: .shortened)
@@ -115,7 +107,7 @@ extension ItemRow {
             parts.append("\(Int(comments)) comments")
         }
         if let minutes = item.durationMinutes { parts.append("\(minutes) min") }
-        if let traction = item.tractionNote ?? meta["tractionNote"]?.string, !traction.isEmpty {
+        if let traction = item.tractionNote, !traction.isEmpty {
             parts.append(traction.replacingOccurrences(of: " · ", with: ", "))
         } else {
             let quotes = item.discussionQuotes?.count ?? 0

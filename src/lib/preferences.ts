@@ -1,6 +1,6 @@
 import type { ColumnAlign, ColumnWidth, FontFamily, ThemeName, UserPreferences } from '../types.ts'
 
-export const COLUMN_WIDTH: Record<ColumnWidth, string> = {
+const COLUMN_WIDTH: Record<ColumnWidth, string> = {
   cozy: '600px',
   standard: '672px',
   wide: '760px',
@@ -56,7 +56,7 @@ let current: UserPreferences | null = null
 darkQuery?.addEventListener('change', () => { if (current?.theme === 'auto') applyPrefs(current) })
 
 // The theme to draw: auto is Warm in light mode and Dark in dark mode.
-export function resolvedTheme(theme: ThemeName): Exclude<ThemeName, 'auto'> {
+function resolvedTheme(theme: ThemeName): Exclude<ThemeName, 'auto'> {
   if (theme !== 'auto') return theme
   return darkQuery?.matches ? 'dark' : 'warm'
 }

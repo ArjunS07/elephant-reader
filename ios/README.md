@@ -73,9 +73,9 @@ npm run build:ios
 
 ## Layout
 
-- `Shared/` is compiled into both the app and the share extension: models
-  (mirroring `internal/model`), the API client, account storage, the palettes,
-  and page saving.
+- Both the app and the share extension link `../ElephantKit` (the models, API
+  client, account storage and response cache, shared with the Mac app) and
+  compile `Shared/`: the palettes, fonts and page saving.
 - `Elephant/` is the app: `App/` (entry, root tabs, sign-in, settings),
   `Library/` (shared reading state, routing, opening items), `Views/` (lists
   and rows), `Reader/` (reader screen and web view), `Intents/` (Shortcuts).

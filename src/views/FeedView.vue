@@ -46,10 +46,6 @@
       :rows="rows"
       from="feed"
       :loading="loading"
-      @later="saveLater"
-      @remove-later="removeLater"
-      @read="markRead"
-      @unread="markUnread"
     />
     <p v-if="error && data" class="status-line error">Couldn’t refresh: {{ error }}</p>
   </main>
@@ -58,7 +54,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { feed, markSeen, syncAll, syncStatus, type FeedOrder } from '../api.ts'
+import { feed, markSeen, syncAllAndWait, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import { isDayKey, relativeTime } from '../lib/format.ts'
@@ -67,7 +63,7 @@ import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread, reloadSources } = useLibrary()
+const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, reloadSources } = useLibrary()
 const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -191,11 +187,7 @@ async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
   try {
-    let status = await syncAll()
-    while (status.running) {
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      status = await syncStatus()
-    }
+    await syncAllAndWait()
     await reloadSources()
     await load()
   } catch (reason) {

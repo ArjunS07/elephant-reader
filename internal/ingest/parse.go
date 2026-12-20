@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -9,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +16,8 @@ import (
 
 	"elephant/internal/content"
 	"elephant/internal/model"
+
+	"github.com/itlightning/dateparse"
 )
 
 type FeedEntry struct {
@@ -39,10 +41,6 @@ type FeedLimit struct {
 	MinItems  int
 	NotBefore time.Time
 	FirstSync bool
-}
-
-func ParseFeed(data []byte) ([]FeedEntry, error) {
-	return ParseFeedReader(bytes.NewReader(data), FeedLimit{})
 }
 
 func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
@@ -143,7 +141,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 			field := stack[len(stack)-1]
 			switch field {
 			case "title":
-				if cur.Title == "" && !contains(stack, "media") {
+				if cur.Title == "" && !slices.Contains(stack, "media") {
 					cur.Title = text
 				}
 			case "creator", "author":
@@ -151,7 +149,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 					cur.Author = text
 				}
 			case "name":
-				if cur.Author == "" && contains(stack, "author") {
+				if cur.Author == "" && slices.Contains(stack, "author") {
 					cur.Author = text
 				}
 			case "pubdate", "published", "updated", "date":
@@ -161,7 +159,7 @@ func ParseFeedReader(r io.Reader, lim FeedLimit) ([]FeedEntry, error) {
 					}
 				}
 			case "guid", "id":
-				if cur.ID == "" && !contains(stack, "author") {
+				if cur.ID == "" && !slices.Contains(stack, "author") {
 					cur.ID = text
 					if cur.Link == "" && isHTTPURL(text) {
 						cur.Link = text
@@ -479,49 +477,6 @@ func ParseHN(data []byte) ([]model.IngestItem, error) {
 	return out, nil
 }
 
-// feedTimeLayouts covers Atom, RSS, RFC 3339, and the RFC 2822/822 variants
-// podcast feeds actually emit. A "2" day also accepts "02", so each layout
-// covers single- and zero-padded days. Order matters: the first match wins.
-var feedTimeLayouts = []string{
-	time.RFC3339Nano,
-	time.RFC850,
-	time.RubyDate,
-	time.UnixDate,
-	time.ANSIC,
-	"Mon, 2 Jan 2006 15:04:05 Z0700",
-	"Mon, 2 Jan 2006 15:04:05 -07:00",
-	"Mon, 2 Jan 2006 15:04:05 MST",
-	"Monday, 2 Jan 2006 15:04:05 -0700",
-	"Monday, 2 Jan 2006 15:04:05 MST",
-	"Mon, 2 Jan 2006 15:04 -0700",
-	"Mon, 2 Jan 2006 15:04 -07:00",
-	"Mon, 2 Jan 2006 15:04 MST",
-	"Mon, 2 Jan 2006 15:04:05",
-	"Mon, 2 Jan 2006 15:04",
-	"2 Jan 2006 15:04:05 -0700",
-	"2 Jan 2006 15:04:05 -07:00",
-	"2 Jan 2006 15:04:05 MST",
-	"2 Jan 2006 15:04 -0700",
-	"2 Jan 2006 15:04 MST",
-	"2 Jan 2006 15:04:05",
-	"Mon, 2 Jan 06 15:04:05 -0700",
-	"Mon, 2 Jan 06 15:04:05 -07:00",
-	"Mon, 2 Jan 06 15:04:05 MST",
-	"Mon, 2 Jan 06 15:04 -0700",
-	"Mon, 2 Jan 06 15:04 MST",
-	"2 Jan 06 15:04:05 -0700",
-	"2 Jan 06 15:04:05 MST",
-	"2 Jan 06 15:04 -0700",
-	"2 Jan 06 15:04 MST",
-	"2006-01-02 15:04:05 -0700",
-	"2006-01-02 15:04:05 -07:00",
-	"2006-01-02 15:04:05 MST",
-	"2006-01-02T15:04:05-0700",
-	"2006-01-02 15:04:05",
-	"2006-01-02T15:04:05",
-	"2006-01-02",
-}
-
 var (
 	parenCommentRE = regexp.MustCompile(`\s*\([^)]*\)`)
 	spaceCommaRE   = regexp.MustCompile(`\s+,`)
@@ -572,15 +527,11 @@ func ParseTime(value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, fmt.Errorf("parse time %q: empty", strings.TrimSpace(original))
 	}
-	var last error
-	for _, layout := range feedTimeLayouts {
-		parsed, err := time.Parse(layout, value)
-		if err == nil {
-			return applyZoneAbbrev(parsed), nil
-		}
-		last = err
+	parsed, err := dateparse.ParseIn(value, time.UTC)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse time %q: %w", strings.TrimSpace(original), err)
 	}
-	return time.Time{}, fmt.Errorf("parse time %q: %w", strings.TrimSpace(original), last)
+	return applyZoneAbbrev(parsed), nil
 }
 
 func normalizeFeedTime(value string) string {
@@ -747,15 +698,6 @@ func attr(el xml.StartElement, name string) string {
 		}
 	}
 	return ""
-}
-
-func contains(stack []string, name string) bool {
-	for _, item := range stack {
-		if item == name {
-			return true
-		}
-	}
-	return false
 }
 
 func Emails(value string) []string {

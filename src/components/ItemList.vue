@@ -39,14 +39,14 @@
         <div v-else class="item-actions">
           <!-- Read and Later are exclusive: read items offer the way back. -->
           <template v-if="row.state.readAt">
-            <button type="button" class="strong" @click="$emit('later', row.item.id)">Move to Later</button>
-            <button type="button" @click="$emit('unread', row.item.id)">Mark unread</button>
+            <button type="button" class="strong" @click="saveLater(row.item.id)">Move to Later</button>
+            <button type="button" @click="markUnread(row.item.id)">Mark unread</button>
           </template>
           <template v-else-if="row.state.inLater">
-            <button v-if="from === 'later'" type="button" class="strong" @click="$emit('read', row.item.id)">Mark read</button>
-            <button type="button" @click="$emit('removeLater', row.item.id)">{{ from === 'later' ? 'Remove' : 'Remove from Later' }}</button>
+            <button v-if="from === 'later'" type="button" class="strong" @click="markRead(row.item.id)">Mark read</button>
+            <button type="button" @click="removeLater(row.item.id)">{{ from === 'later' ? 'Remove' : 'Remove from Later' }}</button>
           </template>
-          <button v-else type="button" class="strong" @click="$emit('later', row.item.id)">Read later</button>
+          <button v-else type="button" class="strong" @click="saveLater(row.item.id)">Read later</button>
           <button
             type="button"
             class="favorite-toggle"
@@ -91,14 +91,8 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   showProgress?: boolean
 }>(), { loading: false, showProgress: false })
-const emit = defineEmits<{
-  later: [id: string]
-  removeLater: [id: string]
-  read: [id: string]
-  unread: [id: string]
-}>()
 const router = useRouter()
-const { toggleFavorite, trashItem, restoreItem, setNav } = useLibrary()
+const { toggleFavorite, trashItem, restoreItem, setNav, saveLater, removeLater, markRead, markUnread } = useLibrary()
 const activeId = ref<string | null>(null)
 
 // The reader's next and previous follow this list as you see it.
@@ -147,14 +141,14 @@ function openRow(row: RowModel) {
   }
 }
 
-function emitLater(row: RowModel) {
-  if (row.state.inLater) emit('removeLater', row.item.id)
-  else emit('later', row.item.id)
+function toggleLater(row: RowModel) {
+  if (row.state.inLater) removeLater(row.item.id)
+  else saveLater(row.item.id)
 }
 
-function emitRead(row: RowModel) {
-  if (row.state.readAt) emit('unread', row.item.id)
-  else emit('read', row.item.id)
+function toggleRead(row: RowModel) {
+  if (row.state.readAt) markUnread(row.item.id)
+  else markRead(row.item.id)
 }
 
 async function move(delta: number) {
@@ -184,10 +178,10 @@ function onKey(event: KeyboardEvent) {
     openAction(row.item.actionUrl)
   } else if (row && event.key === 's') {
     event.preventDefault()
-    emitLater(row)
+    toggleLater(row)
   } else if (row && event.key === 'r') {
     event.preventDefault()
-    emitRead(row)
+    toggleRead(row)
   } else if (row && event.key === 'f') {
     event.preventDefault()
     toggleFavorite(row.item.id)

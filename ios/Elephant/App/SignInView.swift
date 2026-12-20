@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 /// The first-run screen: the server and its API token, like the Chrome

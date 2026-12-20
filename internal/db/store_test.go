@@ -1,9 +1,7 @@
 package db
 
 import (
-	"database/sql"
 	"errors"
-	"fmt"
 	"testing"
 
 	"elephant/internal/model"
@@ -11,17 +9,6 @@ import (
 
 func TestCanonicalURLIsPerSource(t *testing.T) {
 	store := openTestDB(t)
-	if _, err := store.SQL.Exec(`CREATE UNIQUE INDEX items_canonical_url ON items(canonical_url)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Migrate(); err != nil {
-		t.Fatal(err)
-	}
-	var name string
-	err := store.SQL.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'items_canonical_url'`).Scan(&name)
-	if err != sql.ErrNoRows {
-		t.Fatalf("global unique index: %v %q", err, name)
-	}
 	rows, err := store.SQL.Query(`PRAGMA index_list(items)`)
 	if err != nil {
 		t.Fatal(err)
@@ -307,51 +294,5 @@ func TestCrossSourceItemsMerge(t *testing.T) {
 	}
 	if n := countQuery(t, store, `SELECT COUNT(*) FROM items WHERE source_id LIKE 'src_pod_%'`); n != 2 {
 		t.Fatalf("podcast episodes merged: %d", n)
-	}
-}
-
-func TestMigrateMergesExistingDuplicates(t *testing.T) {
-	store := openTestDB(t)
-	for _, id := range []string{"src_a", "src_b"} {
-		if _, err := store.InsertSource(model.Source{
-			ID: id, Name: id, SourceType: "rss", Folder: "RSS", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Rows as an older build wrote them: same link, two sources, no url_key.
-	for i, row := range []struct{ id, source, url, markdown, readAt string }{
-		{"item_a", "src_a", "https://example.com/story", "", ""},
-		{"item_b", "src_b", "https://www.example.com/story/?utm_medium=email", "Story text", "2026-11-28T09:00:00Z"},
-	} {
-		if _, err := store.SQL.Exec(`
-INSERT INTO items (id, source_id, external_id, canonical_url, title, published_at, published_day, open_mode, action_url, content_markdown, plain_text, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'Story', '2026-11-27T09:00:00Z', '2026-11-27', 'external', ?, ?, ?, ?, ?)
-`, row.id, row.source, row.id, row.url, row.url, NullString(row.markdown), row.markdown, fmt.Sprintf("2026-11-27T09:0%d:00Z", i), "2026-11-27T09:00:00Z"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := store.SQL.Exec(`INSERT INTO user_item_state (item_id, read_at, updated_at) VALUES (?, ?, '2026-11-27T09:00:00Z')`, row.id, NullString(row.readAt)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := store.SQL.Exec(`INSERT INTO highlights (id, item_id, quote, created_at, updated_at) VALUES (?, ?, 'q', 'x', 'x')`, "hl_"+row.id, row.id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := store.SQL.Exec(`DELETE FROM schema_migrations WHERE id = 'url_key_v1'`); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Migrate(); err != nil {
-		t.Fatal(err)
-	}
-	// item_b has the text, so it is kept, with item_a's highlight and both reads.
-	if n := countQuery(t, store, `SELECT COUNT(*) FROM items`); n != 1 {
-		t.Fatalf("%d items after merge", n)
-	}
-	item, _, state, highlights, err := store.GetItem("item_b")
-	if err != nil || item.ContentMarkdown == "" || state.ReadAt == nil || len(highlights) != 2 {
-		t.Fatalf("kept %+v %+v %d %v", item, state, len(highlights), err)
-	}
-	if n := countQuery(t, store, `SELECT COUNT(*) FROM items WHERE url_key IS NULL`); n != 0 {
-		t.Fatalf("%d items without a url key", n)
 	}
 }

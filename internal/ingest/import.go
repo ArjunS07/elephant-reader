@@ -73,7 +73,7 @@ func ImportBytes(ctx context.Context, store *db.Store, data []byte, opt ImportOp
 		}
 		sourceType, label, topic := model.ByFormat(draft.SourceType, draft.Folder)
 		source, err := store.InsertSource(model.Source{
-			ID:              newID("src_"),
+			ID:              model.NewID("src_"),
 			Name:            draft.Name,
 			SourceType:      sourceType,
 			Folder:          label,

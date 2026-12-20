@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS items (
   excerpt TEXT,
   metadata_json TEXT NOT NULL DEFAULT '{}',
   content_hash TEXT,
+  url_key TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE (source_id, external_id)
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS items (
 -- Identity is (source_id, external_id). This index only speeds same-source URL lookups.
 CREATE INDEX IF NOT EXISTS items_source_canonical ON items(source_id, canonical_url);
 CREATE INDEX IF NOT EXISTS items_published_day ON items(published_day);
+CREATE INDEX IF NOT EXISTS items_url_key ON items(url_key) WHERE url_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS user_item_state (
   item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -63,6 +65,9 @@ CREATE TABLE IF NOT EXISTS user_item_state (
 
 CREATE INDEX IF NOT EXISTS state_later ON user_item_state(in_later, read_at, saved_at);
 CREATE INDEX IF NOT EXISTS state_read ON user_item_state(read_at);
+-- Partial, so each holds only the rows it finds.
+CREATE INDEX IF NOT EXISTS state_favorited ON user_item_state(favorited_at) WHERE favorited_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS state_trashed ON user_item_state(trashed_at) WHERE trashed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS highlights (
   id TEXT PRIMARY KEY,

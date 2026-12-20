@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 /// Settings in the web app's style: plain sections with small headings and

@@ -22,10 +22,6 @@
       :rows="rows"
       from="read"
       :loading="loading"
-      @later="saveLater"
-      @remove-later="removeLater"
-      @read="markRead"
-      @unread="markUnread"
     />
   </main>
 </template>
@@ -40,7 +36,7 @@ import type { RowModel } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { listCache, stateFor, rememberStates, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const { listCache, stateFor, rememberStates } = useLibrary()
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const scope = ref<SearchScope>(route.query.scope === 'all' || route.query.scope === 'favorites' || route.query.scope === 'trash' ? route.query.scope : 'read')
 const key = () => `read:${scope.value}:${query.value}`

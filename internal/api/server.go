@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -46,10 +48,6 @@ type Options struct {
 	EmbedModel string
 }
 
-func New(store *db.Store, token string) http.Handler {
-	return NewOptions(store, Options{Token: token})
-}
-
 func NewOptions(store *db.Store, opt Options) http.Handler {
 	svc := opt.Service
 	if svc == nil {
@@ -77,7 +75,6 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("DELETE /v1/session", s.deleteSession)
 	mux.HandleFunc("POST /v1/ingest", s.ingest)
 	mux.HandleFunc("GET /v1/feed", s.feed)
-	mux.HandleFunc("GET /v1/calendar", s.calendar)
 	mux.HandleFunc("GET /v1/later", s.later)
 	mux.HandleFunc("GET /v1/read", s.read)
 	mux.HandleFunc("GET /v1/items/{id}", s.item)
@@ -208,18 +205,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) calendar(w http.ResponseWriter, r *http.Request) {
-	counts, err := s.Store.Counts(r.URL.Query().Get("folder"), r.URL.Query().Get("sourceId"))
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	if counts == nil {
-		counts = map[string]int{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"counts": counts})
-}
-
 func (s *Server) later(w http.ResponseWriter, r *http.Request) {
 	items, err := s.Store.Later()
 	if err != nil {
@@ -284,8 +269,7 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
 		IDs    []string `json:"ids"`
 		ReadAt string   `json:"readAt"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if len(body.IDs) == 0 || len(body.IDs) > 1000 {
@@ -313,8 +297,7 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	patch := db.StatePatch{}
@@ -379,8 +362,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		Note   string `json:"note"`
 		Color  string `json:"color"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.Quote) == "" {
@@ -388,7 +370,7 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.ID == "" {
-		body.ID = "hl_" + time.Now().UTC().Format("20060102150405.000000000")
+		body.ID = model.NewID("hl_")
 	}
 	if body.Color == "" {
 		body.Color = "amber"
@@ -418,8 +400,7 @@ func (s *Server) patchHighlight(w http.ResponseWriter, r *http.Request) {
 		Note  *string `json:"note"`
 		Color *string `json:"color"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.Color != nil && !validHighlightColor(*body.Color) {
@@ -513,8 +494,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		Config          map[string]any `json:"config"`
 		Enabled         *bool          `json:"enabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.Name) == "" || !model.ValidSourceType(body.SourceType) || strings.TrimSpace(body.Folder) == "" {
@@ -596,10 +576,8 @@ func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
 		EmailAlias      *string        `json:"emailAlias"`
 		Enabled         *bool          `json:"enabled"`
 		Config          map[string]any `json:"config"`
-		GenerateAlias   bool           `json:"generateAlias"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.DefaultOpenMode != nil && !model.ValidOpenMode(*body.DefaultOpenMode) {
@@ -620,25 +598,6 @@ func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
 		Enabled:         body.Enabled,
 		Config:          body.Config,
 		HasConfig:       body.Config != nil,
-	}
-	if body.GenerateAlias {
-		current, err := s.Store.GetSource(r.PathValue("id"))
-		if err != nil {
-			writeStoreError(w, err)
-			return
-		}
-		if current.SourceType != "newsletter" {
-			writeError(w, http.StatusBadRequest, "alias is for newsletter sources")
-			return
-		}
-		alias := ingest.NewsletterAlias(current.Name, func(alias string) bool {
-			if strings.EqualFold(alias, current.EmailAlias) {
-				return false
-			}
-			taken, err := s.Store.AliasTaken(alias)
-			return err == nil && taken
-		})
-		patch.EmailAlias = &alias
 	}
 	source, err := s.Store.PatchSource(r.PathValue("id"), patch)
 	if err != nil {
@@ -683,8 +642,7 @@ func (s *Server) inbound(w http.ResponseWriter, r *http.Request) {
 		Text       string `json:"text"`
 		ReceivedAt string `json:"receivedAt"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if strings.TrimSpace(body.To) == "" {
@@ -727,8 +685,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		Align         *string  `json:"align"`
 		LetterSpacing *float64 `json:"letterSpacing"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	if body.Theme != nil {
@@ -746,10 +703,10 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.FontFamily = *body.FontFamily
 	}
 	if body.FontSize != nil {
-		current.FontSize = clamp(*body.FontSize, 15, 26)
+		current.FontSize = min(max(*body.FontSize, 15), 26)
 	}
 	if body.LineHeight != nil {
-		current.LineHeight = roundStep(clamp(*body.LineHeight, 1.5, 1.85), 0.05)
+		current.LineHeight = roundStep(min(max(*body.LineHeight, 1.5), 1.85), 0.05)
 	}
 	if body.ColumnWidth != nil {
 		if !model.ValidWidth(*body.ColumnWidth) {
@@ -759,7 +716,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 		current.ColumnWidth = *body.ColumnWidth
 	}
 	if body.LetterSpacing != nil {
-		current.LetterSpacing = roundStep(clamp(*body.LetterSpacing, -0.02, 0.08), 0.01)
+		current.LetterSpacing = roundStep(min(max(*body.LetterSpacing, -0.02), 0.08), 0.01)
 	}
 	if body.Align != nil {
 		if !model.ValidAlign(*body.Align) {
@@ -892,6 +849,33 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = enc.Encode(v)
 }
 
+// writeJSONCached writes v with a content ETag. ServeContent answers 304
+// when the client already holds the same body, so revalidation is cheap.
+func writeJSONCached(w http.ResponseWriter, r *http.Request, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:12])+`"`)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "application/json")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(buf.Bytes()))
+}
+
+// decodeJSON reads a request body of at most 1 MiB into v. On failure it
+// writes a 400 and returns false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return false
+	}
+	return true
+}
+
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
@@ -918,16 +902,6 @@ func atoiDefault(v string, fallback int) int {
 		return fallback
 	}
 	return n
-}
-
-func clamp(v, min, max float64) float64 {
-	if v < min {
-		return min
-	}
-	if v > max {
-		return max
-	}
-	return v
 }
 
 func roundStep(v, step float64) float64 {

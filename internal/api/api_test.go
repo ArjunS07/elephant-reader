@@ -239,29 +239,16 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	}
 	decode(t, res, &ingested)
 
-	res = do(t, server, http.MethodGet, "/v1/feed?folder=Papers", auth, nil)
+	res = do(t, server, http.MethodGet, "/v1/feed?sourceId=src_papers", auth, nil)
 	var feed model.Feed
 	decode(t, res, &feed)
 	if feed.Day != "2026-11-26" || len(feed.Items) != 2 || feed.Counts["2026-11-26"] != 2 || feed.Counts["2026-11-24"] != 0 {
 		t.Fatalf("papers feed %+v", feed)
 	}
-	res = do(t, server, http.MethodGet, "/v1/feed?day=2026-11-24&folder=Papers", auth, nil)
+	res = do(t, server, http.MethodGet, "/v1/feed?day=2026-11-24&sourceId=src_papers", auth, nil)
 	decode(t, res, &feed)
 	if feed.Day != "2026-11-24" || len(feed.Items) != 0 || feed.NextDay == nil || *feed.NextDay != "2026-11-26" {
 		t.Fatalf("empty paper day %+v", feed)
-	}
-	res = do(t, server, http.MethodGet, "/v1/calendar?folder=Podcasts", auth, nil)
-	var calendar struct {
-		Counts map[string]int `json:"counts"`
-	}
-	decode(t, res, &calendar)
-	if calendar.Counts["2026-11-24"] != 1 || calendar.Counts["2026-11-26"] != 0 {
-		t.Fatalf("podcast calendar %+v", calendar.Counts)
-	}
-	res = do(t, server, http.MethodGet, "/v1/calendar", auth, nil)
-	decode(t, res, &calendar)
-	if calendar.Counts["2026-11-26"] != 2 || calendar.Counts["2026-11-24"] != 1 {
-		t.Fatalf("all calendar %+v", calendar.Counts)
 	}
 
 	paper := ingested.Items[0]
@@ -426,7 +413,7 @@ func TestSyncRSS(t *testing.T) {
 	if res.StatusCode != http.StatusOK || synced.ItemsAdded != 1 || synced.Failed != 0 || len(synced.Errors) != 0 {
 		t.Fatalf("sync %+v status %d", synced, res.StatusCode)
 	}
-	rows, err := store.DayItems("2026-11-24", "RSS", "")
+	rows, err := store.DayItems("2026-11-24", "", "src_harbor")
 	if err != nil || len(rows) != 1 || rows[0].Item.Title != "Latency budget" || rows[0].Item.Author != "Harbor" {
 		t.Fatalf("synced %+v %v", rows, err)
 	}
@@ -752,4 +739,23 @@ func mustLoc(t *testing.T) *time.Location {
 		t.Fatal(err)
 	}
 	return loc
+}
+
+func TestWriteJSONCachedRevalidates(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSONCached(w, r, map[string]int{"n": 1})
+	})
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	etag := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || etag == "" || rec.Header().Get("Content-Type") != "application/json" || rec.Body.String() != "{\"n\":1}\n" {
+		t.Fatalf("first: %d %q %q", rec.Code, etag, rec.Body.String())
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	handler(rec, req)
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("revalidate: %d %q", rec.Code, rec.Body.String())
+	}
 }

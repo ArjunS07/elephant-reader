@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"time"
 
 	"elephant/internal/db"
@@ -77,24 +76,10 @@ const hnShareScale = 0.4
 // hnQuality is each HN item's points percentile among the day's HN items,
 // and -1 (no signal) for everything else.
 func hnQuality(items []model.ItemRow) []float64 {
-	out := make([]float64, len(items))
-	var idx []int
-	var points []float64
+	types := make([]string, len(items))
+	metadata := make([][]byte, len(items))
 	for i, row := range items {
-		out[i] = -1
-		if row.Source.SourceType != "hn" {
-			continue
-		}
-		var meta struct {
-			Points float64 `json:"points"`
-		}
-		if json.Unmarshal(row.Item.Metadata, &meta) == nil {
-			idx = append(idx, i)
-			points = append(points, meta.Points)
-		}
+		types[i], metadata[i] = row.Source.SourceType, row.Item.Metadata
 	}
-	for k, p := range rank.Percentiles(points) {
-		out[idx[k]] = p
-	}
-	return out
+	return rank.HNQuality(types, metadata, -1)
 }

@@ -1,3 +1,4 @@
+import ElephantKit
 import Foundation
 import Observation
 import SwiftUI
@@ -94,7 +95,7 @@ final class Router {
     /// article (it was marked read, so it left Later) keeps the order the
     /// lists loaded with until they load again.
     func setQueue(_ tab: AppTab, _ rows: [ItemRow]) {
-        queues[tab] = rows.filter { $0.item.opensInReader }.map { ReaderRoute(id: $0.id, title: $0.item.title) }
+        queues[tab] = rows.filter { $0.item.readsInApp }.map { ReaderRoute(id: $0.id, title: $0.item.title) }
     }
 
     /// The article open in the reader, on either layout.

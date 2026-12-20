@@ -1,3 +1,4 @@
+import ElephantKit
 import SwiftUI
 
 /// The feed, one Pacific-time day at a time. The days sit side by side in a
@@ -9,9 +10,10 @@ struct FeedView: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
 
-    @State private var folder = "All"
+    /// A folder id; Inbox is the whole feed.
+    @State private var folder = Folder.inboxID
     /// Mixed or newest first, kept on this device like the web's choice.
-    @AppStorage("feedOrder") private var order = "mixed"
+    @AppStorage("feedOrder") private var order = APIClient.FeedOrder.mixed
     @State private var loading = false
     @State private var error: String?
     @State private var showCalendar = false
@@ -25,7 +27,8 @@ struct FeedView: View {
     /// The day on screen, kept in step with the scroll view.
     @State private var visible: String?
 
-    private func key(_ day: String) -> String { "\(day)|\(folder)|\(order)" }
+    private func key(_ day: String) -> String { "\(day)|\(folder)|\(order.rawValue)" }
+    private var diskKey: String { "feed-\(folder)-\(order.rawValue)" }
     private var page: FeedPage? { visible.flatMap { pages[key($0)] } }
 
     var body: some View {
@@ -44,9 +47,9 @@ struct FeedView: View {
         .background(palette.bg)
         // Folders stay put under the title, outside the pages.
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !days.isEmpty {
+            if !days.isEmpty, library.folders.count > 1 {
                 VStack(spacing: 0) {
-                    FolderFilter(folders: folders, selection: $folder)
+                    FilterChips(options: library.folders.map { ($0.id, $0.name) }, selection: $folder)
                     Rectangle().fill(palette.border).frame(height: 0.5)
                 }
                 .background(palette.bg)
@@ -67,7 +70,7 @@ struct FeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         // First load, and again for each folder, staying on the same day.
-        .task(id: "\(folder)|\(order)") { await start(at: visible) }
+        .task(id: "\(folder)|\(order.rawValue)") { await start(at: visible) }
         .onChange(of: visible) { _, day in
             guard let day else { return }
             Task { await settle(on: day) }
@@ -86,8 +89,8 @@ struct FeedView: View {
                 }
                 if page.items.isEmpty {
                     // Empty in a folder: the way out is the whole message.
-                    if folder != "All" {
-                        emptyRow(nil, action: "Show All") { folder = "All" }
+                    if folder != Folder.inboxID {
+                        emptyRow(nil, action: "Show All") { folder = Folder.inboxID }
                     } else {
                         emptyRow("Empty")
                     }
@@ -154,7 +157,6 @@ struct FeedView: View {
     private func fetch(_ day: String?) async -> FeedPage? {
         if let day, let cached = pages[key(day)] { return cached }
         guard let client = library.client else { return nil }
-        let diskKey = "feed-\(folder)-\(order)"
         if day == nil, pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey) {
             store(cached)
             Task { await refresh(nil) }
@@ -186,7 +188,7 @@ struct FeedView: View {
         guard let client = library.client else { return }
         do {
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil || day == next.latest { ResponseCache.save(next, key: "feed-\(folder)-\(order)") }
+            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey) }
             store(next)
             if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
         } catch is CancellationError {
@@ -194,8 +196,6 @@ struct FeedView: View {
             library.report(error)
         }
     }
-
-    private var folders: [String] { FolderFilter.names(for: library.sources) }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -206,11 +206,11 @@ struct FeedView: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             // One icon that shows the current order; tapping flips it.
             Button {
-                order = order == "mixed" ? "newest" : "mixed"
+                order = order == .mixed ? .newest : .mixed
             } label: {
-                Image(systemName: order == "mixed" ? "shuffle" : "arrow.down")
+                Image(systemName: order == .mixed ? "shuffle" : "arrow.down")
             }
-            .accessibilityLabel(order == "mixed" ? "Mixed Order" : "Newest First")
+            .accessibilityLabel(order == .mixed ? "Mixed Order" : "Newest First")
             .accessibilityHint("Switches the order")
             Button { showCalendar = true } label: { Image(systemName: "calendar") }
                 .accessibilityLabel("Pick a day")
@@ -304,36 +304,21 @@ struct FeedView: View {
     }
 }
 
-/// Folder chips, like the web app's filter row.
-struct FolderFilter: View {
-    let folders: [String]
+/// A row of filter chips, like the web app's: folders in the feed, formats
+/// in Sources, scopes in Read. Each option is an id and its label.
+struct FilterChips: View {
+    let options: [(id: String, label: String)]
     @Binding var selection: String
     @Environment(\.palette) private var palette
-
-    /// The formats that have sources. Topics live in folders, and a source's
-    /// folder field names its format (src/lib/folders.ts).
-    static func names(for sources: [Source]) -> [String] {
-        let core = ["Papers", "RSS", "Newsletters", "HN", "Podcasts", "Video", "Briefings"]
-        let populated = sources.isEmpty ? core : core.filter { name in sources.contains { $0.folder == name } }
-        return ["All"] + populated
-    }
-
-    /// src/lib/folders.ts FORMAT_LABELS.
-    static let formatLabels = ["papers": "Papers", "rss": "RSS", "newsletter": "Newsletters", "hn": "HN", "podcast": "Podcasts", "youtube": "Video", "snapshot": "Briefings", "manual": "Saved"]
-
-    /// src/lib/folders.ts sourceInFormat.
-    static func contains(_ source: Source, _ format: String) -> Bool {
-        format == "All" || (formatLabels[source.sourceType] ?? source.sourceType) == format
-    }
 
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                ForEach(folders, id: \.self) { name in
-                    let on = name == selection
-                    Button { selection = name } label: {
-                        Text(name)
+                ForEach(options, id: \.id) { option in
+                    let on = option.id == selection
+                    Button { selection = option.id } label: {
+                        Text(option.label)
                             .font(.footnote.weight(on ? .medium : .regular))
                             .foregroundStyle(on ? palette.accent : palette.secondary)
                             .padding(.horizontal, 10)
@@ -341,14 +326,14 @@ struct FolderFilter: View {
                             .background(on ? palette.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
-                    .id(name)
+                    .id(option.id)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .onChange(of: selection) { _, name in
-            withAnimation { proxy.scrollTo(name, anchor: .center) }
+        .onChange(of: selection) { _, id in
+            withAnimation { proxy.scrollTo(id, anchor: .center) }
         }
         }
         .background(palette.bg)

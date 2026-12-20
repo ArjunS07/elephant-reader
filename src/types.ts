@@ -59,10 +59,8 @@ export interface PaperMetadata {
   affiliations?: string[]
   arxivId?: string
   venue?: string
-  tractionNote?: string
   abstract?: string
   links?: PaperLink[]
-  discussionQuotes?: DiscussionQuote[]
 }
 
 export interface HnMetadata {
@@ -87,8 +85,6 @@ export interface GenericMetadata {
   kind: 'generic'
   // When a page saved by the extension or share sheet says it was published.
   originalPublishedAt?: string
-  tractionNote?: string
-  discussionQuotes?: DiscussionQuote[]
 }
 
 export type ItemMetadata = PaperMetadata | HnMetadata | PodcastMetadata | YoutubeMetadata | GenericMetadata
