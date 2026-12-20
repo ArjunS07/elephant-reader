@@ -197,16 +197,19 @@ func TestFolderDayFollowsItem(t *testing.T) {
 	}
 }
 
-// Topic labels become folders holding their sources, ML Digest joins Papers,
-// and every source's folder field names its format.
+// ML Digest joins Papers, every source's folder field names its format, and
+// the folders become formats only: topic folders are deleted and each format
+// with sources gets a folder holding its items.
 func TestMigrateSourcesByFormat(t *testing.T) {
 	store := openTestDB(t)
 	seedFolderFixture(t, store)
 	for _, stmt := range []string{
 		`UPDATE sources SET folder = 'AI' WHERE id = 'src_blog'`,
 		`UPDATE sources SET folder = 'ML Digest' WHERE id = 'src_off'`,
-		`INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at) VALUES ('fld_ai', 'ai', 1, 0, '', '')`,
-		`DELETE FROM schema_migrations WHERE id = 'sources_by_format_v1'`,
+		`INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at) VALUES ('fld_ai', 'AI', 1, 0, '', '')`,
+		`INSERT INTO folder_rules (id, folder_id, match, match_value, created_at, updated_at) VALUES ('rule_ai', 'fld_ai', 'source', 'src_blog', '', '')`,
+		`INSERT INTO folders (id, name, position, is_inbox, created_at, updated_at) VALUES ('fld_rss', 'rss', 2, 0, '', '')`,
+		`DELETE FROM schema_migrations WHERE id IN ('sources_by_format_v1', 'folders_by_format_v1')`,
 	} {
 		if _, err := store.SQL.Exec(stmt); err != nil {
 			t.Fatal(err)
@@ -221,18 +224,22 @@ func TestMigrateSourcesByFormat(t *testing.T) {
 	if blog.Folder != "RSS" || digest.SourceType != "papers" || digest.Folder != "Papers" || chrome.Folder != "Saved" {
 		t.Fatalf("blog %q, digest %q %q, chrome %q", blog.Folder, digest.SourceType, digest.Folder, chrome.Folder)
 	}
-	// The existing "ai" folder is reused, holds the source and its items.
-	if got := countQuery(t, store, `SELECT COUNT(*) FROM folders WHERE is_inbox = 0`); got != 1 {
-		t.Fatalf("%d folders", got)
+	folders, err := store.ListFolders()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := countQuery(t, store, `SELECT COUNT(*) FROM folder_rules WHERE folder_id = 'fld_ai' AND match = 'source' AND match_value = 'src_blog' AND cap_count IS NULL`); got != 1 {
-		t.Fatalf("%d rules", got)
+	var names []string
+	for _, f := range folders {
+		names = append(names, f.Name)
 	}
-	if got := countQuery(t, store, `SELECT COUNT(*) FROM item_folders WHERE folder_id = 'fld_ai'`); got != 2 {
-		t.Fatalf("%d items in AI", got)
+	if !slices.Equal(names, []string{"Inbox", "rss", "Papers", "HN"}) {
+		t.Fatalf("folders %v", names)
 	}
-	topics, err := store.SourceTopics()
-	if err != nil || topics["src_blog"] != "ai" || len(topics) != 1 {
-		t.Fatalf("topics %+v %v", topics, err)
+	// The existing "rss" folder is reused and holds the enabled RSS items.
+	if got := countQuery(t, store, `SELECT COUNT(*) FROM item_folders WHERE folder_id = 'fld_rss'`); got != 2 {
+		t.Fatalf("%d items in RSS", got)
+	}
+	if got := countQuery(t, store, `SELECT COUNT(*) FROM folder_rules WHERE folder_id = 'fld_ai'`); got != 0 {
+		t.Fatalf("%d AI rules left", got)
 	}
 }

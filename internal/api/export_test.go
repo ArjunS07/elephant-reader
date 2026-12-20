@@ -24,17 +24,13 @@ func TestExportSourcesRoundTrip(t *testing.T) {
 		}
 	}
 
-	if err := store.FileSource("src_a", "AI"); err != nil {
-		t.Fatal(err)
-	}
-
 	res := do(t, server, http.MethodGet, "/v1/sources/export", "", nil)
 	opml, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.Header.Get("Content-Disposition"), ".opml") {
 		t.Fatalf("opml status %d headers %v", res.StatusCode, res.Header)
 	}
-	for _, want := range []string{`<outline text="AI"`, `xmlUrl="https://a.example/feed.xml"`, `Asterisk &amp; Co`, `elephantEmail="morning"`, `elephantPaused="true"`} {
+	for _, want := range []string{`<outline text="RSS"`, `xmlUrl="https://a.example/feed.xml"`, `Asterisk &amp; Co`, `elephantEmail="morning"`, `elephantPaused="true"`} {
 		if !strings.Contains(string(opml), want) {
 			t.Fatalf("opml missing %q:\n%s", want, opml)
 		}
@@ -83,17 +79,5 @@ func TestExportSourcesRoundTrip(t *testing.T) {
 	}
 	if folders["https://a.example/feed.xml"] != "RSS" || folders["https://c.example/rss"] != "Papers" || len(imported) != 2 {
 		t.Fatalf("imported %+v", imported)
-	}
-	topics, err := freshStore.SourceTopics()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(topics) != 1 {
-		t.Fatalf("topics %+v", topics)
-	}
-	for _, name := range topics {
-		if name != "AI" {
-			t.Fatalf("topics %+v", topics)
-		}
 	}
 }

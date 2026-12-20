@@ -226,10 +226,10 @@ func (s *Store) DeleteFolder(id string) error {
 	return err
 }
 
-// topicFolderTx returns the id of the folder named topic, creating it at the
+// folderByNameTx returns the id of the folder named name, creating it at the
 // end of the list when there is none. Names match without regard to case.
-func topicFolderTx(tx *sql.Tx, topic, now string) (string, error) {
-	name, err := cleanFolderName(topic)
+func folderByNameTx(tx *sql.Tx, name, now string) (string, error) {
+	name, err := cleanFolderName(name)
 	if err != nil {
 		return "", err
 	}
@@ -248,34 +248,8 @@ VALUES (?, ?, (SELECT IFNULL(MAX(position), 0) + 1 FROM folders), 0, ?, ?)`, id,
 	return id, err
 }
 
-// fileSourceTx sends a source into a topic folder with no cap, and admits
-// the items it already has. Backfilled items are pinned, as at seeding.
-func fileSourceTx(tx *sql.Tx, sourceID, topic, now string) error {
-	folderID, err := topicFolderTx(tx, topic, now)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`
-INSERT OR IGNORE INTO folder_rules (id, folder_id, match, match_value, cap_count, cap_period, created_at, updated_at)
-VALUES (?, ?, 'source', ?, NULL, 'day', ?, ?)`, model.NewID("rule_"), folderID, sourceID, now, now); err != nil {
-		return err
-	}
-	_, err = tx.Exec(`
-INSERT OR IGNORE INTO item_folders (folder_id, item_id, published_day, period, score, admitted_at, pinned_at)
-SELECT ?, i.id, i.published_day, i.published_day, 0, ?, ?
-FROM items i WHERE i.source_id = ?`, folderID, now, now, sourceID)
-	return err
-}
-
-// FileSource sends a source into the folder named topic, creating it if
-// needed. Imports use it for an OPML outline's parent.
-func (s *Store) FileSource(sourceID, topic string) error {
-	return s.withTx(func(tx *sql.Tx) error { return fileSourceTx(tx, sourceID, topic, Now()) })
-}
-
-// sourcesByFormatOnce makes a source's folder field name its format only.
-// Each topic label (AI, Econ, ...) becomes a folder holding its sources, and
-// ML Digest sources join Papers.
+// sourcesByFormatOnce makes a source's folder field name its format only,
+// and moves ML Digest sources into Papers.
 func (s *Store) sourcesByFormatOnce() error {
 	const id = "sources_by_format_v1"
 	var n int
@@ -288,7 +262,7 @@ func (s *Store) sourcesByFormatOnce() error {
 	if err := s.withTx(func(tx *sql.Tx) error {
 		now := Now()
 		type row struct{ id, sourceType, folder string }
-		rows, err := tx.Query(`SELECT id, source_type, folder FROM sources ORDER BY folder, name`)
+		rows, err := tx.Query(`SELECT id, source_type, folder FROM sources`)
 		if err != nil {
 			return err
 		}
@@ -306,12 +280,7 @@ func (s *Store) sourcesByFormatOnce() error {
 			return err
 		}
 		for _, r := range all {
-			sourceType, label, topic := model.ByFormat(r.sourceType, r.folder)
-			if topic != "" {
-				if err := fileSourceTx(tx, r.id, topic, now); err != nil {
-					return err
-				}
-			}
+			sourceType, label := model.ByFormat(r.sourceType, r.folder)
 			if _, err := tx.Exec(`UPDATE sources SET source_type = ?, folder = ?, updated_at = ? WHERE id = ?`,
 				sourceType, label, now, r.id); err != nil {
 				return err
@@ -325,25 +294,93 @@ func (s *Store) sourcesByFormatOnce() error {
 	return nil
 }
 
-// SourceTopics maps each source with a source rule in a folder other than
-// Inbox to that folder's name, the first by position when there are several.
-func (s *Store) SourceTopics() (map[string]string, error) {
-	rows, err := s.SQL.Query(`
-SELECT r.match_value, f.name FROM folder_rules r
-JOIN folders f ON f.id = r.folder_id
-WHERE r.match = 'source' AND f.is_inbox = 0 AND (r.cap_count IS NULL OR r.cap_count > 0)
-ORDER BY f.position DESC, f.name DESC`)
-	if err != nil {
-		return nil, err
+// foldersByFormatOnce makes the folders formats only: it deletes every folder
+// that is not Inbox or a format (the topic folders AI, Econ, ...), and gives
+// each format with sources a folder holding the whole type, uncapped. Items
+// already there are pinned, as at seeding.
+func (s *Store) foldersByFormatOnce() error {
+	const id = "folders_by_format_v1"
+	var n int
+	if err := s.SQL.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE id = ?`, id).Scan(&n); err != nil {
+		return err
 	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var sourceID, name string
-		if err := rows.Scan(&sourceID, &name); err != nil {
-			return nil, err
+	if n > 0 {
+		return nil
+	}
+	if err := s.withTx(func(tx *sql.Tx) error {
+		now := Now()
+		rows, err := tx.Query(`SELECT id, name FROM folders WHERE is_inbox = 0`)
+		if err != nil {
+			return err
 		}
-		out[sourceID] = name
+		var drop []string
+		for rows.Next() {
+			var folderID, name string
+			if err := rows.Scan(&folderID, &name); err != nil {
+				rows.Close()
+				return err
+			}
+			if !isFolderFormat(name) {
+				drop = append(drop, folderID)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, folderID := range drop {
+			for _, stmt := range []string{
+				`DELETE FROM item_folders WHERE folder_id = ?`,
+				`DELETE FROM folder_rules WHERE folder_id = ?`,
+				`DELETE FROM folders WHERE id = ?`,
+			} {
+				if _, err := tx.Exec(stmt, folderID); err != nil {
+					return err
+				}
+			}
+		}
+		for _, sourceType := range model.FolderFormats {
+			var count int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM sources WHERE source_type = ?`, sourceType).Scan(&count); err != nil {
+				return err
+			}
+			if count == 0 {
+				continue
+			}
+			folderID, err := folderByNameTx(tx, model.FormatLabel(sourceType), now)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`
+INSERT OR IGNORE INTO folder_rules (id, folder_id, match, match_value, cap_count, cap_period, created_at, updated_at)
+VALUES (?, ?, 'type', ?, NULL, 'day', ?, ?)`, model.NewID("rule_"), folderID, sourceType, now, now); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`
+INSERT OR IGNORE INTO item_folders (folder_id, item_id, published_day, period, score, admitted_at, pinned_at)
+SELECT r.folder_id, i.id, i.published_day, i.published_day, 0, ?, ?
+FROM items i
+JOIN sources src ON src.id = i.source_id
+`+matchingRules+`
+JOIN folders f ON f.id = r.folder_id AND f.is_inbox = 0
+WHERE r.cap_count IS NULL`, now, now); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)`, id, now)
+		return err
+	}); err != nil {
+		return fmt.Errorf("folders by format: %w", err)
 	}
-	return out, rows.Err()
+	return nil
+}
+
+// isFolderFormat reports whether a folder name is a format's label.
+func isFolderFormat(name string) bool {
+	for _, sourceType := range model.FolderFormats {
+		if strings.EqualFold(strings.TrimSpace(name), model.FormatLabel(sourceType)) {
+			return true
+		}
+	}
+	return false
 }

@@ -54,7 +54,10 @@ func (s *Store) Migrate() error {
 	if err := s.seedFoldersOnce(); err != nil {
 		return err
 	}
-	return s.sourcesByFormatOnce()
+	if err := s.sourcesByFormatOnce(); err != nil {
+		return err
+	}
+	return s.foldersByFormatOnce()
 }
 
 func (s *Store) withTx(fn func(*sql.Tx) error) error {
