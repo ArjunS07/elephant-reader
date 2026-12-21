@@ -2,17 +2,16 @@ import AppKit
 import ElephantKit
 import SwiftUI
 
-/// One list row. Every mark answers a question the list itself doesn't:
-/// the dot and the dimmed title show read state only where a list mixes
-/// read and unread, and the Later and Favorite marks only appear outside
-/// those lists.
+/// One list row. Every mark answers a question the list itself doesn't
+/// (Shelf.List.showsMark): the dimmed title shows read state only where a
+/// list mixes read and unread, and the Later and Favorite marks only appear
+/// outside those lists.
 struct ItemRowView: View {
     let row: ItemRow
     let state: ItemState
-    let list: SidebarItem
+    let list: Shelf.List
 
-    /// Lists where every row has the same read state need no read marks.
-    private var showsReadState: Bool { list != .later && list != .read }
+    private var showsReadState: Bool { list.showsMark(.read) }
 
     var body: some View {
         let dim = showsReadState && state.isRead
@@ -32,7 +31,7 @@ struct ItemRowView: View {
                 .font(Typography.display(14.5, weight: dim ? .regular : .semibold))
                 .foregroundStyle(dim ? .secondary : .primary)
                 .lineLimit(3)
-            if list != .read, let excerpt {
+            if list.showsExcerpt, let excerpt {
                 Text(excerpt)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -42,8 +41,8 @@ struct ItemRowView: View {
                 HStack(spacing: 6) {
                     if !meta.isEmpty { Text(meta) }
                     Spacer(minLength: 0)
-                    if state.isFavorite, list != .favorites { Image(systemName: "star.fill") }
-                    if state.inLater, list != .later { Image(systemName: "bookmark.fill") }
+                    if state.isFavorite, list.showsMark(.favorite) { Image(systemName: "star.fill") }
+                    if state.inLater, list.showsMark(.later) { Image(systemName: "bookmark.fill") }
                 }
                 .font(Typography.mono(10.5))
                 .foregroundStyle(.tertiary)
@@ -54,11 +53,11 @@ struct ItemRowView: View {
         .padding(.leading, 2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(state.isRead ? "Read" : "Unread")
+        .accessibilityValue(showsReadState ? (state.isRead ? "Read" : "Unread") : "")
     }
 
     private var marks: Bool {
-        (state.isFavorite && list != .favorites) || (state.inLater && list != .later)
+        (state.isFavorite && list.showsMark(.favorite)) || (state.inLater && list.showsMark(.later))
     }
 
     private var byline: String {
@@ -66,15 +65,10 @@ struct ItemRowView: View {
         return row.bylineParts.joined(separator: " · ")
     }
 
-    /// The feed is one day, so the time; Later by when it was saved, Read
-    /// by when it was read.
+    /// The time the list sorts by. The feed is one day, so the time of day.
     private var dateLabel: String {
-        switch list {
-        case .feed: return Formatting.time(row.item.publishedAt)
-        case .later: return Formatting.shortDate(state.savedAt ?? row.item.publishedAt)
-        case .read: return Formatting.shortDate(state.readAt ?? row.item.publishedAt)
-        default: return Formatting.shortDate(row.item.publishedAt)
-        }
+        if list == .feed { return Formatting.time(row.item.publishedAt) }
+        return Formatting.shortDate(list.date(row, state))
     }
 
     private var excerpt: String? {
@@ -118,7 +112,6 @@ struct ItemMenu: View {
         if rows.isEmpty {
             EmptyView()
         } else {
-            let states = rows.map { library.state(for: $0) }
             let single = rows.count == 1 ? rows.first : nil
             if let single {
                 Button("Open in New Window") { openWindow(id: "reader", value: single.id) }
@@ -133,17 +126,12 @@ struct ItemMenu: View {
                 }
                 Divider()
             }
-            let allRead = states.allSatisfy(\.isRead)
-            Button(allRead ? "Mark as Unread" : "Mark as Read") {
-                for row in rows { allRead ? library.markUnread(row, undo: undo) : library.markRead(row, undo: undo) }
-            }
-            let allLater = states.allSatisfy(\.inLater)
-            Button(allLater ? "Remove from Later" : "Read Later") {
-                for row in rows { allLater ? library.removeLater(row, undo: undo) : library.saveLater(row, undo: undo) }
-            }
-            let allFavorite = states.allSatisfy(\.isFavorite)
-            Button(allFavorite ? "Unfavorite" : "Favorite") {
-                for row in rows where library.state(for: row).isFavorite == allFavorite { library.toggleFavorite(row, undo: undo) }
+            // Only what the items take: a trashed item offers Restore alone.
+            ForEach([(Shelf.Action.read, Shelf.Action.unread), (.later, .unlater), (.favorite, .unfavorite)], id: \.0) { on, off in
+                let command = ItemCommand.pick(rows, library, on, off)
+                if !command.rows.isEmpty {
+                    Button(Library.actionName(command.action)) { command.run(library, undo) }
+                }
             }
             Divider()
             if let single, let url = single.item.originalURL {
@@ -155,9 +143,9 @@ struct ItemMenu: View {
                 ShareLink(item: url, subject: Text(single.item.title)) { Text("Share…") }
                 Divider()
             }
-            let allTrashed = states.allSatisfy(\.isTrashed)
-            Button(allTrashed ? "Restore" : "Move to Trash", role: allTrashed ? nil : .destructive) {
-                for row in rows { allTrashed ? library.restore(row, undo: undo) : library.trash(row, undo: undo) }
+            let trash = ItemCommand.pick(rows, library, .trash, .restore)
+            Button(trash.action == .restore ? "Restore" : "Move to Trash", role: trash.action == .restore ? nil : .destructive) {
+                trash.run(library, undo)
             }
         }
     }

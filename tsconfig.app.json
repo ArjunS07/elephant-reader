@@ -21,5 +21,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "ios/Reader"]
+  "include": ["src", "ios/Reader"],
+  "exclude": ["src/**/*.test.ts"]
 }

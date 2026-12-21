@@ -93,6 +93,9 @@ async function send(page, mode, tab) {
     ok: true,
     mode,
     id: item.id,
+    // Undo takes a page out of Later. That's only right when this save
+    // added it: a page you had already saved keeps its place.
+    created: response.created?.[0] === true,
     title: item.title,
     url: itemUrl(settings.server, item.id),
     reader: item.openMode === 'reader',
