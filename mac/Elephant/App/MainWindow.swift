@@ -34,6 +34,8 @@ struct MainWindow: View {
             Group {
                 if navigator.sidebar == .sources {
                     SourcesView()
+                } else if navigator.sidebar == .highlights {
+                    HighlightsColumn()
                 } else {
                     ItemListColumn()
                 }
@@ -52,6 +54,9 @@ struct MainWindow: View {
         .navigationSubtitle(navigator.subtitle)
         .task { await library.refreshAccount() }
         .task(id: library.refreshGeneration) { await navigator.load() }
+        .onChange(of: library.highlightRevision) {
+            if navigator.sidebar == .highlights { Task { await navigator.load() } }
+        }
         .onChange(of: navigator.focusMode) { _, focus in
             withAnimation { columns = focus ? .detailOnly : .all }
         }
@@ -82,6 +87,7 @@ struct MainWindow: View {
             }
         case "later": navigator.sidebar = .later
         case "read": navigator.sidebar = .read
+        case "highlights": navigator.sidebar = .highlights
         case "feed": navigator.sidebar = .inbox
         default: break
         }
@@ -96,7 +102,7 @@ private struct DetailColumn: View {
         if navigator.sidebar == .sources {
             SourceDetail()
         } else if let row = navigator.selectedRow {
-            ReaderView(row: row, navigator: navigator)
+            ReaderView(row: row, navigator: navigator, reveal: navigator.selectedHighlight?.id)
                 .id(row.id)
         } else if navigator.selection.count > 1 {
             Text("\(navigator.selection.count)")

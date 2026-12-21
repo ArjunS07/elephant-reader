@@ -134,7 +134,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError, feed, item as getItem, later, read, type ItemDetail } from '../api.ts'
 import { articleHtml } from '../lib/article.ts'
 import { hostname, isHttpUrl, openAction, originalUrl, safeUrl } from '../lib/format.ts'
-import { anchorFromRoot, applyHighlights, layoutNotes } from '../lib/highlight.ts'
+import { anchorFromRoot, applyHighlights, layoutNotes, revealHighlight } from '../lib/highlight.ts'
 import { quotesOf, tractionOf } from '../lib/quotes.ts'
 import { followFootnote, placeAt, placeDrift, type Place } from '../lib/reader-dom.ts'
 import { useLibrary, type NavEntry, type NavList } from '../lib/store.ts'
@@ -320,7 +320,10 @@ async function restoreProgress() {
   await new Promise(requestAnimationFrame)
   if (detail.value?.item.id !== itemId) return
   const max = document.documentElement.scrollHeight - window.innerHeight
-  if (target > 0.02 && target < 0.98 && max > 0) window.scrollTo({ top: max * target })
+  // Opened from the highlights list: go to that passage instead.
+  const reveal = typeof route.query.h === 'string' ? route.query.h : ''
+  if (reveal && prose.value && revealHighlight(prose.value, reveal)) { /* scrolled */ }
+  else if (target > 0.02 && target < 0.98 && max > 0) window.scrollTo({ top: max * target })
   else window.scrollTo({ top: 0 })
   remember()
   window.setTimeout(() => {

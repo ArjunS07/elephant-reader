@@ -82,6 +82,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("PATCH /v1/items/{id}/state", s.patchState)
 	mux.HandleFunc("POST /v1/items/read", s.markRead)
 	mux.HandleFunc("POST /v1/items/{id}/highlights", s.addHighlight)
+	mux.HandleFunc("GET /v1/highlights", s.listHighlights)
 	mux.HandleFunc("PATCH /v1/highlights/{id}", s.patchHighlight)
 	mux.HandleFunc("DELETE /v1/highlights/{id}", s.deleteHighlight)
 	mux.HandleFunc("GET /v1/folders", s.listFolders)
@@ -405,6 +406,41 @@ func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, highlight)
+}
+
+// listHighlights returns highlighted articles, the most recently highlighted
+// first, each with its highlights in reading order. q searches titles,
+// authors, quotes and notes; color keeps one color. limit and offset count
+// articles.
+func (s *Server) listHighlights(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	color := r.URL.Query().Get("color")
+	limit := atoiDefault(r.URL.Query().Get("limit"), 50)
+	offset := atoiDefault(r.URL.Query().Get("offset"), 0)
+	if color != "" && !validHighlightColor(color) {
+		writeError(w, http.StatusBadRequest, "invalid highlight color")
+		return
+	}
+	match := ""
+	var terms []string
+	if q != "" {
+		match = db.MatchQuery(q)
+		if match == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"groups": []model.HighlightGroup{}, "limit": limit, "offset": offset})
+			return
+		}
+		for _, field := range strings.Fields(q) {
+			if field = strings.Trim(field, `"`); field != "" {
+				terms = append(terms, field)
+			}
+		}
+	}
+	groups, err := s.Store.HighlightGroups(match, terms, color, limit, offset)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "limit": limit, "offset": offset})
 }
 
 func (s *Server) patchHighlight(w http.ResponseWriter, r *http.Request) {

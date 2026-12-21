@@ -186,3 +186,20 @@ function offsetAt(nodes: IndexedText[], container: Node, offset: number): number
   }
   return null
 }
+
+// Scrolls a highlight to the middle of the screen and pulses it once, for
+// opening an article from the highlights list. False if it isn't in the text.
+export function revealHighlight(root: HTMLElement, id: string): boolean {
+  const marks = root.querySelectorAll<HTMLElement>(`mark[data-hid="${CSS.escape(id)}"]`)
+  const first = marks[0]
+  if (!first) return false
+  const top = first.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.35
+  window.scrollTo({ top: Math.max(0, top) })
+  for (const mark of marks) {
+    mark.classList.remove('flash')
+    void mark.offsetWidth
+    mark.classList.add('flash')
+    mark.addEventListener('animationend', () => mark.classList.remove('flash'), { once: true })
+  }
+  return true
+}

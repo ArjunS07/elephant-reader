@@ -759,3 +759,42 @@ func TestWriteJSONCachedRevalidates(t *testing.T) {
 		t.Fatalf("revalidate: %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestListHighlights(t *testing.T) {
+	server, store := newServer(t, "secret")
+	defer server.Close()
+	src, err := store.EnsureManualSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := store.InsertItem(db.ItemWrite{
+		ID: "item_h", SourceID: src.ID, ExternalID: "h", CanonicalURL: "https://example.com/h",
+		Title: "Highlighted", PublishedAt: "2026-12-01T10:00:00Z", PublishedDay: "2026-12-01",
+		OpenMode: "reader", ActionURL: "https://example.com/h", PlainText: "one two three", Metadata: []byte(`{"kind":"generic"}`),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddHighlight(model.Highlight{ID: "h1", ItemID: item.ID, Quote: "two", Color: "sage"}); err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		Groups []model.HighlightGroup `json:"groups"`
+	}
+	res := do(t, server, http.MethodGet, "/v1/highlights?color=sage", "secret", nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	decode(t, res, &body)
+	if len(body.Groups) != 1 || body.Groups[0].Item.Title != "Highlighted" || len(body.Groups[0].Highlights) != 1 {
+		t.Fatalf("groups %+v", body.Groups)
+	}
+	res = do(t, server, http.MethodGet, "/v1/highlights?color=amber", "secret", nil)
+	decode(t, res, &body)
+	if len(body.Groups) != 0 {
+		t.Fatalf("amber %+v", body.Groups)
+	}
+	if res := do(t, server, http.MethodGet, "/v1/highlights?color=teal", "secret", nil); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad color status %d", res.StatusCode)
+	}
+}

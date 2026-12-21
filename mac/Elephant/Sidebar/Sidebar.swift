@@ -24,7 +24,7 @@ struct Sidebar: View {
                 }
             }
             Section("Library") {
-                ForEach([SidebarItem.later, .read, .favorites, .trash], id: \.self) { item in
+                ForEach([SidebarItem.later, .read, .favorites, .highlights, .trash], id: \.self) { item in
                     Label(item.title, systemImage: item.systemImage)
                         .tag(item)
                         .dropDestination(for: String.self) { ids, _ in

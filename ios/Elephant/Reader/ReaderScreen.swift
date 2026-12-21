@@ -91,7 +91,7 @@ struct ReaderScreen: View {
             // The resolved palette, so "auto" arrives as warm or dark.
             theme: library.palette.name, font: prefs.fontFamily,
             fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
-            letterSpacing: prefs.letterSpacing ?? 0)
+            letterSpacing: prefs.letterSpacing ?? 0, reveal: route.reveal)
     }
 
     /// The chosen size at the default text size, scaled like body text for
@@ -312,6 +312,11 @@ struct HighlightEditor: View {
         Swatch(name: "lavender", fill: Color(hex: 0xC9B9DD), edge: Color(hex: 0x9279AE)),
         Swatch(name: "plum", fill: Color(hex: 0xD8A8BD), edge: Color(hex: 0xA76483)),
     ]
+
+    /// The swatch for a color name; amber for one it doesn't know.
+    static func swatch(_ name: String) -> Swatch {
+        colors.first { $0.name == name } ?? colors[0]
+    }
 
     var body: some View {
         NavigationStack {

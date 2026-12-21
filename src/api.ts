@@ -1,4 +1,4 @@
-import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
+import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, HighlightColor, HighlightGroup, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
   status: number
@@ -106,6 +106,15 @@ export function read(q = '', scope: SearchScope = 'read', limit = 80): Promise<R
   if (scope === 'favorites' || scope === 'trash') params.set('scope', scope)
   else if (q.trim() && scope === 'all') params.set('scope', 'all')
   return request<{ items: RowModel[] }>(`/v1/read?${params}`).then((body) => body.items)
+}
+
+// Highlighted articles, the most recently highlighted first, each with its
+// highlights in reading order. q searches titles, authors, quotes and notes.
+export function highlights(q = '', color: HighlightColor | null = null, limit = 120): Promise<HighlightGroup[]> {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (q.trim()) params.set('q', q.trim())
+  if (color) params.set('color', color)
+  return request<{ groups: HighlightGroup[] }>(`/v1/highlights?${params}`).then((body) => body.groups)
 }
 
 export interface ItemDetail {

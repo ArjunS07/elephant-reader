@@ -5,7 +5,7 @@ web and iOS apps. It is its own codebase, not a Catalyst port of the iPad app.
 Models, the API client, the response cache and highlight anchoring live in the
 shared `ElephantKit` package at the repo root.
 
-- **Window**: sidebar (feed folders, Later, Read, Favorites, Trash, Sources),
+- **Window**: sidebar (feed folders, Later, Read, Favorites, Highlights, Trash, Sources),
   list, and reader in a split view. Open as many windows as you like; each has
   its own selection. Double-click or ⌘↩ opens an article in its own window.
 - **Reader**: native TextKit 2 text, not a web view. Selection, Look Up,
@@ -16,6 +16,12 @@ shared `ElephantKit` package at the repo root.
   both ways. ⇧⌘H or right-click to highlight; click one to edit its note or
   color. Notes sit in the right margin when the window is wide enough; the
   inspector (⌥⌘I) lists them all and copies them as Markdown.
+- **Highlights** (⌘5) lists every highlight, grouped by article, the most
+  recently highlighted first. Selecting a quote opens its article beside the
+  list at that passage; j/k step through quotes. Return edits the note, ⌫
+  removes (⌘Z puts it back), ⌘C copies as Markdown, and quotes drag out as
+  Markdown. The toolbar filters by color and searches quotes, notes and
+  titles. `elephant://highlights` opens it.
 - **Undo**: ⌘Z undoes Read, Later, Favorite, Trash, Mark All Read and removing
   a highlight.
 - **Saving links**: File > Save Link (⇧⌘L), or Services > Save Link to

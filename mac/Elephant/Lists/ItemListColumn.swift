@@ -142,7 +142,7 @@ struct ItemListColumn: View {
 }
 
 /// .searchable only for the lists the server can search.
-private struct SearchModifier: ViewModifier {
+struct SearchModifier: ViewModifier {
     let enabled: Bool
     @Environment(Navigator.self) private var navigator
 

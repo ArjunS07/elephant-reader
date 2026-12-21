@@ -14,6 +14,12 @@ extension for sending pages from Safari and other apps. iOS 17 or later.
   Reaching the end marks the item read, and reading position syncs.
   *Next Article* in the ••• menu, the Up next link at the end, and j/k on a
   keyboard step through the list you opened it from.
+- **Highlights** is a chip on the Read tab: every highlight, grouped by
+  article, the most recently highlighted first and in reading order within
+  each. The dots beside the chips filter by color, and search covers quotes,
+  notes and titles. Tap a quote to open the article at that passage;
+  long-press to recolor, edit the note, copy or share it as Markdown, or
+  delete it (also a swipe left).
 - **Offline**: Later's articles download in the background, and every
   article you open is kept, so they open without a connection.
 - **Theme, font and size** come from the same preferences as the web app's

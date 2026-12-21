@@ -29,6 +29,9 @@ final class Library {
     /// Bumped when something changed on the server (a sync finished, a
     /// source was added), so open lists fetch again.
     private(set) var refreshGeneration = 0
+    /// Bumped when a highlight is made, changed or removed anywhere, so the
+    /// highlights list and open readers fetch again.
+    private(set) var highlightRevision = 0
     private(set) var sync: SyncStatus?
     var isSyncing: Bool { sync?.running == true }
 
@@ -80,6 +83,7 @@ final class Library {
     }
 
     func setNeedsRefresh() { refreshGeneration += 1 }
+    func highlightsChanged() { highlightRevision += 1 }
 
     // MARK: Preferences
 

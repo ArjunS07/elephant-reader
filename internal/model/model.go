@@ -249,3 +249,12 @@ func ValidWidth(v string) bool {
 func ValidAlign(v string) bool {
 	return v == "left" || v == "center"
 }
+
+// HighlightGroup is one article and its highlights, for the highlights list.
+// Highlights are in reading order. HighlightedAt is the newest highlight's
+// creation time, which orders the groups.
+type HighlightGroup struct {
+	ItemRow
+	Highlights    []Highlight `json:"highlights"`
+	HighlightedAt string      `json:"highlightedAt"`
+}
