@@ -12,6 +12,8 @@ enum AppTab: String, Hashable {
 struct ReaderRoute: Hashable {
     var id: String
     var title: String = ""
+    /// A highlight to scroll to, when opened from the highlights list.
+    var reveal: String?
 }
 
 @MainActor
@@ -82,8 +84,8 @@ final class Router {
         }
     }
 
-    func open(_ id: String) {
-        let route = ReaderRoute(id: id)
+    func open(_ id: String, reveal: String? = nil) {
+        let route = ReaderRoute(id: id, reveal: reveal)
         if split {
             selection = route
         } else {

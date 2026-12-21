@@ -3,7 +3,7 @@
 // ios/Elephant/Resources/Reader/reader.js, so articles render the same way on
 // both. The app calls window.elephant.render(...) once the page has loaded and
 // listens for messages on window.webkit.messageHandlers.elephant.
-import { applyHighlights, anchorFromRoot, layoutNotes } from '../../src/lib/highlight.ts'
+import { applyHighlights, anchorFromRoot, layoutNotes, revealHighlight } from '../../src/lib/highlight.ts'
 import { articleHtml } from '../../src/lib/article.ts'
 import { safeUrl } from '../../src/lib/format.ts'
 import { escapeHtml } from '../../src/lib/markdown.ts'
@@ -21,6 +21,8 @@ interface RenderInput {
   fontSize: number
   lineHeight: number
   letterSpacing: number
+  /** A highlight to scroll to and pulse, instead of the saved position. */
+  reveal?: string
 }
 
 type Message =
@@ -93,7 +95,8 @@ function render(input: RenderInput) {
   requestAnimationFrame(() => {
     const max = document.documentElement.scrollHeight - window.innerHeight
     const progress = input.state.readProgress
-    if (progress > 0.02 && progress < 0.98 && max > 0) window.scrollTo({ top: max * progress })
+    const revealed = input.reveal && prose ? revealHighlight(prose, input.reveal) : false
+    if (!revealed && progress > 0.02 && progress < 0.98 && max > 0) window.scrollTo({ top: max * progress })
     setTimeout(() => {
       armed = true
       remember()
@@ -145,6 +148,12 @@ function setHighlights(highlights: Highlight[]) {
   prose.normalize()
   applyHighlights(prose, highlights)
   markNotes()
+}
+
+// The highlights list picked another passage of the open article (iPad,
+// where the reader stays open beside the list).
+function reveal(id: string) {
+  if (prose) revealHighlight(prose, id)
 }
 
 // Called from the native edit menu's Highlight command.
@@ -233,5 +242,5 @@ document.addEventListener('click', (event) => {
   }
 })
 
-const api = { render, setHighlights, applyAppearance, highlightSelection }
+const api = { render, setHighlights, applyAppearance, highlightSelection, reveal }
 window.elephant = api

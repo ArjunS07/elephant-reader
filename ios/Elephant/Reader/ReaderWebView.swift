@@ -25,6 +25,8 @@ struct ReaderPayload: Encodable, Equatable {
     var fontSize: Double
     var lineHeight: Double
     var letterSpacing: Double
+    /// A highlight to scroll to and pulse when the article opens.
+    var reveal: String?
 }
 
 struct Appearance: Encodable, Equatable {
@@ -106,6 +108,7 @@ struct ReaderWebView: UIViewRepresentable {
             let old = Appearance(theme: rendered.theme, font: rendered.font, fontSize: rendered.fontSize, lineHeight: rendered.lineHeight, letterSpacing: rendered.letterSpacing)
             if appearance != old { call("applyAppearance", appearance) }
             if payload.highlights != rendered.highlights { call("setHighlights", payload.highlights) }
+            if let reveal = payload.reveal, reveal != rendered.reveal { call("reveal", reveal) }
             self.rendered = payload
         }
 

@@ -93,8 +93,17 @@ struct ReadView: View {
     @Environment(\.palette) private var palette
     @State private var rows: [ItemRow] = []
     @State private var query = ""
-    @State private var scope: APIClient.ReadScope = .read
+    @State private var scope: ReadScope = .read
     @State private var loaded = false
+    @State private var groups: [HighlightGroup] = []
+    @State private var color: String?
+
+    /// The server's read scopes, plus Highlights, which lists quotes rather
+    /// than items.
+    enum ReadScope: String, Hashable {
+        case read, all, favorites, highlights, trash
+        var server: APIClient.ReadScope { APIClient.ReadScope(rawValue: rawValue) ?? .read }
+    }
 
     /// Trash shows trashed items until they are restored; every other scope
     /// drops an item as soon as it is trashed.
@@ -102,7 +111,9 @@ struct ReadView: View {
         rows.filter { library.state(for: $0).isTrashed == (scope == .trash) }
     }
 
-    private static let chips: [(String, APIClient.ReadScope)] = [("All Read", .read), ("Favorites", .favorites), ("Trash", .trash)]
+    private var isEmpty: Bool { scope == .highlights ? groups.isEmpty : visible.isEmpty }
+
+    private static let chips: [(String, ReadScope)] = [("All Read", .read), ("Favorites", .favorites), ("Highlights", .highlights), ("Trash", .trash)]
 
     var body: some View {
         List {
@@ -111,17 +122,27 @@ struct ReadView: View {
             // inset: on iPad (iOS 26) the search field's bar covers an inset
             // completely.
             if query.isEmpty {
-                FilterChips(options: Self.chips.map { ($0.1.rawValue, $0.0) }, selection: Binding(
-                    get: { scope.rawValue },
-                    set: { scope = APIClient.ReadScope(rawValue: $0) ?? .read }))
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(palette.bg)
-                    .listRowSeparator(.hidden, edges: .top)
+                HStack(spacing: 0) {
+                    FilterChips(options: Self.chips.map { ($0.1.rawValue, $0.0) }, selection: Binding(
+                        get: { scope.rawValue },
+                        set: { scope = ReadScope(rawValue: $0) ?? .read }))
+                    if scope == .highlights {
+                        HighlightColorFilter(selection: $color)
+                            .padding(.trailing, 8)
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(palette.bg)
+                .listRowSeparator(.hidden, edges: .top)
             }
-            ForEach(visible) { row in
-                ItemListRow(row: row, context: .read)
+            if scope == .highlights {
+                HighlightSections(groups: $groups)
+            } else {
+                ForEach(visible) { row in
+                    ItemListRow(row: row, context: .read)
+                }
             }
-            if loaded && visible.isEmpty {
+            if loaded && isEmpty {
                 Text(query.isEmpty ? "Empty" : "No matches")
                     .font(.subheadline)
                     .foregroundStyle(palette.secondary)
@@ -134,16 +155,18 @@ struct ReadView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
-        .scrollsToTop(on: .read, firstID: visible.first?.id)
+        .scrollsToTop(on: .read, firstID: scope == .highlights ? groups.first?.highlights.first?.id : visible.first?.id)
         .animation(.snappy(duration: 0.2), value: visible.map(\.id))
+        .animation(.snappy(duration: 0.2), value: groups.flatMap(\.highlights).map(\.id))
         .navigationTitle("Read")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query)
         .searchScopes($scope, activation: .onSearchPresentation) {
-            Text("Read").tag(APIClient.ReadScope.read)
-            Text("Everything").tag(APIClient.ReadScope.all)
-            Text("Favorites").tag(APIClient.ReadScope.favorites)
-            Text("Trash").tag(APIClient.ReadScope.trash)
+            Text("Read").tag(ReadScope.read)
+            Text("Everything").tag(ReadScope.all)
+            Text("Favorites").tag(ReadScope.favorites)
+            Text("Highlights").tag(ReadScope.highlights)
+            Text("Trash").tag(ReadScope.trash)
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -153,7 +176,7 @@ struct ReadView: View {
             }
         }
         .refreshable { await load() }
-        .task(id: "\(scope.rawValue)|\(query)") {
+        .task(id: "\(scope.rawValue)|\(color ?? "")|\(query)") {
             // Debounce typing.
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
@@ -167,7 +190,13 @@ struct ReadView: View {
     private func load() async {
         guard let client = library.client else { return }
         do {
-            let next = try await client.read(query: query, scope: scope)
+            if scope == .highlights {
+                groups = try await client.highlights(query: query, color: color)
+                router.setQueue(.read, groups.map(\.row))
+                loaded = true
+                return
+            }
+            let next = try await client.read(query: query, scope: scope.server)
             library.remember(next)
             rows = next
             router.setQueue(.read, next)
