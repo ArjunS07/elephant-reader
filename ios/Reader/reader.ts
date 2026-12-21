@@ -28,7 +28,6 @@ type Message =
   | { type: 'finished' }
   | { type: 'highlight'; quote: string; prefix: string; suffix: string }
   | { type: 'tapHighlight'; id: string }
-  | { type: 'selection'; active: boolean }
   | { type: 'direction'; up: boolean; atTop: boolean }
   | { type: 'tap' }
 
@@ -232,11 +231,6 @@ document.addEventListener('click', (event) => {
   } else {
     post({ type: 'tapHighlight', id: mark.dataset.hid })
   }
-})
-
-document.addEventListener('selectionchange', () => {
-  const selection = window.getSelection()
-  post({ type: 'selection', active: Boolean(selection && !selection.isCollapsed) })
 })
 
 const api = { render, setHighlights, applyAppearance, highlightSelection }

@@ -25,6 +25,8 @@ final class ReaderModel {
     @ObservationIgnored private(set) var savedProgress: Double = 0
     @ObservationIgnored private var lastSent: Double = 0
     @ObservationIgnored private var revealSerial = 0
+    /// Counted once per article, not on every scroll event.
+    @ObservationIgnored private var words = 0
 
     init(itemID: String, library: Library) {
         self.itemID = itemID
@@ -67,7 +69,8 @@ final class ReaderModel {
             lastSent = next.state.readProgress
         }
         detail = next
-        minutesLeft = Formatting.minutesLeft(words: next.item.wordCount, progress: savedProgress)
+        words = next.item.wordCount
+        minutesLeft = Formatting.minutesLeft(words: words, progress: savedProgress)
         error = nil
     }
 
@@ -76,7 +79,7 @@ final class ReaderModel {
     func didScroll(to progress: Double) {
         guard let detail else { return }
         savedProgress = progress
-        let left = Formatting.minutesLeft(words: detail.item.wordCount, progress: progress)
+        let left = Formatting.minutesLeft(words: words, progress: progress)
         if left != minutesLeft { minutesLeft = left }
         // Save as you go, not only on leaving, so it survives quitting.
         if abs(progress - lastSent) >= 0.05 {
@@ -84,7 +87,7 @@ final class ReaderModel {
             library.setProgress(detail.item.id, progress, from: detail.state)
         }
         // Reaching the end reads the article, like the web reader.
-        if progress >= 0.995, state?.isRead == false, detail.item.wordCount > 30 {
+        if progress >= 0.995, state?.isRead == false, words > 30 {
             library.markRead(detail.row, undo: nil)
         }
     }
