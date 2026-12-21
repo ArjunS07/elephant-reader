@@ -52,8 +52,12 @@ struct ReaderWebView: UIViewRepresentable {
         config.dataDetectorTypes = []
         let webView = HighlightingWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        webView.isOpaque = false
+        // Opaque, so WebKit's tiles composite without blending over the
+        // screen behind them on every frame of a scroll. The alpha fade below
+        // hides the page until it has painted, so it never flashes white.
+        webView.isOpaque = true
         webView.backgroundColor = UIColor(background)
+        webView.underPageBackgroundColor = UIColor(background)
         webView.scrollView.backgroundColor = UIColor(background)
         // The page pads itself for the status and navigation bars (see
         // reader-ios.css), so scroll position 0 is the top of the article
@@ -74,6 +78,7 @@ struct ReaderWebView: UIViewRepresentable {
     func updateUIView(_ webView: HighlightingWebView, context: Context) {
         context.coordinator.onEvent = onEvent
         webView.backgroundColor = UIColor(background)
+        webView.underPageBackgroundColor = UIColor(background)
         webView.scrollView.backgroundColor = UIColor(background)
         context.coordinator.update(payload)
     }
