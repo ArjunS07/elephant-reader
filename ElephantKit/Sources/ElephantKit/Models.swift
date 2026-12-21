@@ -199,6 +199,42 @@ public struct ItemRow: Codable, Hashable, Identifiable, Sendable {
     public var id: String { item.id }
 }
 
+/// One article and its highlights, from GET /v1/highlights. Highlights are in
+/// reading order; groups come most recently highlighted first.
+public struct HighlightGroup: Codable, Hashable, Identifiable, Sendable {
+    public var item: Item
+    public var source: Source
+    public var state: ItemState
+    public var highlightCount: Int
+    public var highlights: [Highlight]
+    public var highlightedAt: String
+
+    public var id: String { item.id }
+    public var row: ItemRow { ItemRow(item: item, source: source, state: state, highlightCount: highlightCount) }
+
+    /// The highlights as Markdown: a quote block each, its note under it, and
+    /// a link to the article at the end.
+    public func markdown(_ only: [Highlight]? = nil) -> String {
+        var lines: [String] = []
+        for highlight in only ?? highlights {
+            if !lines.isEmpty { lines.append("") }
+            lines.append(highlight.markdown)
+        }
+        let url = item.canonicalUrl.isEmpty ? item.actionUrl : item.canonicalUrl
+        lines += ["", url.isEmpty ? "— \(item.title)" : "— [\(item.title)](\(url))"]
+        return lines.joined(separator: "\n")
+    }
+}
+
+extension Highlight {
+    /// The quote as a Markdown block quote, with the note under it.
+    public var markdown: String {
+        var text = "> " + quote.replacingOccurrences(of: "\n", with: "\n> ")
+        if !note.isEmpty { text += "\n\n" + note }
+        return text
+    }
+}
+
 public struct FeedPage: Codable, Hashable, Sendable {
     public var day: String
     public var prevDay: String?

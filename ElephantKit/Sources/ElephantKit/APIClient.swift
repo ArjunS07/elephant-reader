@@ -189,6 +189,18 @@ public struct APIClient: Sendable {
 
     // MARK: Highlights
 
+    /// Highlighted articles with their highlights. query searches titles,
+    /// authors, quotes and notes; color keeps one color.
+    public func highlights(query text: String = "", color: String? = nil, limit: Int = 120) async throws -> [HighlightGroup] {
+        struct Body: Decodable { var groups: [HighlightGroup] }
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
+        if let color { query.append(URLQueryItem(name: "color", value: color)) }
+        let body: Body = try await get("v1/highlights", query: query)
+        return body.groups
+    }
+
     public func createHighlight(_ highlight: Highlight) async throws -> Highlight {
         try await call("POST", "v1/items/\(highlight.itemId)/highlights", body: highlight)
     }
