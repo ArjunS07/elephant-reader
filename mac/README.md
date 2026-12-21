@@ -32,4 +32,9 @@ shared `ElephantKit` package at the repo root.
 3. `cd mac && xcodegen && open ElephantMac.xcodeproj`, then run the
    **Elephant** scheme.
 
+`mac/scripts/install.sh` builds a Release copy, replaces
+`/Applications/Elephant.app` and relaunches it. It builds under
+`build.noindex` and deletes the build afterwards, so Spotlight and Alfred
+show only the installed app.
+
 `swift test --package-path ElephantKit` runs the shared package's tests.

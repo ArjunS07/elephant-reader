@@ -111,15 +111,6 @@ struct ReaderScreen: View {
 
     /// Everything sits in the top bar, which slides away while you read
     /// down and comes back when you scroll up, like Safari.
-    /// Reading time left at about 230 words a minute; nil once there's
-    /// less than a minute, or for a page too short to count.
-    static func minutesLeft(_ item: Item, progress: Double) -> Int? {
-        let text = item.plainText.isEmpty ? (item.contentMarkdown ?? "") : item.plainText
-        let words = text.split(whereSeparator: \.isWhitespace).count
-        let minutes = Int((Double(words) * (1 - progress) / 230).rounded())
-        return minutes >= 1 ? minutes : nil
-    }
-
     @ToolbarContentBuilder private var topBar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             if let minutesLeft {
@@ -220,7 +211,8 @@ struct ReaderScreen: View {
 
     private func show(_ next: ItemDetail) {
         library.remember(id: next.item.id, state: next.state)
-        minutesLeft = Self.minutesLeft(next.item, progress: next.state.readProgress)
+        scroll.words = next.item.wordCount
+        minutesLeft = Formatting.minutesLeft(words: scroll.words, progress: next.state.readProgress)
         highlights = next.highlights
         if detail == nil { scroll.saved = next.state.readProgress }
         detail = next
@@ -232,7 +224,7 @@ struct ReaderScreen: View {
         switch event {
         case .progress(let value):
             scroll.progress = value
-            let left = Self.minutesLeft(detail.item, progress: value)
+            let left = Formatting.minutesLeft(words: scroll.words, progress: value)
             if left != minutesLeft { minutesLeft = left }
             if value >= 0.99, barsHidden { barsHidden = false }
             // Save reading position as you go, not only on leaving, so it
@@ -490,4 +482,6 @@ struct AppearanceButton: View {
 final class ScrollTracker {
     var progress: Double?
     var saved: Double = 0
+    /// The article's word count, counted once rather than on every scroll.
+    var words = 0
 }

@@ -28,7 +28,7 @@ struct ItemRowView: View {
                     .foregroundStyle(.tertiary)
                     .fixedSize()
             }
-            (Text(row.item.title) + kindGlyph)
+            Text("\(row.item.title)\(kindGlyph)")
                 .font(Typography.display(14.5, weight: dim ? .regular : .semibold))
                 .foregroundStyle(dim ? .secondary : .primary)
                 .lineLimit(3)
@@ -102,7 +102,7 @@ struct ItemRowView: View {
         else if !row.item.opensInReader { symbol = "arrow.up.right" }
         else { symbol = nil }
         guard let symbol else { return Text("") }
-        return Text("\u{00A0}\u{00A0}") + Text(Image(systemName: symbol)).font(.caption).foregroundColor(.secondary)
+        return Text("\u{00A0}\u{00A0}\(Text(Image(systemName: symbol)).font(.caption).foregroundColor(.secondary))")
     }
 }
 

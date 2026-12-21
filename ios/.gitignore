@@ -2,4 +2,5 @@
 xcuserdata/
 DerivedData/
 build/
+build.noindex/
 Config/Local.xcconfig
