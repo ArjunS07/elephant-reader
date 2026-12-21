@@ -1,0 +1,858 @@
+{
+  "lists": {
+    "favorites": {
+      "sortKey": "favoritedAt",
+      "fixed": {
+        "favorite": true,
+        "trashed": false
+      }
+    },
+    "feed": {
+      "sortKey": "publishedAt",
+      "fixed": {
+        "trashed": false
+      }
+    },
+    "highlights": {
+      "sortKey": "highlightedAt",
+      "fixed": {
+        "trashed": false
+      }
+    },
+    "later": {
+      "sortKey": "savedAt",
+      "fixed": {
+        "later": true,
+        "read": false,
+        "trashed": false
+      }
+    },
+    "read": {
+      "sortKey": "readAt",
+      "fixed": {
+        "later": false,
+        "read": true,
+        "trashed": false
+      }
+    },
+    "search": {
+      "sortKey": "publishedAt",
+      "fixed": {
+        "trashed": false
+      }
+    },
+    "trash": {
+      "sortKey": "trashedAt",
+      "fixed": {
+        "trashed": true
+      }
+    }
+  },
+  "states": [
+    {
+      "state": {
+        "read": false,
+        "later": false,
+        "favorite": false,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "read",
+        "later",
+        "favorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "restore": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": true,
+        "later": false,
+        "favorite": false,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "read",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "unread",
+        "later",
+        "favorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "restore": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": true,
+        "favorite": false,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "later",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "read",
+        "unlater",
+        "favorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "restore": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": false,
+        "favorite": true,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "favorites",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "read",
+        "later",
+        "unfavorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "restore": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": true,
+        "later": false,
+        "favorite": true,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "read",
+        "favorites",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "unread",
+        "later",
+        "unfavorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "restore": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": true,
+        "favorite": true,
+        "trashed": false
+      },
+      "lists": [
+        "feed",
+        "later",
+        "favorites",
+        "search",
+        "highlights"
+      ],
+      "available": [
+        "read",
+        "unlater",
+        "unfavorite",
+        "trash"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "restore": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "unread": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": false,
+        "favorite": false,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "restore": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        }
+      }
+    },
+    {
+      "state": {
+        "read": true,
+        "later": false,
+        "favorite": false,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "restore": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unlater": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        },
+        "unread": {
+          "read": true,
+          "later": false,
+          "favorite": false,
+          "trashed": true
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": true,
+        "favorite": false,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "read": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "restore": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "unlater": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        },
+        "unread": {
+          "read": false,
+          "later": true,
+          "favorite": false,
+          "trashed": true
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": false,
+        "favorite": true,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "restore": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unlater": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unread": {
+          "read": false,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        }
+      }
+    },
+    {
+      "state": {
+        "read": true,
+        "later": false,
+        "favorite": true,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "restore": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unlater": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        },
+        "unread": {
+          "read": true,
+          "later": false,
+          "favorite": true,
+          "trashed": true
+        }
+      }
+    },
+    {
+      "state": {
+        "read": false,
+        "later": true,
+        "favorite": true,
+        "trashed": true
+      },
+      "lists": [
+        "trash"
+      ],
+      "available": [
+        "restore"
+      ],
+      "apply": {
+        "favorite": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "later": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "read": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "restore": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": false
+        },
+        "trash": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "unfavorite": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "unlater": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        },
+        "unread": {
+          "read": false,
+          "later": true,
+          "favorite": true,
+          "trashed": true
+        }
+      }
+    }
+  ]
+}

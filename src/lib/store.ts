@@ -2,6 +2,7 @@ import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
 import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
 import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
+import { can, nextState, patchFor, toggle, type Action, type ListId } from './shelf.ts'
 
 const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null, trashedAt: null }
 
@@ -20,8 +21,7 @@ const listCache = reactive(new Map<string, RowModel[]>())
 // The list you opened an article from, in the order you saw it, for the
 // reader's next and previous.
 export interface NavEntry { id: string; title: string; openMode: OpenMode }
-export type NavList = 'feed' | 'later' | 'read'
-const navLists = reactive<Record<NavList, NavEntry[]>>({ feed: [], later: [], read: [] })
+const navLists = reactive<Partial<Record<ListId, NavEntry[]>>>({})
 const dirtyStates = new Set<string>()
 const dirtyHighlights = new Set<string>()
 const noteTimers: Record<string, number> = {}
@@ -100,48 +100,46 @@ function updateState(
   settleState(id, previous, api.patchState(id, requestPatch))
 }
 
-// Read and Later are exclusive; the server enforces the same rule.
-function markRead(id: string) {
-  updateState(id, { readAt: new Date().toISOString(), inLater: false, savedAt: null }, { readAt: new Date().toISOString() })
+// Every state change goes through here, so no surface can offer or perform
+// an action the item doesn't take (a trashed item only restores).
+function perform(id: string, action: Action, fallback: UserItemState = EMPTY): boolean {
+  const current = states[id] ?? fallback
+  if (!can(current, action)) return false
+  const now = new Date().toISOString()
+  updateState(id, nextState(current, action, now), patchFor(action, now))
+  if (action === 'trash') noteTrashed(id)
+  if (action === 'restore' && lastTrashed.value?.id === id) dismissTrashed()
+  return true
 }
 
-function toggleFavorite(id: string) {
-  const current = states[id] ?? EMPTY
-  const favorite = !current.favoritedAt
-  updateState(id, { favoritedAt: favorite ? new Date().toISOString() : null }, { favorite })
+const titles: Record<string, string> = {}
+
+function noteTrashed(id: string) {
+  lastTrashed.value = { id, title: titles[id] ?? '' }
+  window.clearTimeout(trashTimer)
+  trashTimer = window.setTimeout(() => { lastTrashed.value = null }, 6000)
 }
 
-function markUnread(id: string) {
-  updateState(id, { readAt: null })
-}
-
-// Saving to Later also takes an item out of the trash; the server does the same.
-function saveLater(id: string) {
-  const current = states[id] ?? EMPTY
-  updateState(id, { inLater: true, savedAt: current.savedAt ?? new Date().toISOString(), readAt: null, trashedAt: null }, { inLater: true, readAt: null })
+const markRead = (id: string) => perform(id, 'read')
+const markUnread = (id: string) => perform(id, 'unread')
+const saveLater = (id: string) => perform(id, 'later')
+const removeLater = (id: string) => perform(id, 'unlater')
+const restoreItem = (id: string) => perform(id, 'restore')
+const toggleFavorite = (id: string) => {
+  const action = toggle(states[id] ?? EMPTY, 'favorite', 'unfavorite')
+  return action ? perform(id, action) : false
 }
 
 // Trashing hides an item everywhere but Trash. The rest of its state stays,
 // so restoring it puts it back where it was, Later included.
 function trashItem(id: string, title = '') {
-  updateState(id, { trashedAt: new Date().toISOString() }, { trash: true })
-  lastTrashed.value = { id, title }
-  window.clearTimeout(trashTimer)
-  trashTimer = window.setTimeout(() => { lastTrashed.value = null }, 6000)
-}
-
-function restoreItem(id: string) {
-  if (lastTrashed.value?.id === id) dismissTrashed()
-  updateState(id, { trashedAt: null }, { trash: false })
+  titles[id] = title
+  return perform(id, 'trash')
 }
 
 function dismissTrashed() {
   window.clearTimeout(trashTimer)
   lastTrashed.value = null
-}
-
-function removeLater(id: string) {
-  updateState(id, { inLater: false, savedAt: null }, { inLater: false })
 }
 
 function setProgress(id: string, value: number) {
@@ -238,7 +236,7 @@ async function toggleSource(id: string) {
   sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
 }
 
-function setNav(list: NavList, rows: RowModel[]) {
+function setNav(list: ListId, rows: RowModel[]) {
   navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
 }
 
@@ -265,6 +263,7 @@ export function useLibrary() {
     setNav,
     rememberStates,
     stateFor,
+    perform,
     markRead,
     markUnread,
     toggleFavorite,

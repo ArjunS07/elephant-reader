@@ -17,7 +17,7 @@ struct ItemListColumn: View {
         ScrollViewReader { proxy in
             List(selection: $navigator.selection) {
                 ForEach(rows) { row in
-                    ItemRowView(row: row, state: library.state(for: row), list: navigator.sidebar)
+                    ItemRowView(row: row, state: library.state(for: row), list: navigator.list ?? .feed)
                         .tag(row.id)
                         .draggable(row.id) {
                             Label(row.item.title, systemImage: "doc.text").padding(6)
@@ -68,27 +68,31 @@ struct ItemListColumn: View {
 
     // MARK: Swipes
 
+    // Swipes offer only what the row takes (Shelf.available): a trashed
+    // row swipes to Restore and nothing else.
+
     @ViewBuilder private func leadingSwipe(_ row: ItemRow) -> some View {
-        let state = library.state(for: row)
-        Button {
-            library.toggleLater(row, undo: undo)
-        } label: {
-            Label(state.inLater ? "Remove" : "Later", systemImage: state.inLater ? "bookmark.slash" : "bookmark")
+        if let action = Shelf.toggle(library.state(for: row), .later, .unlater) {
+            Button { library.perform(row, action, undo: undo) } label: {
+                Label(action == .later ? "Later" : "Remove", systemImage: action == .later ? "bookmark" : "bookmark.slash")
+            }
+            .tint(.orange)
         }
-        .tint(.orange)
     }
 
     @ViewBuilder private func trailingSwipe(_ row: ItemRow) -> some View {
         let state = library.state(for: row)
-        if navigator.sidebar == .trash {
+        if Shelf.can(state, .restore) {
             Button { library.restore(row, undo: undo) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
                 .tint(.blue)
         } else {
             Button(role: .destructive) { library.trash(row, undo: undo) } label: { Label("Trash", systemImage: "trash") }
-            Button { library.toggleRead(row, undo: undo) } label: {
-                Label(state.isRead ? "Unread" : "Read", systemImage: state.isRead ? "circle" : "checkmark.circle")
+            if let action = Shelf.toggle(state, .read, .unread) {
+                Button { library.perform(row, action, undo: undo) } label: {
+                    Label(action == .read ? "Read" : "Unread", systemImage: action == .read ? "checkmark.circle" : "circle")
+                }
+                .tint(.accentColor)
             }
-            .tint(.accentColor)
         }
     }
 
@@ -106,15 +110,14 @@ struct ItemListColumn: View {
                         Text("Newest First").tag(APIClient.FeedOrder.newest)
                     }
                     .pickerStyle(.inline)
-                    Divider()
-                    Button("Mark All as Read") { library.markAllRead(navigator.visibleRows, undo: undo) }
                 } label: {
-                    Label("Sort", systemImage: "line.3.horizontal.decrease")
+                    Label("Order", systemImage: "arrow.up.arrow.down")
                 }
                 .help("Order")
             }
         }
-        if navigator.sidebar == .read {
+        // Everything is a search, so it only appears with a query.
+        if navigator.sidebar == .read, !navigator.search.isEmpty {
             ToolbarItem {
                 Picker("Scope", selection: Binding(get: { navigator.readScope }, set: {
                     navigator.readScope = $0

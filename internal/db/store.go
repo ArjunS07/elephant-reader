@@ -740,6 +740,13 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 			Scan(&inLater, &saved, &read, &progress, &favorited, &trashed); err != nil {
 			return err
 		}
+		// A trashed item is frozen (shelf.Apply): only restoring it, or
+		// saving it to Later, which restores it, changes it. Reading
+		// position still saves.
+		restores := (patch.Trash != nil && !*patch.Trash) || (patch.InLater != nil && *patch.InLater)
+		if trashed.Valid && !restores {
+			patch.InLater, patch.Favorite, patch.ReadAtSet = nil, nil, false
+		}
 		if patch.Favorite != nil {
 			if !*patch.Favorite {
 				favorited = sql.NullString{}

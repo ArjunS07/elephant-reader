@@ -1,7 +1,7 @@
 <template>
   <main class="page">
     <header class="page-title split-title">
-      <h1>Read</h1>
+      <h1 class="visually-hidden">Read</h1>
       <label class="search-box">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
         <input v-model="query" type="search" placeholder="Search" aria-label="Search" />
@@ -41,8 +41,7 @@
     <ItemList
       v-else
       :rows="rows"
-      from="read"
-      :dims-read="scope === 'all'"
+      :list="list"
       :loading="loading"
     />
   </main>
@@ -54,6 +53,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { highlights, read, type SearchScope } from '../api.ts'
 import HighlightGroups from '../components/HighlightGroups.vue'
 import ItemList from '../components/ItemList.vue'
+import { inList, type ListId } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { Highlight, HighlightColor, HighlightGroup, RowModel } from '../types.ts'
 
@@ -75,17 +75,15 @@ const error = ref('')
 const hasLoaded = computed(() => scope.value === 'highlights' ? groups.value.length > 0 : loaded.value.length > 0)
 let timer = 0
 let requestId = 0
-// Rows leave the list once they no longer belong: marked unread on Read,
-// unfavorited on Favorites, restored on Trash, trashed anywhere else.
-// Searching everything keeps every other result.
+// The list the scope shows. Searching everything only exists with a query.
+const list = computed<ListId>(() => {
+  if (scope.value === 'all') return query.value.trim() ? 'search' : 'read'
+  return scope.value
+})
+// Rows leave the list once they no longer belong to it.
 const rows = computed(() => loaded.value
   .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => {
-    if (scope.value === 'trash') return row.state.trashedAt != null
-    if (row.state.trashedAt) return false
-    if (scope.value === 'favorites') return row.state.favoritedAt != null
-    return (scope.value === 'all' && query.value.trim()) || row.state.readAt != null
-  }))
+  .filter((row) => inList(list.value, row.state)))
 
 async function load() {
   const id = ++requestId

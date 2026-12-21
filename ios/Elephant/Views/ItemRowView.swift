@@ -1,22 +1,21 @@
 import ElephantKit
 import SwiftUI
 
-enum ListContext {
-    case feed, later, read
-}
+/// The list a row is in. Shelf decides what the row marks there.
+typealias ListContext = Shelf.List
 
 /// One row, after the web app's .item-row: a medium-weight title, a secondary
-/// byline, a monospace meta line, and a two-line excerpt. Read rows dim
-/// only where a list mixes read and unread.
+/// byline, a monospace meta line, and a two-line excerpt. A row marks only
+/// what can differ from the rows around it: read rows dim where the list
+/// mixes read and unread, and the star shows outside Favorites.
 struct ItemRowView: View {
     let row: ItemRow
     let context: ListContext
-    var dimsRead = true
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
 
     private var state: ItemState { library.state(for: row) }
-    private var dim: Bool { dimsRead && state.isRead }
+    private var dim: Bool { context.showsMark(.read) && state.isRead }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -35,7 +34,7 @@ struct ItemRowView: View {
                         .lineLimit(1)
                 }
                 metaLine
-                if context != .read, let excerpt = Self.plain(row.item.excerpt), !excerpt.isEmpty {
+                if context.showsExcerpt, let excerpt = Self.plain(row.item.excerpt), !excerpt.isEmpty {
                     Text(excerpt)
                         .font(.subheadline)
                         .foregroundStyle(dim ? palette.muted : palette.secondary)
@@ -44,7 +43,7 @@ struct ItemRowView: View {
                 }
             }
             Spacer(minLength: 0)
-            if state.isFavorite {
+            if state.isFavorite, context.showsMark(.favorite) {
                 Image(systemName: "star.fill")
                     .font(.caption)
                     .foregroundStyle(palette.accent)
@@ -105,21 +104,18 @@ struct ItemRowView: View {
             .padding(.trailing, hasDiscussion ? 64 : 0)
     }
 
+    /// The time the list sorts by. The feed shows one day, so the time of day.
     private var timeLabel: String {
-        switch context {
-        // The feed shows one day, so publish time is enough.
-        case .feed: return Formatting.time(row.item.publishedAt)
-        case .later: return Formatting.shortDate(state.savedAt ?? row.item.publishedAt)
-        case .read: return Formatting.shortDate(state.readAt ?? row.item.publishedAt)
-        }
+        if context == .feed { return Formatting.time(row.item.publishedAt) }
+        return Formatting.shortDate(context.date(row, state))
     }
 }
 
-/// A long-press menu and tap-to-open for a row, plus swipe actions in Later
-/// and Read like Instapaper's and Mail's (in the feed a sideways swipe
+/// A long-press menu and tap-to-open for a row, plus swipe actions outside
+/// the feed like Instapaper's and Mail's (in the feed a sideways swipe
 /// changes the day, so feed rows have none; Move to Trash is in the
-/// long-press menu). Read and Later are exclusive, so the actions offered
-/// depend on where the item is.
+/// long-press menu). Every action comes from Shelf.available, so a swipe
+/// never offers what the item already is, and a trashed item only restores.
 struct ItemRowActions: ViewModifier {
     let row: ItemRow
     let context: ListContext
@@ -138,37 +134,41 @@ struct ItemRowActions: ViewModifier {
                     .environment(\.palette, palette)
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                switch context {
-                case .feed: EmptyView()
-                case .later:
-                    Button { library.markRead(row.id, from: row.state) } label: { Label("Read", systemImage: "checkmark") }
-                        .tint(palette.accent)
-                case .read where state.isTrashed: EmptyView()
-                case .read:
-                    Button { library.markUnread(row.id, from: row.state) } label: { Label("Unread", systemImage: "circle") }
-                        .tint(palette.accent)
+                if context != .feed, let action = Shelf.toggle(state, .read, .unread) {
+                    Button { library.perform(row.id, action, from: row.state) } label: {
+                        action == .read ? Label("Read", systemImage: "checkmark") : Label("Unread", systemImage: "circle")
+                    }
+                    .tint(palette.accent)
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                switch context {
-                case .feed: EmptyView()
-                case .later:
-                    Button { library.removeLater(row.id, from: row.state) } label: { Label("Remove", systemImage: "bookmark.slash") }
-                        .tint(palette.muted)
-                    favoriteSwipe
-                    trashSwipe
-                case .read where state.isTrashed:
+                if context == .feed {
+                    EmptyView()
+                } else if Shelf.can(state, .restore) {
                     Button { library.restore(row.id, from: row.state) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
                         .tint(palette.accent)
-                case .read:
+                } else if context.fixed[.later] == true {
+                    // Leaving Later is this list's own action, so it comes first.
+                    laterSwipe
                     favoriteSwipe
                     trashSwipe
-                    Button { library.saveLater(row.id, from: row.state) } label: { Label("Later", systemImage: "bookmark") }
-                        .tint(palette.muted)
+                } else {
+                    favoriteSwipe
+                    trashSwipe
+                    laterSwipe
                 }
             }
             .sensoryFeedback(.success, trigger: state.inLater) { old, new in !old && new }
             .sensoryFeedback(.impact(weight: .light), trigger: state.readAt) { old, new in old == nil && new != nil }
+    }
+
+    @ViewBuilder private var laterSwipe: some View {
+        if let action = Shelf.toggle(state, .later, .unlater) {
+            Button { library.perform(row.id, action, from: row.state) } label: {
+                action == .later ? Label("Later", systemImage: "bookmark") : Label("Remove", systemImage: "bookmark.slash")
+            }
+            .tint(palette.muted)
+        }
     }
 
     private var favoriteSwipe: some View {
@@ -197,8 +197,10 @@ struct ItemRowActions: ViewModifier {
             Button { library.saveLater(row.id, from: row.state) } label: { Label("Read Later", systemImage: "bookmark") }
             Button { library.markRead(row.id, from: row.state) } label: { Label("Mark Read", systemImage: "checkmark") }
         }
-        Button { library.toggleFavorite(row.id, from: row.state) } label: {
-            Label(state.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+        if !state.isTrashed {
+            Button { library.toggleFavorite(row.id, from: row.state) } label: {
+                Label(state.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+            }
         }
         Divider()
         if let url = URL(string: row.item.canonicalUrl) {
@@ -303,14 +305,13 @@ extension View {
 struct ItemListRow: View {
     let row: ItemRow
     let context: ListContext
-    var dimsRead = true
     @Environment(\.palette) private var palette
 
     var body: some View {
         // On the meta line's end, where there's room, so titles keep the
         // full width.
         ZStack(alignment: .bottomTrailing) {
-            OpenItemButton(row: row) { ItemRowView(row: row, context: context, dimsRead: dimsRead) }
+            OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
             if let url = row.item.discussionURL {
                 let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
                 Button { ExternalOpener.openWeb(url) } label: {
