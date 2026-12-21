@@ -66,11 +66,11 @@ struct SourcesView: View {
                 Button("Delete…", role: .destructive) { confirmDelete = selected }
             }
         }
-        // Stripes would paint the system's white under the toolbar and the
-        // floating sidebar; the list colour runs edge to edge instead.
+        // No stripes: the list colour runs edge to edge.
         .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: library.palette.list).ignoresSafeArea())
+        .background(NoHeaderCorner())
         .onDeleteCommand {
             confirmDelete = library.sources.filter { navigator.sourceSelection.contains($0.id) }
         }
@@ -184,6 +184,30 @@ struct SourcesView: View {
     private func export() async {
         guard let client = library.client else { return }
         do { exporting = OPMLFile(data: try await client.exportSources()) } catch { library.report(error) }
+    }
+}
+
+/// With always-visible scrollers the table header keeps a white corner
+/// above the scroller; drop it so the header colour runs to the edge.
+private struct NoHeaderCorner: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let table = Self.table(in: current) { table.cornerView = nil; return }
+                ancestor = current.superview
+            }
+        }
+    }
+
+    private static func table(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
+        for child in view.subviews {
+            if let found = table(in: child) { return found }
+        }
+        return nil
     }
 }
 
