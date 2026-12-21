@@ -71,6 +71,7 @@ struct SourcesView: View {
         .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: library.palette.list).ignoresSafeArea())
+        .background(ClearTableScroll(color: library.palette.list))
         .onDeleteCommand {
             confirmDelete = library.sources.filter { navigator.sourceSelection.contains($0.id) }
         }
@@ -184,6 +185,42 @@ struct SourcesView: View {
     private func export() async {
         guard let client = library.client else { return }
         do { exporting = OPMLFile(data: try await client.exportSources()) } catch { library.report(error) }
+    }
+}
+
+/// SwiftUI's Table keeps its scroll view's own opaque background, which
+/// shows as system white where the scroll view runs under the toolbar and
+/// the floating sidebar. Give it the list colour instead.
+private struct ClearTableScroll: NSViewRepresentable {
+    let color: NSColor
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { apply(from: view) }
+    }
+
+    private func apply(from view: NSView) {
+        var ancestor = view.superview
+        for _ in 0..<8 {
+            guard let current = ancestor else { return }
+            if let scroll = Self.tableScrollView(in: current) {
+                scroll.drawsBackground = false
+                scroll.backgroundColor = color
+                scroll.contentView.drawsBackground = false
+                (scroll.documentView as? NSTableView)?.backgroundColor = .clear
+                return
+            }
+            ancestor = current.superview
+        }
+    }
+
+    private static func tableScrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView, scroll.documentView is NSTableView { return scroll }
+        for child in view.subviews {
+            if let found = tableScrollView(in: child) { return found }
+        }
+        return nil
     }
 }
 
