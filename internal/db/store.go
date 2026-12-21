@@ -982,6 +982,21 @@ func (s *Store) DayItems(day, folder, sourceID string) ([]model.ItemRow, error) 
 	return collectRows(rows)
 }
 
+// SourceItems returns one source's newest items, read or not, enabled or
+// not, leaving out the trash.
+func (s *Store) SourceItems(sourceID string, limit int) ([]model.ItemRow, error) {
+	limit, _ = clampPage(limit, 0)
+	rows, err := s.SQL.Query(listSelect+`
+WHERE i.source_id = ? AND st.trashed_at IS NULL
+ORDER BY i.published_at DESC, i.id DESC
+LIMIT ?
+`, sourceID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collectRows(rows)
+}
+
 func (s *Store) Later() ([]model.ItemRow, error) {
 	rows, err := s.SQL.Query(listSelect + `
 WHERE src.enabled = 1 AND st.in_later = 1 AND st.read_at IS NULL AND st.trashed_at IS NULL

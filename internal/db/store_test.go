@@ -296,3 +296,36 @@ func TestCrossSourceItemsMerge(t *testing.T) {
 		t.Fatalf("podcast episodes merged: %d", n)
 	}
 }
+
+func TestSourceItemsNewestFirstAcrossDays(t *testing.T) {
+	store := openTestDB(t)
+	for _, id := range []string{"src_a", "src_b"} {
+		if _, err := store.InsertSource(model.Source{
+			ID: id, Name: id, SourceType: "rss", Folder: "RSS", DefaultOpenMode: "reader", DefaultQueue: "feed", Enabled: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(id, source, at string) {
+		t.Helper()
+		link := "https://example.com/" + id
+		if _, err := store.InsertItem(ItemWrite{
+			ID: id, SourceID: source, ExternalID: id, CanonicalURL: link, Title: id,
+			PublishedAt: at, PublishedDay: at[:10], OpenMode: "reader", ActionURL: link, Metadata: []byte(`{}`),
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a1", "src_a", "2026-11-01T08:00:00Z")
+	add("a2", "src_a", "2026-11-20T08:00:00Z")
+	add("a3", "src_a", "2026-12-05T08:00:00Z")
+	add("b1", "src_b", "2026-12-10T08:00:00Z")
+
+	rows, err := store.SourceItems("src_a", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Item.ID != "a3" || rows[1].Item.ID != "a2" {
+		t.Fatalf("rows = %+v", rows)
+	}
+}

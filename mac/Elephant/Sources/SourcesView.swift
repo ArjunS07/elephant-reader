@@ -66,6 +66,9 @@ struct SourcesView: View {
                 Button("Delete…", role: .destructive) { confirmDelete = selected }
             }
         }
+        // Stripes would paint the system's white under the toolbar and the
+        // floating sidebar; the list colour runs edge to edge instead.
+        .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: library.palette.list).ignoresSafeArea())
         .onDeleteCommand {
@@ -217,6 +220,7 @@ private struct SourceForm: View {
     let source: Source
     @Environment(Library.self) private var library
     @State private var name: String
+    @State private var recent: [ItemRow] = []
 
     init(source: Source) {
         self.source = source
@@ -252,11 +256,16 @@ private struct SourceForm: View {
                     LabeledContent("Last error") { Text(error).foregroundStyle(.orange).textSelection(.enabled) }
                 }
             }
+            if !recent.isEmpty { RecentItems(rows: recent) }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: library.palette.bg).ignoresSafeArea())
         .navigationTitle(source.name)
+        .task(id: "\(source.lastFetchedAt ?? "")|\(library.refreshGeneration)") {
+            guard let client = library.client else { return }
+            if let rows = try? await RecentItems.load(source.id, client: client) { recent = rows }
+        }
     }
 
     private func save(_ patch: [String: JSONValue]) {
@@ -267,6 +276,72 @@ private struct SourceForm: View {
                 await library.reloadSources()
             } catch { library.report(error) }
         }
+    }
+}
+
+/// The source's newest items, newest first. Click one to read it in a
+/// window of its own.
+private struct RecentItems: View {
+    let rows: [ItemRow]
+    @Environment(Library.self) private var library
+    @Environment(\.openWindow) private var openWindow
+
+    static let limit = 12
+
+    var body: some View {
+        Section("Latest") {
+            ForEach(rows) { row in
+                let read = library.state(for: row).isRead
+                Button { openWindow(id: "reader", value: row.id) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(row.item.title)
+                            .lineLimit(1)
+                            .foregroundStyle(read ? .secondary : .primary)
+                        Spacer(minLength: 0)
+                        Text(Formatting.shortDate(row.item.publishedAt))
+                            .font(Typography.mono(11))
+                            .foregroundStyle(.tertiary)
+                            .fixedSize()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(row.item.title)
+            }
+        }
+    }
+
+    static func load(_ sourceID: String, client: APIClient) async throws -> [ItemRow] {
+        do {
+            return try await client.sourceItems(sourceID, limit: limit)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return try await loadByDay(sourceID, client: client)
+        }
+    }
+
+    /// For a server without /v1/sources/{id}/items: the feed serves one day
+    /// at a time, and its per-day counts say which days hold the newest
+    /// `limit` items, so fetch just those, together.
+    private static func loadByDay(_ sourceID: String, client: APIClient) async throws -> [ItemRow] {
+        let first = try await client.feed(day: nil, folder: nil, sourceId: sourceID, order: .newest)
+        var days: [String] = []
+        var total = first.items.count
+        for (day, count) in first.counts.sorted(by: { $0.key > $1.key }) where day < first.day && count > 0 {
+            guard total < limit else { break }
+            days.append(day)
+            total += count
+        }
+        let pages = try await withThrowingTaskGroup(of: (String, [ItemRow]).self) { group in
+            for day in days {
+                group.addTask { (day, try await client.feed(day: day, folder: nil, sourceId: sourceID, order: .newest).items) }
+            }
+            var out: [String: [ItemRow]] = [:]
+            for try await (day, items) in group { out[day] = items }
+            return out
+        }
+        return Array((first.items + days.flatMap { pages[$0] ?? [] }).prefix(limit))
     }
 }
 
