@@ -42,6 +42,7 @@
       v-else
       :rows="rows"
       from="read"
+      :dims-read="scope === 'all'"
       :loading="loading"
     />
   </main>

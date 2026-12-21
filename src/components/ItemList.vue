@@ -5,7 +5,7 @@
       :key="row.item.id"
       :data-item-id="row.item.id"
       :data-active="activeId === row.item.id"
-      :data-read="row.state.readAt != null"
+      :data-read="dimsRead && row.state.readAt != null"
       class="item-row"
     >
       <component
@@ -90,7 +90,9 @@ const props = withDefaults(defineProps<{
   from: 'feed' | 'later' | 'read'
   loading?: boolean
   showProgress?: boolean
-}>(), { loading: false, showProgress: false })
+  // Dim read rows only where a list mixes read and unread.
+  dimsRead?: boolean
+}>(), { loading: false, showProgress: false, dimsRead: true })
 const router = useRouter()
 const { toggleFavorite, trashItem, restoreItem, setNav, saveLater, removeLater, markRead, markUnread } = useLibrary()
 const activeId = ref<string | null>(null)

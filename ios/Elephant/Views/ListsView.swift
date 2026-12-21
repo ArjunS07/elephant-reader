@@ -139,7 +139,7 @@ struct ReadView: View {
                 HighlightSections(groups: $groups)
             } else {
                 ForEach(visible) { row in
-                    ItemListRow(row: row, context: .read)
+                    ItemListRow(row: row, context: .read, dimsRead: scope == .all)
                 }
             }
             if loaded && isEmpty {

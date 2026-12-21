@@ -3,16 +3,20 @@ import ElephantKit
 import SwiftUI
 
 /// One list row. Every mark answers a question the list itself doesn't:
-/// the dot and the dimmed title show read state only where a list mixes
-/// read and unread, and the Later and Favorite marks only appear outside
-/// those lists.
+/// the dimmed title shows read state only in the feed, where read and
+/// unread mix, and the Later and Favorite marks only appear outside those
+/// lists.
 struct ItemRowView: View {
     let row: ItemRow
     let state: ItemState
     let list: SidebarItem
 
-    /// Lists where every row has the same read state need no read marks.
-    private var showsReadState: Bool { list != .later && list != .read }
+    /// Only the feed mixes what's new with what's been read; the library's
+    /// lists are things already kept, so dimming there is noise.
+    private var showsReadState: Bool {
+        if case .feed = list { return true }
+        return false
+    }
 
     var body: some View {
         let dim = showsReadState && state.isRead

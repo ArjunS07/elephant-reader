@@ -6,14 +6,17 @@ enum ListContext {
 }
 
 /// One row, after the web app's .item-row: a medium-weight title, a secondary
-/// byline, a monospace meta line, and a two-line excerpt. Read rows dim.
+/// byline, a monospace meta line, and a two-line excerpt. Read rows dim
+/// only where a list mixes read and unread.
 struct ItemRowView: View {
     let row: ItemRow
     let context: ListContext
+    var dimsRead = true
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
 
     private var state: ItemState { library.state(for: row) }
+    private var dim: Bool { dimsRead && state.isRead }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -35,7 +38,7 @@ struct ItemRowView: View {
                 if context != .read, let excerpt = Self.plain(row.item.excerpt), !excerpt.isEmpty {
                     Text(excerpt)
                         .font(.subheadline)
-                        .foregroundStyle(state.isRead ? palette.muted : palette.secondary)
+                        .foregroundStyle(dim ? palette.muted : palette.secondary)
                         .lineLimit(2)
                         .padding(.top, 2)
                 }
@@ -66,8 +69,8 @@ struct ItemRowView: View {
     private var title: some View {
         (Text(row.item.title)
             + kindGlyph)
-            .font(.system(.body, weight: state.isRead ? .regular : .medium))
-            .foregroundStyle(state.isRead ? palette.secondary : palette.fg)
+            .font(.system(.body, weight: dim ? .regular : .medium))
+            .foregroundStyle(dim ? palette.secondary : palette.fg)
             .multilineTextAlignment(.leading)
     }
 
@@ -300,13 +303,14 @@ extension View {
 struct ItemListRow: View {
     let row: ItemRow
     let context: ListContext
+    var dimsRead = true
     @Environment(\.palette) private var palette
 
     var body: some View {
         // On the meta line's end, where there's room, so titles keep the
         // full width.
         ZStack(alignment: .bottomTrailing) {
-            OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
+            OpenItemButton(row: row) { ItemRowView(row: row, context: context, dimsRead: dimsRead) }
             if let url = row.item.discussionURL {
                 let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
                 Button { ExternalOpener.openWeb(url) } label: {
