@@ -78,6 +78,8 @@ body {
   line-height: 1.5;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* Feed and user text can hold unbroken URLs; break them only where they would overflow. */
+  overflow-wrap: break-word;
 }
 button, input, textarea { color: inherit; font: inherit; }
 button { border: 0; }
@@ -389,7 +391,7 @@ html[data-theme="dark"] .quote-mark:hover, html[data-theme="dark"] .quote-mark:f
 }
 .margin-note::before { content: attr(data-note-number); grid-row: 1 / span 2; color: var(--highlight-ink); font: 700 11px/1.5 "Geist Mono", monospace; }
 .margin-note:hover { background: color-mix(in srgb, var(--highlight-fill) 76%, var(--bg)); }
-.margin-note-copy { min-width: 0; overflow-wrap: anywhere; }
+.margin-note-copy { min-width: 0; }
 .margin-note-edit { justify-self: start; padding: .1rem 0; color: var(--highlight-ink); background: transparent; cursor: pointer; font-size: 11px; }
 .selection-menu { position: fixed; z-index: 45; display: flex; overflow: hidden; transform: translate(-50%, calc(-100% - 9px)); border: 1px solid var(--border); border-radius: 2px; background: var(--surface-raised); }
 /* Touch screens put their own copy menu above a selection. */
