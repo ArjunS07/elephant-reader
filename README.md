@@ -25,7 +25,7 @@ STATIC_DIR=dist go run ./cmd/elephant seed
 STATIC_DIR=dist go run ./cmd/elephant serve
 ```
 
-`seed` loads the sample library. It is idempotent: running it again refreshes sample documents and does not reset reading state already stored for those items. `sync` fetches enabled RSS, Atom, podcast, YouTube, and Hacker News sources with 4 workers. Unchanged feeds return 304 and are not parsed again.
+`seed` loads the sample library. It is idempotent: running it again refreshes sample documents and does not reset reading state already stored for those items. `sync` fetches enabled RSS, Atom, podcast, YouTube, and Hacker News sources with 4 workers. Unchanged feeds return 304 and are not parsed again. Hacker News stories open in the reader: the first open fetches the linked page and extracts its article on the server (`internal/ingest/article.go`), and a page with no article (a PDF, a paywall) opens on the web from then on. Ask HN posts open on HN.
 
 ```bash
 elephant import subscriptions.opml

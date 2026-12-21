@@ -87,7 +87,7 @@
       "name": "Hacker News",
       "sourceType": "hn",
       "folder": "HN",
-      "defaultOpenMode": "external",
+      "defaultOpenMode": "reader",
       "defaultQueue": "feed",
       "feedUrl": "https://news.ycombinator.com",
       "emailAlias": "",

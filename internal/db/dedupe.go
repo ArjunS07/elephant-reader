@@ -83,3 +83,17 @@ WHERE id = ?
 	}
 	return reindexTx(tx, id)
 }
+
+// FillArticle stores the article fetched for a link item and opens it in the
+// reader. An item that already has text keeps it.
+func (s *Store) FillArticle(id, markdown, plain, excerpt string) error {
+	return s.withTx(func(tx *sql.Tx) error {
+		return fillFromTx(tx, id, "", markdown, plain, excerpt, "reader", Now())
+	})
+}
+
+// SetOpenMode changes where an item opens.
+func (s *Store) SetOpenMode(id, mode string) error {
+	_, err := s.SQL.Exec(`UPDATE items SET open_mode = ?, updated_at = ? WHERE id = ?`, mode, Now(), id)
+	return err
+}

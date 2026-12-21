@@ -82,7 +82,9 @@ struct ReaderView: View {
     }
 
     private func hasText(_ item: Item) -> Bool {
-        (item.contentMarkdown?.isEmpty == false) || !item.plainText.isEmpty || item.isPaper
+        // A Hacker News link's plain text is its title until its article is fetched.
+        if item.kind == "hn" { return item.contentMarkdown?.isEmpty == false }
+        return (item.contentMarkdown?.isEmpty == false) || !item.plainText.isEmpty || item.isPaper
     }
 
     // MARK: Toolbar

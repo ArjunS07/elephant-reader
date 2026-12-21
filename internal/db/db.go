@@ -57,6 +57,9 @@ func (s *Store) Migrate() error {
 	if err := s.sourcesByFormatOnce(); err != nil {
 		return err
 	}
+	if err := s.hnInReaderOnce(); err != nil {
+		return err
+	}
 	return s.foldersByFormatOnce()
 }
 
@@ -120,5 +123,31 @@ func (s *Store) dropOvercastLinks() error {
 			}
 		}
 		return nil
+	})
+}
+
+// hnInReaderOnce opens Hacker News stories in the reader, which fetches the
+// linked article on first open. Before, they opened on the web. Text posts
+// (Ask HN), whose link is the discussion, still do.
+func (s *Store) hnInReaderOnce() error {
+	const id = "hn_in_reader_v1"
+	var n int
+	if err := s.SQL.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE id = ?`, id).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	return s.withTx(func(tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`UPDATE sources SET default_open_mode = 'reader' WHERE source_type = 'hn' AND default_open_mode = 'external'`,
+			`UPDATE items SET open_mode = 'reader'
+			 WHERE open_mode = 'external' AND IFNULL(content_markdown, '') = ''
+			   AND json_valid(metadata_json) AND json_extract(metadata_json, '$.kind') = 'hn'
+			   AND canonical_url != IFNULL(discussion_url, '')`,
+		} {
+			if _, err := tx.Exec(stmt); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)`, id, Now())
+		return err
 	})
 }

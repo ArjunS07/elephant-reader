@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -254,6 +255,16 @@ func (s *Server) item(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeStoreError(w, err)
 		return
+	}
+	// A Hacker News link fetches its article the first time it opens.
+	if s.Ingest != nil && ingest.NeedsArticle(item) {
+		if err := s.Ingest.FillArticle(r.Context(), item); err != nil {
+			log.Printf("article %s: %v", item.CanonicalURL, err)
+		}
+		if item, source, state, highlights, err = s.Store.GetItem(item.ID); err != nil {
+			writeStoreError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"item":       item,
