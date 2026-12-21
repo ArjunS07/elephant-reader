@@ -46,9 +46,8 @@ struct Sidebar: View {
     }
 
     /// Rows dragged from the list onto Later, Read, Favorites or Trash.
-    private func drop(_ ids: [String], on item: SidebarItem) -> Bool {
+    private func drop(_ ids: [String], on item: SidebarItem) {
         let rows = navigator.rows.filter { ids.contains($0.id) }
-        guard !rows.isEmpty else { return false }
         let undo = NSApp.keyWindow?.undoManager
         for row in rows {
             switch item {
@@ -56,10 +55,9 @@ struct Sidebar: View {
             case .read: library.markRead(row, undo: undo)
             case .favorites: if !library.state(for: row).isFavorite { library.toggleFavorite(row, undo: undo) }
             case .trash: library.trash(row, undo: undo)
-            default: return false
+            default: return
             }
         }
-        return true
     }
 }
 
