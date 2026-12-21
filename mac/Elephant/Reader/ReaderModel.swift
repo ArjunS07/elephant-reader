@@ -107,7 +107,10 @@ final class ReaderModel {
         highlights.append(highlight)
         if openNote { noteRequest = highlight.id }
         Task {
-            do { _ = try await library.client?.createHighlight(highlight) } catch {
+            do {
+                _ = try await library.client?.createHighlight(highlight)
+                library.highlightsChanged()
+            } catch {
                 highlights.removeAll { $0.id == highlight.id }
                 library.report(error)
             }
@@ -121,7 +124,10 @@ final class ReaderModel {
         guard previous != highlight else { return }
         highlights[index] = highlight
         Task {
-            do { _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color) } catch {
+            do {
+                _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color)
+                library.highlightsChanged()
+            } catch {
                 if let at = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[at] = previous }
                 library.report(error)
             }
@@ -140,7 +146,10 @@ final class ReaderModel {
         guard let highlight = highlights.first(where: { $0.id == id }) else { return }
         highlights.removeAll { $0.id == id }
         Task {
-            do { try await library.client?.deleteHighlight(id) } catch {
+            do {
+                try await library.client?.deleteHighlight(id)
+                library.highlightsChanged()
+            } catch {
                 highlights.append(highlight)
                 library.report(error)
             }
@@ -156,7 +165,10 @@ final class ReaderModel {
         copy.id = UUID().uuidString.lowercased()
         highlights.append(copy)
         Task {
-            do { _ = try await library.client?.createHighlight(copy) } catch {
+            do {
+                _ = try await library.client?.createHighlight(copy)
+                library.highlightsChanged()
+            } catch {
                 highlights.removeAll { $0.id == copy.id }
                 library.report(error)
             }

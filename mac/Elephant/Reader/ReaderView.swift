@@ -14,18 +14,22 @@ struct ReaderView: View {
     /// article window.
     private let navigator: Navigator?
     private let row: ItemRow?
+    /// A highlight to scroll to: the one selected in the highlights list.
+    private let reveal: String?
     @AppStorage("showHighlightsInspector") private var showInspector = false
     @State private var showAppearance = false
 
-    init(row: ItemRow, navigator: Navigator?) {
+    init(row: ItemRow, navigator: Navigator?, reveal: String? = nil) {
         self.row = row
         self.navigator = navigator
+        self.reveal = reveal
         _model = State(initialValue: ReaderModel(itemID: row.id, library: Library.shared))
     }
 
     init(itemID: String) {
         self.row = nil
         self.navigator = nil
+        self.reveal = nil
         _model = State(initialValue: ReaderModel(itemID: itemID, library: Library.shared))
     }
 
@@ -55,7 +59,17 @@ struct ReaderView: View {
             }
             .focusedSceneValue(\.readerItem, current)
             .modifier(WindowTitle(title: navigator == nil ? model.detail?.item.title : nil))
-            .task { await model.load() }
+            // Again whenever a highlight changes elsewhere (the highlights
+            // list, another window), so this one shows it.
+            .task(id: library.highlightRevision) { await model.load() }
+            .onChange(of: reveal, initial: true) { _, id in
+                if let id { model.reveal(id) }
+            }
+            .onChange(of: navigator?.noteRequest) { _, id in
+                guard let id, model.highlights.contains(where: { $0.id == id }) else { return }
+                navigator?.noteRequest = nil
+                model.noteRequest = id
+            }
             .onDisappear { model.saveProgress() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
                 model.saveProgress()

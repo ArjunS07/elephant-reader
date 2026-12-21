@@ -8,6 +8,7 @@ enum SidebarItem: Hashable, Codable {
     case later
     case read
     case favorites
+    case highlights
     case trash
     case sources
 
@@ -19,6 +20,7 @@ enum SidebarItem: Hashable, Codable {
         case .later: return "Later"
         case .read: return "Read"
         case .favorites: return "Favorites"
+        case .highlights: return "Highlights"
         case .trash: return "Trash"
         case .sources: return "Sources"
         }
@@ -30,6 +32,7 @@ enum SidebarItem: Hashable, Codable {
         case .later: return "bookmark"
         case .read: return "checkmark.circle"
         case .favorites: return "star"
+        case .highlights: return "highlighter"
         case .trash: return "trash"
         case .sources: return "dot.radiowaves.up.forward"
         }
@@ -62,6 +65,7 @@ final class Navigator {
             search = ""
             day = nil
             rows = []
+            highlightGroups = []
             Task { await load() }
         }
     }
@@ -87,6 +91,16 @@ final class Navigator {
     var search = ""
     var readScope: APIClient.ReadScope = .read
 
+    // Highlights. The list's selection holds highlight ids, not item ids.
+    private(set) var highlightGroups: [HighlightGroup] = []
+    /// Only highlights of this color, or all of them.
+    var highlightColor: String? {
+        didSet { if highlightColor != oldValue { Task { await load() } } }
+    }
+    /// Asks the reader to open a highlight's note editor (Edit Note… in
+    /// the highlights list).
+    var noteRequest: String?
+
     /// The source selected in Sources.
     var sourceSelection: Set<String> = []
 
@@ -102,7 +116,18 @@ final class Navigator {
     // MARK: Selection
 
     var selectedID: String? { selection.count == 1 ? selection.first : nil }
-    var selectedRow: ItemRow? { selectedID.flatMap { id in rows.first { $0.id == id } } }
+    var selectedRow: ItemRow? {
+        if sidebar == .highlights { return selectedHighlight.flatMap { group(for: $0.id)?.row } }
+        return selectedID.flatMap { id in rows.first { $0.id == id } }
+    }
+
+    /// Every listed highlight, in list order.
+    var allHighlights: [Highlight] { highlightGroups.flatMap(\.highlights) }
+    var selectedHighlight: Highlight? { selectedID.flatMap { id in allHighlights.first { $0.id == id } } }
+    var selectedHighlights: [Highlight] { allHighlights.filter { selection.contains($0.id) } }
+    func group(for highlightID: String) -> HighlightGroup? {
+        highlightGroups.first { $0.highlights.contains { $0.id == highlightID } }
+    }
     var selectedRows: [ItemRow] { rows.filter { selection.contains($0.id) } }
 
     /// The rows the list shows: rows that left this list since it loaded
@@ -121,6 +146,8 @@ final class Navigator {
 
     /// The row `offset` places from the selected one, in list order.
     func neighbor(_ offset: Int) -> ItemRow? {
+        // j and k step through quotes there, not articles.
+        if sidebar == .highlights { return nil }
         let list = visibleRows
         guard !list.isEmpty else { return nil }
         guard let id = selectedID, let index = list.firstIndex(where: { $0.id == id }) else {
@@ -131,10 +158,110 @@ final class Navigator {
     }
 
     func step(_ offset: Int) {
+        if sidebar == .highlights {
+            let ids = allHighlights.map(\.id)
+            guard let first = ids.first else { return }
+            guard let id = selectedID, let index = ids.firstIndex(of: id) else {
+                if offset > 0 { selection = [first] }
+                return
+            }
+            if ids.indices.contains(index + offset) { selection = [ids[index + offset]] }
+            return
+        }
         if let row = neighbor(offset) { selection = [row.id] }
     }
 
     func select(id: String) { selection = [id] }
+
+    // MARK: Highlights
+
+    /// Recolors highlights in the list, then tells open readers.
+    func recolor(_ highlights: [Highlight], _ color: String) {
+        for highlight in highlights where highlight.color != color {
+            var next = highlight
+            next.color = color
+            replace(next)
+            Task {
+                do {
+                    _ = try await library.client?.patchHighlight(next.id, color: color)
+                    library.highlightsChanged()
+                } catch {
+                    replace(highlight)
+                    library.report(error)
+                }
+            }
+        }
+    }
+
+    /// Removes highlights. Undo puts each back as a new highlight with the
+    /// same passage, note and color, like the reader's Remove Highlight.
+    func delete(_ highlights: [Highlight], undo: UndoManager?) {
+        guard !highlights.isEmpty else { return }
+        let ids = Set(highlights.map(\.id))
+        // Select the quote after the last one removed, so ⌫ can repeat.
+        let list = allHighlights.map(\.id)
+        let after = list.lastIndex { ids.contains($0) }.flatMap { index in list[(index + 1)...].first { !ids.contains($0) } }
+        removeLocally(ids)
+        selection = after.map { [$0] } ?? []
+        for highlight in highlights {
+            Task {
+                do {
+                    try await library.client?.deleteHighlight(highlight.id)
+                    library.highlightsChanged()
+                } catch {
+                    library.report(error)
+                    await load()
+                }
+            }
+        }
+        undo?.registerUndo(withTarget: self) { navigator in
+            navigator.restore(highlights, undo: undo)
+        }
+        undo?.setActionName(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights")
+    }
+
+    private func restore(_ highlights: [Highlight], undo: UndoManager?) {
+        let copies = highlights.map { highlight in
+            var copy = highlight
+            copy.id = UUID().uuidString.lowercased()
+            return copy
+        }
+        Task {
+            for copy in copies {
+                do { _ = try await library.client?.createHighlight(copy) } catch { library.report(error) }
+            }
+            library.highlightsChanged()
+        }
+        undo?.registerUndo(withTarget: self) { navigator in navigator.delete(copies, undo: undo) }
+        undo?.setActionName(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights")
+    }
+
+    /// The highlights as Markdown, grouped by article, for Copy and drags.
+    func markdown(_ highlights: [Highlight]) -> String {
+        let ids = Set(highlights.map(\.id))
+        return highlightGroups.compactMap { group -> String? in
+            let picked = group.highlights.filter { ids.contains($0.id) }
+            return picked.isEmpty ? nil : group.markdown(picked)
+        }
+        .joined(separator: "\n\n")
+    }
+
+    private func replace(_ highlight: Highlight) {
+        for g in highlightGroups.indices {
+            if let h = highlightGroups[g].highlights.firstIndex(where: { $0.id == highlight.id }) {
+                highlightGroups[g].highlights[h] = highlight
+            }
+        }
+    }
+
+    private func removeLocally(_ ids: Set<String>) {
+        highlightGroups = highlightGroups.compactMap { group in
+            var group = group
+            group.highlights.removeAll { ids.contains($0.id) }
+            return group.highlights.isEmpty ? nil : group
+        }
+        rows = highlightGroups.map(\.row)
+    }
 
     // MARK: Days
 
@@ -156,6 +283,11 @@ final class Navigator {
             return "\(count) \(count == 1 ? "item" : "items")"
         case .sources:
             return "\(library.sources.count)"
+        case .highlights:
+            let count = allHighlights.count
+            guard count > 0 else { return "" }
+            let articles = highlightGroups.count
+            return "\(count) in \(articles) \(articles == 1 ? "article" : "articles")"
         default:
             let count = visibleRows.count
             return count == 0 ? "" : "\(count) \(count == 1 ? "item" : "items")"
@@ -190,6 +322,7 @@ final class Navigator {
         case .later: return "later"
         case .read, .favorites, .trash:
             return search.isEmpty ? "read-\(sidebar.readScope?.rawValue ?? "read")" : nil
+        case .highlights: return search.isEmpty && highlightColor == nil ? "highlights" : nil
         case .sources: return nil
         }
     }
@@ -207,6 +340,11 @@ final class Navigator {
                 if let cached = ResponseCache.load(FeedPage.self, key: key), page == nil || rows.isEmpty {
                     page = cached
                     rows = cached.items
+                }
+            case .highlights:
+                if highlightGroups.isEmpty, let cached = ResponseCache.load([HighlightGroup].self, key: key) {
+                    highlightGroups = cached
+                    rows = cached.map(\.row)
                 }
             default:
                 if rows.isEmpty, let cached = ResponseCache.load([ItemRow].self, key: key) { rows = cached }
@@ -238,6 +376,16 @@ final class Navigator {
                 rows = next
                 library.remember(next)
                 if let key { ResponseCache.save(next, key: key) }
+            case .highlights:
+                let next = try await client.highlights(query: search, color: highlightColor)
+                guard id == requestID else { return }
+                highlightGroups = next
+                rows = next.map(\.row)
+                library.remember(rows)
+                if let key { ResponseCache.save(next, key: key) }
+                let ids = Set(allHighlights.map(\.id))
+                selection = selection.filter { ids.contains($0) }
+                return
             case .sources:
                 break
             }

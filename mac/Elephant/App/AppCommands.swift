@@ -109,10 +109,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut("3", modifiers: [.command])
             Button("Favorites") { navigator?.sidebar = .favorites }
                 .keyboardShortcut("4", modifiers: [.command])
-            Button("Trash") { navigator?.sidebar = .trash }
+            Button("Highlights") { navigator?.sidebar = .highlights }
                 .keyboardShortcut("5", modifiers: [.command])
-            Button("Sources") { navigator?.sidebar = .sources }
+            Button("Trash") { navigator?.sidebar = .trash }
                 .keyboardShortcut("6", modifiers: [.command])
+            Button("Sources") { navigator?.sidebar = .sources }
+                .keyboardShortcut("7", modifiers: [.command])
             Divider()
             // Plain j and k work in the list and the reader; these are the
             // menu's own, so they show up in Help search.
