@@ -58,26 +58,20 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Item") {
-            let allRead = !targets.isEmpty && targets.allSatisfy { library.state(for: $0).isRead }
-            Button(allRead ? "Mark as Unread" : "Mark as Read") {
-                for row in targets { allRead ? library.markUnread(row, undo: undo) : library.markRead(row, undo: undo) }
-            }
-            .keyboardShortcut("u", modifiers: [.command, .shift])
-            .disabled(targets.isEmpty)
+            let read = ItemCommand.pick(targets, library, .read, .unread)
+            Button(Library.actionName(read.action)) { read.run(library, undo) }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(read.rows.isEmpty)
 
-            let allLater = !targets.isEmpty && targets.allSatisfy { library.state(for: $0).inLater }
-            Button(allLater ? "Remove from Later" : "Read Later") {
-                for row in targets { allLater ? library.removeLater(row, undo: undo) : library.saveLater(row, undo: undo) }
-            }
-            .keyboardShortcut("l", modifiers: [.command])
-            .disabled(targets.isEmpty)
+            let later = ItemCommand.pick(targets, library, .later, .unlater)
+            Button(Library.actionName(later.action)) { later.run(library, undo) }
+                .keyboardShortcut("l", modifiers: [.command])
+                .disabled(later.rows.isEmpty)
 
-            let allFavorite = !targets.isEmpty && targets.allSatisfy { library.state(for: $0).isFavorite }
-            Button(allFavorite ? "Unfavorite" : "Favorite") {
-                for row in targets where library.state(for: row).isFavorite == allFavorite { library.toggleFavorite(row, undo: undo) }
-            }
-            .keyboardShortcut("d", modifiers: [.command])
-            .disabled(targets.isEmpty)
+            let favorite = ItemCommand.pick(targets, library, .favorite, .unfavorite)
+            Button(Library.actionName(favorite.action)) { favorite.run(library, undo) }
+                .keyboardShortcut("d", modifiers: [.command])
+                .disabled(favorite.rows.isEmpty)
 
             Divider()
             Button("Highlight Selection") {
@@ -86,18 +80,17 @@ struct AppCommands: Commands {
             .keyboardShortcut("h", modifiers: [.command, .shift])
             Divider()
 
-            let allTrashed = !targets.isEmpty && targets.allSatisfy { library.state(for: $0).isTrashed }
-            Button(allTrashed ? "Restore from Trash" : "Move to Trash") {
-                for row in targets { allTrashed ? library.restore(row, undo: undo) : library.trash(row, undo: undo) }
-            }
-            .keyboardShortcut(.delete, modifiers: [.command])
-            .disabled(targets.isEmpty)
+            // ⌘⌫ restores in Trash, as Put Back does in the Finder.
+            let trash = ItemCommand.pick(targets, library, .trash, .restore)
+            Button(trash.action == .restore ? "Restore from Trash" : "Move to Trash") { trash.run(library, undo) }
+                .keyboardShortcut(.delete, modifiers: [.command])
+                .disabled(trash.rows.isEmpty)
 
             Button("Mark All as Read") {
                 if let navigator { library.markAllRead(navigator.visibleRows, undo: undo) }
             }
             .keyboardShortcut("k", modifiers: [.command, .shift])
-            .disabled(navigator?.sidebar.isList != true)
+            .disabled(navigator?.canMarkAllRead != true)
         }
 
         CommandMenu("Go") {
@@ -133,6 +126,7 @@ struct AppCommands: Commands {
                 .disabled(navigator?.canGoNewer != true)
             Button("Today") { navigator?.newest() }
                 .keyboardShortcut("t", modifiers: [.command])
+                .disabled(navigator?.onNewestDay == true)
         }
 
         CommandGroup(before: .toolbar) {
@@ -165,5 +159,24 @@ struct AppCommands: Commands {
             .disabled(navigator == nil)
             Divider()
         }
+    }
+}
+
+/// One command over several items, as Mail does it: the first action of
+/// the pair if any item takes it, else the second, run on the items that
+/// take it. Nothing takes either (a trashed item and Favorite): disabled.
+@MainActor
+struct ItemCommand {
+    let action: Shelf.Action
+    let rows: [ItemRow]
+
+    static func pick(_ rows: [ItemRow], _ library: Library, _ on: Shelf.Action, _ off: Shelf.Action) -> ItemCommand {
+        let takesOn = rows.filter { Shelf.can(library.state(for: $0), on) }
+        if !takesOn.isEmpty { return ItemCommand(action: on, rows: takesOn) }
+        return ItemCommand(action: off, rows: rows.filter { Shelf.can(library.state(for: $0), off) })
+    }
+
+    func run(_ library: Library, _ undo: UndoManager?) {
+        for row in rows { library.perform(row, action, undo: undo) }
     }
 }

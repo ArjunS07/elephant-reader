@@ -124,7 +124,15 @@ struct ReaderView: View {
             }
         }
         ToolbarSpacer(.fixed)
-        if let current, let state {
+        if let current, let state, Shelf.can(state, .restore) {
+            // A trashed article only restores.
+            ToolbarItem {
+                Button { library.restore(current, undo: undo) } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                }
+                .help("Restore (⌘⌫)")
+            }
+        } else if let current, let state {
             ToolbarItemGroup {
                 Button { library.toggleLater(current, undo: undo) } label: {
                     Label(state.inLater ? "Remove from Later" : "Read Later", systemImage: state.inLater ? "bookmark.fill" : "bookmark")

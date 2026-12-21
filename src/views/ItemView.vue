@@ -14,7 +14,7 @@
     <article v-else-if="detail && state" class="article" :class="{ paper: detail.item.metadata.kind === 'paper' }">
       <header class="article-header">
         <div class="reader-kicker">
-          <button type="button" class="back-link" @click="goBack">← Back to {{ from }}</button>
+          <button type="button" class="back-link" @click="goBack">← {{ LISTS[from].title }}</button>
           <div class="kicker-tools">
             <button v-if="noteCount" type="button" class="notes-link" :aria-label="`Show notes (${noteCount})`" @click="focusFirstNote">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
@@ -109,6 +109,8 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
       </button>
       <div class="reader-actions-main">
+        <button v-if="can(state, 'restore')" type="button" class="primary-action" @click="library.restoreItem(detail.item.id)">Restore</button>
+        <template v-else>
         <button type="button" class="favorite-action" :aria-pressed="state.favoritedAt != null" :aria-label="state.favoritedAt ? 'Favorited' : 'Favorite'" @click="library.toggleFavorite(detail.item.id)">
           <span aria-hidden="true">{{ state.favoritedAt ? '★' : '☆' }}</span><span class="action-label" aria-hidden="true">{{ state.favoritedAt ? ' Favorited' : ' Favorite' }}</span>
         </button>
@@ -119,6 +121,7 @@
         <template v-else>
           <button type="button" @click="toggleLater">{{ state.inLater ? 'Remove from Later' : 'Read later' }}</button>
           <button type="button" class="primary-action" @click="library.markRead(detail.item.id)">Mark read</button>
+        </template>
         </template>
       </div>
       <button type="button" class="step-button" :disabled="!neighbors.next" aria-label="Next article" title="Next (j)" @click="go(1)">
@@ -137,7 +140,8 @@ import { hostname, isHttpUrl, openAction, originalUrl, safeUrl } from '../lib/fo
 import { anchorFromRoot, applyHighlights, layoutNotes, revealHighlight } from '../lib/highlight.ts'
 import { quotesOf, tractionOf } from '../lib/quotes.ts'
 import { followFootnote, placeAt, placeDrift, type Place } from '../lib/reader-dom.ts'
-import { useLibrary, type NavEntry, type NavList } from '../lib/store.ts'
+import { can, isListId, LISTS, toggle, type ListId } from '../lib/shelf.ts'
+import { useLibrary, type NavEntry } from '../lib/store.ts'
 import type { HighlightColor } from '../types.ts'
 
 interface SelectionMenu { quote: string; prefix: string; suffix: string; top: number; left: number; below: boolean }
@@ -191,15 +195,17 @@ const thin = computed(() => {
   const words = (item.plainText || '').split(/\s+/).filter(Boolean).length
   return words < 120
 })
-const from = computed<NavList>(() => {
+// The list the article was opened from. Opened by link, the list it's in.
+const from = computed<ListId>(() => {
   const value = route.query.from
-  if (value === 'later' || value === 'read' || value === 'feed') return value
+  if (isListId(value)) return value
+  if (state.value?.trashedAt) return 'trash'
   if (state.value?.readAt) return 'read'
   if (state.value?.inLater) return 'later'
   return 'feed'
 })
 // Only articles that open here; links that open elsewhere are skipped.
-const navItems = computed<NavEntry[]>(() => library.navLists[from.value].filter((entry) => entry.openMode === 'reader' || entry.id === id.value))
+const navItems = computed<NavEntry[]>(() => (library.navLists[from.value] ?? []).filter((entry) => entry.openMode === 'reader' || entry.id === id.value))
 const neighbors = computed(() => {
   const index = navItems.value.findIndex((entry) => entry.id === id.value)
   if (index < 0) return { previous: null, next: null }
@@ -245,13 +251,16 @@ async function load() {
 // doesn't, so fetch it, without holding up the article.
 async function loadNav(next: ItemDetail, current: number) {
   const list = from.value
-  if (library.navLists[list].some((entry) => entry.id === next.item.id)) return
+  if (library.navLists[list]?.some((entry) => entry.id === next.item.id)) return
   try {
     const rows = list === 'later'
       ? (library.listCache.get('later') ?? await later())
-      : list === 'read'
-        ? (library.listCache.get('read:read:') ?? await read())
-        : (await feed({ day: next.item.publishedDay })).items
+      : list === 'read' || list === 'favorites' || list === 'trash'
+        ? (library.listCache.get(`read:${list}:`) ?? await read('', list))
+        : list === 'feed'
+          ? (await feed({ day: next.item.publishedDay })).items
+          : null
+    if (!rows) return
     if (current === loadId) library.setNav(list, rows)
   } catch {
     // Next and previous stay off; the article is unaffected.
@@ -581,13 +590,14 @@ function removeCurrentHighlight() {
 
 function toggleRead() {
   if (!detail.value || !state.value) return
-  if (state.value.readAt) markUnread()
-  else library.markRead(detail.value.item.id)
+  const action = toggle(state.value, 'read', 'unread')
+  if (action === 'unread') markUnread()
+  else if (action) library.perform(detail.value.item.id, action)
 }
 function toggleLater() {
   if (!detail.value || !state.value) return
-  if (state.value.inLater) library.removeLater(detail.value.item.id)
-  else library.saveLater(detail.value.item.id)
+  const action = toggle(state.value, 'later', 'unlater')
+  if (action) library.perform(detail.value.item.id, action)
 }
 
 // Next and previous replace this page in history, so Back always returns to
@@ -599,7 +609,10 @@ function go(delta: number) {
 }
 
 function listRoute() {
-  if (from.value !== 'feed') return { name: from.value }
+  const list = from.value
+  if (list === 'later') return { name: 'later' }
+  if (list === 'favorites' || list === 'trash' || list === 'highlights') return { name: 'read', query: { scope: list } }
+  if (list !== 'feed') return { name: 'read' }
   const day = detail.value?.item.publishedDay
   const folder = library.lastFolder.value
   return { name: 'feed', params: { day: day || undefined }, query: folder && folder !== 'fld_inbox' ? { folder } : {} }

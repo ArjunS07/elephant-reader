@@ -2,7 +2,7 @@
   <main class="page page-feed">
     <div class="feed-head">
       <div class="filter-row" aria-label="Folders">
-        <button v-for="(entry, index) in folders" :key="entry.id" type="button" :aria-pressed="!sourceId && folderId === entry.id" :title="index < 9 ? `${entry.name} (${index + 1})` : entry.name" @click="setFolder(entry.id)">{{ entry.name }}</button>
+        <button v-for="(entry, index) in folders.length > 1 || sourceId ? folders : []" :key="entry.id" type="button" :aria-pressed="!sourceId && folderId === entry.id" :title="index < 9 ? `${entry.name} (${index + 1})` : entry.name" @click="setFolder(entry.id)">{{ entry.name }}</button>
         <button v-if="activeSource" type="button" aria-pressed="true" @click="setFolder(folderId)">{{ activeSource.name }}</button>
         <RouterLink :to="{ name: 'folder', params: { id: folderId } }" class="chip-icon" title="Folder rules" aria-label="Folder rules">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h9M15 6h2M3 14h2M8 14h9" /><circle cx="13.5" cy="6" r="1.6" /><circle cx="6.5" cy="14" r="1.6" /></svg>
@@ -44,7 +44,8 @@
     <ItemList
       v-if="data"
       :rows="rows"
-      from="feed"
+      list="feed"
+      :one-source="!!sourceId"
       :loading="loading"
     />
     <p v-if="error && data" class="status-line error">Couldn’t refresh: {{ error }}</p>
@@ -58,6 +59,7 @@ import { feed, markSeen, syncAllAndWait, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import { isDayKey, relativeTime } from '../lib/format.ts'
+import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
@@ -94,7 +96,7 @@ function feedKey(dayKey: string, folder: string, source: string) {
 const cacheKey = computed(() => feedKey(day.value, folderId.value, sourceId.value))
 const rows = computed(() => (data.value?.items ?? [])
   .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => !row.state.trashedAt))
+  .filter((row) => inList('feed', row.state)))
 const refreshing = ref(false)
 const clock = ref(Date.now())
 let clockTimer = 0

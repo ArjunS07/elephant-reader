@@ -5,7 +5,8 @@
       :key="row.item.id"
       :data-item-id="row.item.id"
       :data-active="activeId === row.item.id"
-      :data-read="row.state.readAt != null"
+      :data-read="marksRead && row.state.readAt != null"
+      :data-actions="textActions(row).length"
       class="item-row"
     >
       <component
@@ -28,33 +29,29 @@
         <span v-if="auxParts(row).length" class="item-meta">
           <span v-for="part in auxParts(row)" :key="part">{{ part }}</span>
         </span>
-        <span v-if="from !== 'read' && row.item.excerpt" class="item-excerpt">{{ row.item.excerpt }}</span>
+        <span v-if="excerpts && row.item.excerpt" class="item-excerpt">{{ row.item.excerpt }}</span>
       </component>
 
       <div class="item-side">
         <time :datetime="eventTime(row)" :title="timeTitle(row)" class="item-time">{{ timeLabel(row) }}</time>
-        <div v-if="row.state.trashedAt" class="item-actions">
-          <button type="button" class="strong" @click="restoreItem(row.item.id)">Restore</button>
-        </div>
-        <div v-else class="item-actions">
-          <!-- Read and Later are exclusive: read items offer the way back. -->
-          <template v-if="row.state.readAt">
-            <button type="button" class="strong" @click="saveLater(row.item.id)">Move to Later</button>
-            <button type="button" @click="markUnread(row.item.id)">Mark unread</button>
-          </template>
-          <template v-else-if="row.state.inLater">
-            <button v-if="from === 'later'" type="button" class="strong" @click="markRead(row.item.id)">Mark read</button>
-            <button type="button" @click="removeLater(row.item.id)">{{ from === 'later' ? 'Remove' : 'Remove from Later' }}</button>
-          </template>
-          <button v-else type="button" class="strong" @click="saveLater(row.item.id)">Read later</button>
+        <div class="item-actions">
           <button
+            v-for="entry in textActions(row)"
+            :key="entry.action"
+            type="button"
+            :class="{ strong: entry.strong }"
+            @click="act(row, entry.action)"
+          >{{ entry.label }}</button>
+          <button
+            v-if="can(row.state, 'favorite') || can(row.state, 'unfavorite')"
             type="button"
             class="favorite-toggle"
             :data-on="row.state.favoritedAt != null"
+            :data-mark="marksFavorite"
             :aria-pressed="row.state.favoritedAt != null"
             :aria-label="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
             :title="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
-            @click="toggleFavorite(row.item.id)"
+            @click="act(row, row.state.favoritedAt ? 'unfavorite' : 'favorite')"
           >
             <svg viewBox="0 0 16 16"><path d="m8 2.6 1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.7l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" /></svg>
           </button>
@@ -62,11 +59,12 @@
             <svg viewBox="0 0 16 16"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
           </a>
           <button
+            v-if="can(row.state, 'trash')"
             type="button"
             class="trash-button"
             aria-label="Move to Trash"
             title="Move to Trash (#)"
-            @click="trashItem(row.item.id, row.item.title)"
+            @click="act(row, 'trash')"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4" /></svg>
           </button>
@@ -78,42 +76,73 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { auxiliaryParts, formatDate, openAction, readPercent } from '../lib/format.ts'
 import { labLine } from '../lib/quotes.ts'
+import { can, fixed, leaves, showsExcerpt, showsMark, sortTime, toggle, type Action, type ListId } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
 const props = withDefaults(defineProps<{
   rows: RowModel[]
-  from: 'feed' | 'later' | 'read'
+  list: ListId
+  // The feed narrowed to one source: every row has it, so rows drop it.
+  oneSource?: boolean
   loading?: boolean
   showProgress?: boolean
-}>(), { loading: false, showProgress: false })
+}>(), { oneSource: false, loading: false, showProgress: false })
 const router = useRouter()
-const { toggleFavorite, trashItem, restoreItem, setNav, saveLater, removeLater, markRead, markUnread } = useLibrary()
+const { perform, trashItem, setNav } = useLibrary()
 const activeId = ref<string | null>(null)
 
+// A row marks only what can differ from the rows around it.
+const marksRead = computed(() => showsMark(props.list, 'read'))
+const marksFavorite = computed(() => showsMark(props.list, 'favorite'))
+const excerpts = computed(() => showsExcerpt(props.list))
+
 // The reader's next and previous follow this list as you see it.
-watch(() => props.rows, (rows) => setNav(props.from, rows), { immediate: true })
+watch(() => props.rows, (rows) => setNav(props.list, rows), { immediate: true })
+
+interface TextAction { action: Action; label: string; strong: boolean }
+
+// Read and Later are exclusive, so a row offers the way into one or back
+// out of it. In a list every row is in, leaving it is the main action.
+function textActions(row: RowModel): TextAction[] {
+  const state = row.state
+  const out: TextAction[] = []
+  if (can(state, 'restore')) return [{ action: 'restore', label: 'Restore', strong: true }]
+  if (state.readAt) {
+    out.push({ action: 'later', label: 'Move to Later', strong: true })
+    out.push({ action: 'unread', label: 'Mark unread', strong: false })
+  } else if (state.inLater) {
+    if (fixed(props.list).later) out.push({ action: 'read', label: 'Mark read', strong: true })
+    out.push({ action: 'unlater', label: leaves(props.list, state, 'unlater') ? 'Remove' : 'Remove from Later', strong: false })
+  } else {
+    out.push({ action: 'later', label: 'Read later', strong: true })
+  }
+  return out.filter((entry) => can(state, entry.action))
+}
+
+function act(row: RowModel, action: Action) {
+  if (action === 'trash') trashItem(row.item.id, row.item.title)
+  else perform(row.item.id, action, row.state)
+}
 
 function itemLink(row: RowModel) {
   if (row.item.openMode === 'reader') {
-    return { to: { name: 'item', params: { id: row.item.id }, query: { from: props.from } } }
+    return { to: { name: 'item', params: { id: row.item.id }, query: { from: props.list } } }
   }
   return { href: row.item.actionUrl, target: '_blank', rel: 'noopener noreferrer' }
 }
 
 function sourceName(row: RowModel) {
+  if (props.oneSource) return ''
   return row.source.name !== row.item.author ? row.source.name : ''
 }
 
 function eventTime(row: RowModel) {
-  if (props.from === 'read') return row.state.readAt ?? row.item.publishedAt
-  if (props.from === 'later') return row.state.savedAt ?? row.item.publishedAt
-  // The feed groups and sorts by publish time, so it shows publish time too.
-  return row.item.publishedAt
+  return sortTime(props.list, row)
 }
 
 function timeTitle(row: RowModel) {
@@ -121,8 +150,9 @@ function timeTitle(row: RowModel) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
 }
 
+// The feed is one day, so the time of day.
 function timeLabel(row: RowModel) {
-  if (props.from !== 'feed') return formatDate(eventTime(row))
+  if (props.list !== 'feed') return formatDate(eventTime(row))
   const value = new Date(eventTime(row))
   if (Number.isNaN(value.getTime())) return ''
   return value.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -135,20 +165,10 @@ function auxParts(row: RowModel) {
 
 function openRow(row: RowModel) {
   if (row.item.openMode === 'reader') {
-    void router.push({ name: 'item', params: { id: row.item.id }, query: { from: props.from } })
+    void router.push({ name: 'item', params: { id: row.item.id }, query: { from: props.list } })
   } else {
     openAction(row.item.actionUrl)
   }
-}
-
-function toggleLater(row: RowModel) {
-  if (row.state.inLater) removeLater(row.item.id)
-  else saveLater(row.item.id)
-}
-
-function toggleRead(row: RowModel) {
-  if (row.state.readAt) markUnread(row.item.id)
-  else markRead(row.item.id)
 }
 
 async function move(delta: number) {
@@ -162,6 +182,21 @@ async function move(delta: number) {
   if (activeId.value) document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(activeId.value)}"]`)?.scrollIntoView({ block: 'nearest' })
 }
 
+// Keys run only what the row offers. When the row leaves the list, the next
+// one becomes active.
+function keyAction(row: RowModel, key: string): Action | null {
+  switch (key) {
+    case 's': return toggle(row.state, 'later', 'unlater')
+    case 'r': return toggle(row.state, 'read', 'unread')
+    case 'f': return toggle(row.state, 'favorite', 'unfavorite')
+    // # is Trash's own toggle; Delete only ever deletes.
+    case '#': return toggle(row.state, 'trash', 'restore')
+    case 'Delete':
+    case 'Backspace': return can(row.state, 'trash') ? 'trash' : null
+    default: return null
+  }
+}
+
 function onKey(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
   const target = event.target
@@ -170,30 +205,27 @@ function onKey(event: KeyboardEvent) {
   if (event.key === 'j' || event.key === 'k') {
     event.preventDefault()
     void move(event.key === 'j' ? 1 : -1)
-  } else if (row && event.key === 'Enter') {
+    return
+  }
+  if (!row) return
+  if (event.key === 'Enter') {
     event.preventDefault()
     openRow(row)
-  } else if (row && event.key === 'o') {
+    return
+  }
+  if (event.key === 'o') {
     event.preventDefault()
     openAction(row.item.actionUrl)
-  } else if (row && event.key === 's') {
-    event.preventDefault()
-    toggleLater(row)
-  } else if (row && event.key === 'r') {
-    event.preventDefault()
-    toggleRead(row)
-  } else if (row && event.key === 'f') {
-    event.preventDefault()
-    toggleFavorite(row.item.id)
-  } else if (row && (event.key === '#' || event.key === 'Delete' || event.key === 'Backspace')) {
-    event.preventDefault()
-    // The row leaves the list, so the next one becomes active.
-    const index = props.rows.indexOf(row)
-    const next = props.rows[index + 1] ?? props.rows[index - 1]
-    if (row.state.trashedAt) restoreItem(row.item.id)
-    else trashItem(row.item.id, row.item.title)
-    activeId.value = next?.item.id ?? null
+    return
   }
+  const action = keyAction(row, event.key)
+  if (!action) return
+  event.preventDefault()
+  const index = props.rows.indexOf(row)
+  const next = props.rows[index + 1] ?? props.rows[index - 1]
+  const leaving = leaves(props.list, row.state, action)
+  act(row, action)
+  if (leaving) activeId.value = next?.item.id ?? null
 }
 
 onMounted(() => window.addEventListener('keydown', onKey))

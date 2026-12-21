@@ -125,17 +125,23 @@ struct ReaderScreen: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let detail, let state {
                 let id = detail.item.id
-                Button {
-                    if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
-                } label: {
-                    Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(state.inLater ? "Remove from Later" : "Read later")
-                if router.split {
-                    Button { library.toggleFavorite(id, from: detail.state) } label: {
-                        Image(systemName: state.isFavorite ? "star.fill" : "star")
+                if Shelf.can(state, .restore) {
+                    // A trashed article only restores.
+                    Button { library.restore(id, from: detail.state) } label: { Image(systemName: "arrow.uturn.backward") }
+                        .accessibilityLabel("Restore")
+                } else {
+                    Button {
+                        if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
+                    } label: {
+                        Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
                     }
-                    .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
+                    .accessibilityLabel(state.inLater ? "Remove from Later" : "Read later")
+                    if router.split {
+                        Button { library.toggleFavorite(id, from: detail.state) } label: {
+                            Image(systemName: state.isFavorite ? "star.fill" : "star")
+                        }
+                        .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
+                    }
                 }
                 AppearanceButton()
                 if router.split {
@@ -160,8 +166,10 @@ struct ReaderScreen: View {
                     // iPhone: Later, Aa and this menu fit beside the time
                     // left; the rest of the iPad's buttons start the menu.
                     if !router.split {
-                        Button { library.toggleFavorite(id, from: detail.state) } label: {
-                            Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+                        if !Shelf.can(state, .restore) {
+                            Button { library.toggleFavorite(id, from: detail.state) } label: {
+                                Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+                            }
                         }
                         if let url = originalURL(detail.item) {
                             Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "arrow.up.right") }
@@ -175,15 +183,17 @@ struct ReaderScreen: View {
                             .disabled(router.neighbor(-1) == nil)
                         Divider()
                     }
-                    if state.isRead {
-                        Button { library.markUnread(id, from: detail.state) } label: { Label("Mark Unread", systemImage: "circle") }
-                    } else {
-                        Button {
-                            library.markRead(id, from: detail.state)
-                            router.closeReader()
-                        } label: { Label("Mark Read", systemImage: "checkmark.circle") }
+                    if let action = Shelf.toggle(state, .read, .unread) {
+                        if action == .unread {
+                            Button { library.markUnread(id, from: detail.state) } label: { Label("Mark Unread", systemImage: "circle") }
+                        } else {
+                            Button {
+                                library.markRead(id, from: detail.state)
+                                router.closeReader()
+                            } label: { Label("Mark Read", systemImage: "checkmark.circle") }
+                        }
+                        Divider()
                     }
-                    Divider()
                     if let url = originalURL(detail.item) {
                         ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
                     }
@@ -257,8 +267,9 @@ struct ReaderScreen: View {
             // Hide the bar while reading down; any scroll up brings it back.
             if barsHidden == up { barsHidden = !up }
         case .finished:
-            // Reaching the end reads the article, like the web reader.
-            if state?.isRead == false { library.markRead(detail.item.id, from: detail.state) }
+            // Reaching the end reads the article, like the web reader. Not
+            // in Trash: Shelf leaves a trashed item as it is.
+            library.markRead(detail.item.id, from: detail.state)
         case .highlight(let quote, let prefix, let suffix):
             let highlight = Highlight(id: UUID().uuidString.lowercased(), itemId: detail.item.id, quote: quote, prefix: prefix, suffix: suffix, note: "", color: "amber")
             highlights.append(highlight)

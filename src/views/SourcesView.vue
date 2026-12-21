@@ -56,7 +56,7 @@
             <button type="button" :disabled="busy === source.id" @click="pendingDelete = ''">Cancel</button>
           </template>
           <template v-else>
-            <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Enabled' : 'Paused' }}</button>
+            <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Pause' : 'Resume' }}</button>
             <button type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
             <button type="button" class="danger-link" @click="pendingDelete = source.id">Delete</button>
           </template>

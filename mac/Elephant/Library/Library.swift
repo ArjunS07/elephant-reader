@@ -186,67 +186,47 @@ final class Library {
 
     private func current(_ id: String, _ fallback: ItemState) -> ItemState { states[id] ?? fallback }
 
-    // Read and Later are exclusive; the server enforces the same rule.
-    func markRead(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        guard !next.isRead else { return }
-        next.readAt = Formatting.timestamp()
-        next.inLater = false
-        next.savedAt = nil
-        transition(row.id, from: row.state, to: next, action: "Mark as Read", undo: undo)
+    /// Every state change goes through here, so no surface can offer or
+    /// perform an action the item doesn't take (a trashed item only
+    /// restores). Shelf defines what each action does.
+    @discardableResult
+    func perform(_ row: ItemRow, _ action: Shelf.Action, undo: UndoManager?) -> Bool {
+        let current = state(for: row)
+        guard Shelf.can(current, action) else { return false }
+        transition(row.id, from: row.state, to: Shelf.next(current, action, now: Formatting.timestamp()), action: Self.actionName(action), undo: undo)
+        return true
     }
 
-    func markUnread(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        next.readAt = nil
-        transition(row.id, from: row.state, to: next, action: "Mark as Unread", undo: undo)
+    static func actionName(_ action: Shelf.Action) -> String {
+        switch action {
+        case .read: return "Mark as Read"
+        case .unread: return "Mark as Unread"
+        case .later: return "Read Later"
+        case .unlater: return "Remove from Later"
+        case .favorite: return "Favorite"
+        case .unfavorite: return "Unfavorite"
+        case .trash: return "Move to Trash"
+        case .restore: return "Restore"
+        }
     }
 
-    func toggleRead(_ row: ItemRow, undo: UndoManager?) {
-        state(for: row).isRead ? markUnread(row, undo: undo) : markRead(row, undo: undo)
+    /// Runs whichever of the pair the item takes.
+    func toggle(_ row: ItemRow, _ on: Shelf.Action, _ off: Shelf.Action, undo: UndoManager?) {
+        if let action = Shelf.toggle(state(for: row), on, off) { perform(row, action, undo: undo) }
     }
 
-    /// Saving to Later also takes an item out of the trash, as on the server.
-    func saveLater(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        next.inLater = true
-        next.savedAt = next.savedAt ?? Formatting.timestamp()
-        next.readAt = nil
-        next.trashedAt = nil
-        transition(row.id, from: row.state, to: next, action: "Read Later", undo: undo)
-    }
-
-    func removeLater(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        next.inLater = false
-        next.savedAt = nil
-        transition(row.id, from: row.state, to: next, action: "Remove from Later", undo: undo)
-    }
-
-    func toggleLater(_ row: ItemRow, undo: UndoManager?) {
-        state(for: row).inLater ? removeLater(row, undo: undo) : saveLater(row, undo: undo)
-    }
-
-    func toggleFavorite(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        let favorite = !next.isFavorite
-        next.favoritedAt = favorite ? Formatting.timestamp() : nil
-        transition(row.id, from: row.state, to: next, action: favorite ? "Favorite" : "Unfavorite", undo: undo)
-    }
+    func markRead(_ row: ItemRow, undo: UndoManager?) { perform(row, .read, undo: undo) }
+    func markUnread(_ row: ItemRow, undo: UndoManager?) { perform(row, .unread, undo: undo) }
+    func toggleRead(_ row: ItemRow, undo: UndoManager?) { toggle(row, .read, .unread, undo: undo) }
+    func saveLater(_ row: ItemRow, undo: UndoManager?) { perform(row, .later, undo: undo) }
+    func removeLater(_ row: ItemRow, undo: UndoManager?) { perform(row, .unlater, undo: undo) }
+    func toggleLater(_ row: ItemRow, undo: UndoManager?) { toggle(row, .later, .unlater, undo: undo) }
+    func toggleFavorite(_ row: ItemRow, undo: UndoManager?) { toggle(row, .favorite, .unfavorite, undo: undo) }
 
     /// Hides the item everywhere but Trash. The rest of its state stays, so
     /// restoring puts it back where it was, Later included.
-    func trash(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        next.trashedAt = Formatting.timestamp()
-        transition(row.id, from: row.state, to: next, action: "Move to Trash", undo: undo)
-    }
-
-    func restore(_ row: ItemRow, undo: UndoManager?) {
-        var next = state(for: row)
-        next.trashedAt = nil
-        transition(row.id, from: row.state, to: next, action: "Restore", undo: undo)
-    }
+    func trash(_ row: ItemRow, undo: UndoManager?) { perform(row, .trash, undo: undo) }
+    func restore(_ row: ItemRow, undo: UndoManager?) { perform(row, .restore, undo: undo) }
 
     /// Reading position, saved quietly: offline, each save would otherwise
     /// show an error.
@@ -260,17 +240,13 @@ final class Library {
 
     /// Mark every unread row read in one request, undoable as one step.
     func markAllRead(_ rows: [ItemRow], undo: UndoManager?) {
-        let targets = rows.filter { !state(for: $0).isRead && !state(for: $0).isTrashed }
+        let targets = rows.filter { Shelf.can(state(for: $0), .read) }
         guard !targets.isEmpty, let client else { return }
         let before = Dictionary(uniqueKeysWithValues: targets.map { ($0.id, state(for: $0)) })
         let at = Formatting.timestamp()
         withAnimation(.snappy(duration: 0.2)) {
             for row in targets {
-                var next = before[row.id]!
-                next.readAt = at
-                next.inLater = false
-                next.savedAt = nil
-                states[row.id] = next
+                states[row.id] = Shelf.next(before[row.id]!, .read, now: at)
             }
         }
         if let undo {

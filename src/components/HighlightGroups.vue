@@ -2,7 +2,7 @@
   <div v-if="visible.length" class="hl-groups">
     <section v-for="group in visible" :key="group.item.id" class="hl-group">
       <header class="hl-head">
-        <RouterLink v-if="group.item.openMode === 'reader'" :to="{ name: 'item', params: { id: group.item.id }, query: { from: 'read' } }" class="item-title">{{ group.item.title }}</RouterLink>
+        <RouterLink v-if="group.item.openMode === 'reader'" :to="{ name: 'item', params: { id: group.item.id }, query: { from: 'highlights' } }" class="item-title">{{ group.item.title }}</RouterLink>
         <a v-else :href="group.item.actionUrl" target="_blank" rel="noopener noreferrer" class="item-title">{{ group.item.title }}</a>
         <span class="item-byline">
           <span v-if="group.item.author">{{ group.item.author }}</span>
