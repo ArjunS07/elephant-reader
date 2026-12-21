@@ -6,6 +6,7 @@
       :data-item-id="row.item.id"
       :data-active="activeId === row.item.id"
       :data-read="marksRead && row.state.readAt != null"
+      :data-actions="textActions(row).length"
       class="item-row"
     >
       <component

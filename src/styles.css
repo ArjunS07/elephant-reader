@@ -215,6 +215,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .item-meta { color: var(--muted); font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; }
 .item-excerpt { display: -webkit-box; margin-top: .35rem; overflow: hidden; color: var(--secondary); font-size: 13.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .item-row[data-read="true"] .item-excerpt { color: var(--muted); }
+/* Two text actions reach past the copy's padding; the excerpt beside them stops short. */
+.item-row[data-actions="2"] .item-excerpt { margin-right: 6rem; }
 .item-side { position: absolute; inset: .85rem .45rem .6rem auto; display: flex; min-width: 8rem; flex-direction: column; align-items: flex-end; justify-content: space-between; pointer-events: none; }
 .item-time { color: var(--muted); font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
 .item-actions { display: flex; align-items: center; justify-content: flex-end; gap: .1rem; opacity: .72; pointer-events: auto; transition: opacity 45ms ease; }
