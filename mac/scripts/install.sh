@@ -17,7 +17,10 @@ xcodebuild -project ElephantMac.xcodeproj -scheme Elephant -configuration Releas
 built="$derived/Build/Products/Release/elephant.app"
 installed=/Applications/Elephant.app
 
+# Quit the running copy and wait for it to exit, or open just brings the
+# quitting one forward and the new copy never starts.
 osascript -e 'quit app id "'"$(defaults read "$PWD/$built/Contents/Info" CFBundleIdentifier)"'"' 2>/dev/null || true
+while pgrep -qf "$installed/Contents/MacOS/"; do sleep 0.2; done
 rm -rf "$installed"
 ditto "$built" "$installed"
 rm -rf build.noindex
