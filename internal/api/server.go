@@ -98,6 +98,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("PATCH /v1/sources/{id}", s.patchSource)
 	mux.HandleFunc("DELETE /v1/sources/{id}", s.deleteSource)
 	mux.HandleFunc("POST /v1/sources/{id}/sync", s.syncOne)
+	mux.HandleFunc("GET /v1/sources/{id}/items", s.sourceItems)
 	mux.HandleFunc("GET /v1/sync/status", s.syncStatus)
 	mux.HandleFunc("POST /v1/sync", s.syncAll)
 	mux.HandleFunc("POST /v1/inbound/email", s.inbound)
@@ -616,6 +617,18 @@ func (s *Server) syncOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) sourceItems(w http.ResponseWriter, r *http.Request) {
+	items, err := s.Store.SourceItems(r.PathValue("id"), atoiDefault(r.URL.Query().Get("limit"), 12))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if items == nil {
+		items = []model.ItemRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) syncAll(w http.ResponseWriter, _ *http.Request) {

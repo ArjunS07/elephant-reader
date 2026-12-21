@@ -221,6 +221,12 @@ public struct APIClient: Sendable {
         _ = try await send("DELETE", "v1/sources/\(id)")
     }
 
+    /// One source's newest items, read or not.
+    public func sourceItems(_ id: String, limit: Int = 12) async throws -> [ItemRow] {
+        let body: ItemsBody = try await get("v1/sources/\(id)/items", query: [URLQueryItem(name: "limit", value: String(limit))])
+        return body.items
+    }
+
     public func syncSource(_ id: String) async throws -> SourceSyncResult {
         let data = try await send("POST", "v1/sources/\(id)/sync")
         return try Self.decoder.decode(SourceSyncResult.self, from: data)

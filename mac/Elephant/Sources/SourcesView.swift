@@ -311,9 +311,20 @@ private struct RecentItems: View {
         }
     }
 
-    /// The feed serves one day at a time; its per-day counts say which days
-    /// hold the newest `limit` items, so fetch just those, together.
     static func load(_ sourceID: String, client: APIClient) async throws -> [ItemRow] {
+        do {
+            return try await client.sourceItems(sourceID, limit: limit)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return try await loadByDay(sourceID, client: client)
+        }
+    }
+
+    /// For a server without /v1/sources/{id}/items: the feed serves one day
+    /// at a time, and its per-day counts say which days hold the newest
+    /// `limit` items, so fetch just those, together.
+    private static func loadByDay(_ sourceID: String, client: APIClient) async throws -> [ItemRow] {
         let first = try await client.feed(day: nil, folder: nil, sourceId: sourceID, order: .newest)
         var days: [String] = []
         var total = first.items.count
