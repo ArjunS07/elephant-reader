@@ -66,12 +66,11 @@ struct SourcesView: View {
                 Button("Delete…", role: .destructive) { confirmDelete = selected }
             }
         }
-        // Stripes would paint the system's white under the toolbar and the
-        // floating sidebar; the list colour runs edge to edge instead.
+        // No stripes: the list colour runs edge to edge.
         .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: library.palette.list).ignoresSafeArea())
-        .background(ClearTableScroll(color: library.palette.list))
+        .background(NoHeaderCorner())
         .onDeleteCommand {
             confirmDelete = library.sources.filter { navigator.sourceSelection.contains($0.id) }
         }
@@ -188,37 +187,25 @@ struct SourcesView: View {
     }
 }
 
-/// SwiftUI's Table keeps its scroll view's own opaque background, which
-/// shows as system white where the scroll view runs under the toolbar and
-/// the floating sidebar. Give it the list colour instead.
-private struct ClearTableScroll: NSViewRepresentable {
-    let color: NSColor
-
+/// With always-visible scrollers the table header keeps a white corner
+/// above the scroller; drop it so the header colour runs to the edge.
+private struct NoHeaderCorner: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async { apply(from: view) }
-    }
-
-    private func apply(from view: NSView) {
-        var ancestor = view.superview
-        for _ in 0..<8 {
-            guard let current = ancestor else { return }
-            if let scroll = Self.tableScrollView(in: current) {
-                scroll.drawsBackground = false
-                scroll.backgroundColor = color
-                scroll.contentView.drawsBackground = false
-                (scroll.documentView as? NSTableView)?.backgroundColor = .clear
-                return
+        DispatchQueue.main.async {
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let table = Self.table(in: current) { table.cornerView = nil; return }
+                ancestor = current.superview
             }
-            ancestor = current.superview
         }
     }
 
-    private static func tableScrollView(in view: NSView) -> NSScrollView? {
-        if let scroll = view as? NSScrollView, scroll.documentView is NSTableView { return scroll }
+    private static func table(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
         for child in view.subviews {
-            if let found = tableScrollView(in: child) { return found }
+            if let found = table(in: child) { return found }
         }
         return nil
     }

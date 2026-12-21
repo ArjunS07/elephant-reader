@@ -43,6 +43,9 @@ struct MainWindow: View {
             DetailColumn()
         }
         .navigationSplitViewStyle(.balanced)
+        // The titlebar's own backdrop is opaque white; it shows wherever
+        // content doesn't scroll under the toolbar (the Sources table).
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .environment(navigator)
         .focusedSceneValue(\.navigator, navigator)
         .navigationTitle(navigator.title)
