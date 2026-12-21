@@ -360,7 +360,7 @@ html:has(.reader-page) { overflow-anchor: none; }
 .commentary blockquote { margin-bottom: .3rem; font-size: clamp(14px, calc(var(--reading-size) * .9), 18px); line-height: 1.6; }
 .commentary figcaption { display: flex; flex-wrap: wrap; gap: .2rem .75rem; color: var(--secondary); font-family: Inter, sans-serif; font-size: 12px; }
 
-.quote-mark, .margin-note, .color-swatch { --highlight-fill: #f3d38a; --highlight-edge: #c28a32; --highlight-ink: #774c14; }
+.quote-mark, .margin-note, .color-swatch, .color-dot, .hl, .hl-color { --highlight-fill: #f3d38a; --highlight-edge: #c28a32; --highlight-ink: #774c14; }
 [data-color="coral"] { --highlight-fill: #efb0a1; --highlight-edge: #bd705f; --highlight-ink: #76372d; }
 [data-color="sage"] { --highlight-fill: #b9d2b3; --highlight-edge: #789b70; --highlight-ink: #3f633b; }
 [data-color="lavender"] { --highlight-fill: #c9b9dd; --highlight-edge: #9279ae; --highlight-ink: #59416e; }
@@ -371,6 +371,46 @@ html:has(.reader-page) { overflow-anchor: none; }
 /* On dark, a light fill under light text is unreadable: tint softly and keep the edge. */
 html[data-theme="dark"] .quote-mark { background: color-mix(in srgb, var(--highlight-fill) 24%, transparent); }
 html[data-theme="dark"] .quote-mark:hover, html[data-theme="dark"] .quote-mark:focus-visible { background: color-mix(in srgb, var(--highlight-fill) 36%, transparent); }
+/* Read > Highlights: quotes grouped by article. */
+.color-filter { display: flex; gap: .1rem; margin-left: auto; }
+.filter-row .color-dot { display: grid; width: 24px; height: 24px; padding: 0; place-items: center; border-radius: 50%; background: transparent; }
+.filter-row .color-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--highlight-fill); box-shadow: inset 0 0 0 1px var(--highlight-edge); }
+.filter-row .color-dot[aria-pressed="true"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--highlight-edge); }
+.hl-groups { border-bottom: 1px solid var(--border); }
+.hl-group { position: relative; padding: 1rem .65rem 1.15rem; border-top: 1px solid var(--border); }
+.hl-head { display: block; padding-right: 5rem; }
+.hl-head .item-title:hover { color: var(--accent); }
+.hl-head .item-byline { display: flex; }
+.hl-head .item-time { position: absolute; top: 1.1rem; right: .65rem; }
+.hl-list { display: grid; gap: .85rem; margin: .8rem 0 0; padding: 0; list-style: none; }
+.hl { position: relative; padding: .1rem 6.5rem .1rem .85rem; border-left: 3px solid var(--highlight-edge); }
+.hl:hover, .hl:focus-within, .hl[data-open="true"] { background: color-mix(in srgb, var(--highlight-fill) 18%, transparent); }
+.hl-quote { display: block; }
+.hl blockquote { margin: 0; color: var(--fg); font-family: var(--reading-font); font-size: 16.5px; line-height: 1.55; text-wrap: pretty; }
+.hl-note { margin: .3rem 0 0; color: var(--secondary); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.hl-note-edit { display: block; width: 100%; margin-top: .4rem; padding: .45rem .55rem; border: 1px solid var(--fg); border-radius: 2px; background: var(--surface-raised); font-size: 13px; resize: vertical; }
+.hl .highlight-palette { margin-top: .3rem; }
+.hl-actions { position: absolute; top: 0; right: 0; display: flex; gap: .05rem; opacity: 0; transition: opacity 45ms ease; }
+.hl:hover .hl-actions, .hl:focus-within .hl-actions, .hl[data-open="true"] .hl-actions { opacity: 1; }
+.hl-actions button { display: grid; width: 26px; height: 26px; padding: 0; place-items: center; border-radius: 2px; color: var(--muted); background: transparent; cursor: pointer; }
+.hl-actions button:hover { color: var(--fg); background: var(--accent-soft); }
+.hl-actions svg, .hl-more svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.hl-more svg { fill: currentColor; stroke: none; }
+.hl-color::after { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--highlight-fill); box-shadow: inset 0 0 0 1px var(--highlight-edge); }
+.hl-more { display: none; }
+/* Touch: no hover, so a ⋯ shows the actions. */
+@media (hover: none) {
+  .hl { padding-right: 2rem; }
+  .hl-more { position: absolute; top: -.15rem; right: 0; display: grid; width: 30px; height: 30px; padding: 0; place-items: center; color: var(--muted); background: transparent; }
+  .hl-actions { position: static; display: none; margin-top: .35rem; opacity: 1; }
+  .hl[data-open="true"] .hl-actions { display: flex; }
+  .hl:hover:not([data-open="true"]) { background: transparent; }
+}
+@media (max-width: 680px) {
+  .hl-group { padding-right: .15rem; padding-left: .15rem; }
+  .hl-head .item-time { right: .15rem; }
+  .search-scope .color-filter { width: 100%; margin-left: -.2rem; }
+}
 /* Opened from the highlights list: one pulse so the passage is easy to find. */
 .quote-mark.flash { animation: mark-flash 1.4s ease-out; }
 @keyframes mark-flash { 0%, 35% { background: var(--highlight-fill); box-shadow: 0 0 0 .25em color-mix(in srgb, var(--highlight-fill) 70%, transparent); } }

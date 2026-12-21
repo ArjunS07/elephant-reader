@@ -153,6 +153,12 @@ export interface RowModel {
   highlightCount: number
 }
 
+export interface HighlightGroup extends RowModel {
+  highlights: Highlight[]
+  // The newest highlight's creation time.
+  highlightedAt: string
+}
+
 export interface FeedResponse {
   day: string
   prevDay: string | null

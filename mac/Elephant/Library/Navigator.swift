@@ -178,12 +178,13 @@ final class Navigator {
     /// Recolors highlights in the list, then tells open readers.
     func recolor(_ highlights: [Highlight], _ color: String) {
         for highlight in highlights where highlight.color != color {
-            var next = highlight
-            next.color = color
-            replace(next)
+            var recolored = highlight
+            recolored.color = color
+            replace(recolored)
+            let id = highlight.id
             Task {
                 do {
-                    _ = try await library.client?.patchHighlight(next.id, color: color)
+                    _ = try await library.client?.patchHighlight(id, color: color)
                     library.highlightsChanged()
                 } catch {
                     replace(highlight)

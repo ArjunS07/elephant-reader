@@ -16,6 +16,6 @@ struct HighlightGroupTests {
         """
         let group = try JSONDecoder().decode(HighlightGroup.self, from: Data(json.utf8))
         #expect(group.id == "i1")
-        #expect(group.markdown() == "> line one\\n> line two\\n\\na note\\n\\n> second\\n\\n— [The Latency Budget](https://example.com/a)")
+        #expect(group.markdown() == "> line one\n> line two\n\na note\n\n> second\n\n— [The Latency Budget](https://example.com/a)")
     }
 }
