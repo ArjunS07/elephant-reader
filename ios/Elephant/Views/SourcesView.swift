@@ -157,7 +157,6 @@ private struct AddSourceSheet: View {
             case .hn: "hn"
             }
         }
-        var openMode: String { self == .hn ? "external" : "reader" }
     }
 
     var body: some View {
@@ -196,7 +195,7 @@ private struct AddSourceSheet: View {
         do {
             var body: [String: JSONValue] = [
                 "name": .string(name.trimmingCharacters(in: .whitespaces)), "sourceType": .string(kind.sourceType),
-                "folder": .string(kind.rawValue), "defaultOpenMode": .string(kind.openMode), "defaultQueue": .string("feed"),
+                "folder": .string(kind.rawValue), "defaultOpenMode": .string("reader"), "defaultQueue": .string("feed"),
             ]
             if !feed.isEmpty { body["feedUrl"] = .string(feed) }
             let created = try await client.createSource(body)

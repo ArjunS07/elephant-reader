@@ -83,6 +83,7 @@ type Service struct {
 	hosts *hostGate
 	mu    sync.Mutex
 	state syncState
+	articleState
 }
 
 func New(store *db.Store) *Service {

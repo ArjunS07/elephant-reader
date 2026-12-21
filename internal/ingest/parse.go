@@ -449,8 +449,13 @@ func ParseHN(data []byte) ([]model.IngestItem, error) {
 		}
 		discussion := "https://news.ycombinator.com/item?id=" + hit.ObjectID
 		canonical := strings.TrimSpace(hit.URL)
+		// A linked story opens as the source says (the reader, by default),
+		// which fetches the article on first open. Ask HN and other text
+		// posts are their discussion, so they open on HN.
+		openMode := ""
 		if canonical == "" {
 			canonical = discussion
+			openMode = "external"
 		}
 		published := hit.Created
 		if parsed, err := ParseTime(published); err == nil {
@@ -468,7 +473,7 @@ func ParseHN(data []byte) ([]model.IngestItem, error) {
 			Title:         strings.TrimSpace(hit.Title),
 			Author:        hit.Author,
 			PublishedAt:   published,
-			OpenMode:      "external",
+			OpenMode:      openMode,
 			ActionURL:     canonical,
 			PlainText:     strings.TrimSpace(hit.Title),
 			Metadata:      raw,

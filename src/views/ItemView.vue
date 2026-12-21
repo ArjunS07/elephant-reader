@@ -20,6 +20,9 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
               <span>{{ noteCount }}</span>
             </button>
+            <a v-if="discussion" :href="discussion" class="original-link discussion" title="Discussion" aria-label="Discussion" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
+            </a>
             <a v-if="original" :href="original" class="original-link" title="Open original" aria-label="Open original" v-bind="externalAttrs(original)">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5H4.5v10.5H15V13M10 4.5h5.5V10M15.5 4.5 8.5 11.5" /></svg>
             </a>
@@ -179,6 +182,7 @@ const liveHighlight = computed(() => highlights.value.find((entry) => entry.id =
 const noteCount = computed(() => highlights.value.filter((entry) => entry.note.trim()).length)
 const articleContent = computed(() => detail.value ? articleHtml(detail.value.item, detail.value.source) : '')
 const original = computed(() => detail.value ? originalUrl(detail.value.item.actionUrl) : null)
+const discussion = computed(() => safeUrl(detail.value?.item.discussionUrl))
 // A feed that sends only a summary leaves the reader with a line or two:
 // point at the full article instead of looking broken.
 const thin = computed(() => {

@@ -103,17 +103,22 @@ func TestParseRSSAndAtom(t *testing.T) {
 func TestParseHN(t *testing.T) {
 	body := []byte(`{"hits":[
 		{"objectID":"1","title":"SQLite WAL","url":"https://example.com/wal","author":"rrau","points":120,"num_comments":10,"created_at":"2026-11-26T16:10:00Z"},
-		{"objectID":"2","title":"Low score","url":"https://example.com/low","author":"a","points":3,"num_comments":1,"created_at":"2026-11-26T12:00:00Z"}
+		{"objectID":"2","title":"Low score","url":"https://example.com/low","author":"a","points":3,"num_comments":1,"created_at":"2026-11-26T12:00:00Z"},
+		{"objectID":"3","title":"Ask HN: Readers?","url":"","author":"b","points":80,"num_comments":40,"created_at":"2026-11-26T13:00:00Z"}
 	]}`)
 	items, err := ParseHN(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 {
+	if len(items) != 3 {
 		t.Fatalf("hits %d", len(items))
 	}
 	if items[0].DiscussionURL != "https://news.ycombinator.com/item?id=1" || items[0].CanonicalURL != "https://example.com/wal" {
 		t.Fatalf("%+v", items[0])
+	}
+	// Stories open as the source says (the reader); text posts open on HN.
+	if items[0].OpenMode != "" || items[2].OpenMode != "external" || items[2].CanonicalURL != items[2].DiscussionURL {
+		t.Fatalf("open modes %q %q", items[0].OpenMode, items[2].OpenMode)
 	}
 	kept := 0
 	for _, item := range items {
@@ -127,7 +132,7 @@ func TestParseHN(t *testing.T) {
 			kept++
 		}
 	}
-	if kept != 1 {
+	if kept != 2 {
 		t.Fatalf("kept %d", kept)
 	}
 }

@@ -78,7 +78,7 @@ const addTypes = ([
   { sourceType: 'papers', openMode: 'reader' },
   { sourceType: 'rss', openMode: 'reader' },
   { sourceType: 'newsletter', openMode: 'reader' },
-  { sourceType: 'hn', openMode: 'external' },
+  { sourceType: 'hn', openMode: 'reader' },
   { sourceType: 'podcast', openMode: 'reader' },
   { sourceType: 'youtube', openMode: 'external' },
   { sourceType: 'snapshot', openMode: 'external' },

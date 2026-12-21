@@ -196,6 +196,12 @@ struct ReaderScreen: View {
         }
         do {
             let next = try await client.item(route.id)
+            // A Hacker News link whose page has no article opens on the web.
+            if next.item.kind == "hn", next.item.contentMarkdown?.isEmpty != false, let url = originalURL(next.item) {
+                router.closeReader()
+                ExternalOpener.openWeb(url)
+                return
+            }
             ResponseCache.save(next, key: key)
             // Don't re-render an article you're already reading for a copy
             // that only differs in state the library already tracks.
