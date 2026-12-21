@@ -197,41 +197,55 @@ struct FeedView: View {
         }
     }
 
+    /// Settings, the day, and one menu. The day is the calendar's button;
+    /// order, sync and Jump to Latest wait in the menu.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button { router.showSettings = true } label: { Image(systemName: "gearshape") }
                 .accessibilityLabel("Settings")
-                    .keyboardShortcut(",", modifiers: .command)
+                .keyboardShortcut(",", modifiers: .command)
         }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            // One icon that shows the current order; tapping flips it.
-            Button {
-                order = order == .mixed ? .newest : .mixed
-            } label: {
-                Image(systemName: order == .mixed ? "shuffle" : "arrow.down")
-            }
-            .accessibilityLabel(order == .mixed ? "Mixed Order" : "Newest First")
-            .accessibilityHint("Switches the order")
-            Button { showCalendar = true } label: { Image(systemName: "calendar") }
-                .accessibilityLabel("Pick a day")
-                // A sheet on iPhone, a popover from the button on iPad.
-                .popover(isPresented: $showCalendar) {
-                    DayPickerSheet(page: page, folder: folder) { picked in
-                        showCalendar = false
-                        go(to: picked)
-                    }
+        ToolbarItem(placement: .principal) {
+            Button { showCalendar = true } label: {
+                HStack(spacing: 4) {
+                    Text(page.map { Formatting.dayHeading($0.day) } ?? "Feed")
+                        .font(Typography.display(17, relativeTo: .headline))
+                        .foregroundStyle(palette.fg)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(palette.muted)
                 }
+            }
+            .buttonStyle(.plain)
+            .disabled(page == nil)
+            .accessibilityHint("Pick a day")
+            // A sheet on iPhone, a popover from the title on iPad.
+            .popover(isPresented: $showCalendar) {
+                DayPickerSheet(page: page, folder: folder) { picked in
+                    showCalendar = false
+                    go(to: picked)
+                }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                Picker("Order", selection: $order) {
+                    Label("Mixed", systemImage: "shuffle").tag(APIClient.FeedOrder.mixed)
+                    Label("Newest", systemImage: "arrow.down").tag(APIClient.FeedOrder.newest)
+                }
+                Divider()
+                if let latest = page?.latest, page?.day != latest {
+                    Button { go(to: latest) } label: { Label("Jump to Latest", systemImage: "arrow.uturn.forward") }
+                }
                 Button { Task { await syncAll() } } label: {
                     Label(syncing ? "Syncing…" : "Sync Feeds", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(syncing)
-                if let latest = page?.latest, page?.day != latest {
-                    Button { go(to: latest) } label: { Label("Jump to Latest", systemImage: "arrow.uturn.forward") }
-                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .accessibilityLabel("More")
         }
     }
 

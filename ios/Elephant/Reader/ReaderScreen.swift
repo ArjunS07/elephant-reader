@@ -2,8 +2,9 @@ import ElephantKit
 import SwiftUI
 import UIKit
 
-/// An item in the reader, with the web app's reader actions in a bottom
-/// toolbar: favorite, Later, Mark read, and share.
+/// An item in the reader, with the web app's reader actions in the top bar:
+/// Later, appearance and a menu on iPhone, plus favorite and the original
+/// page on iPad.
 struct ReaderScreen: View {
     let route: ReaderRoute
     @Environment(Library.self) private var library
@@ -135,10 +136,12 @@ struct ReaderScreen: View {
                         Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
                     }
                     .accessibilityLabel(state.inLater ? "Remove from Later" : "Read later")
-                    Button { library.toggleFavorite(id, from: detail.state) } label: {
-                        Image(systemName: state.isFavorite ? "star.fill" : "star")
+                    if router.split {
+                        Button { library.toggleFavorite(id, from: detail.state) } label: {
+                            Image(systemName: state.isFavorite ? "star.fill" : "star")
+                        }
+                        .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
                     }
-                    .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
                 }
                 AppearanceButton()
                 if router.split {
@@ -154,12 +157,25 @@ struct ReaderScreen: View {
                     .accessibilityLabel(router.readerFullScreen ? "Exit Full Screen" : "Full Screen")
                     .keyboardShortcut("f", modifiers: [.command, .control])
                 }
-                if let url = originalURL(detail.item) {
+                if router.split, let url = originalURL(detail.item) {
                     // As on the web: the original page, one tap away.
                     Button { ExternalOpener.openWeb(url) } label: { Image(systemName: "arrow.up.right") }
                         .accessibilityLabel("Open Original")
                 }
                 Menu {
+                    // iPhone: Later, Aa and this menu fit beside the time
+                    // left; the rest of the iPad's buttons start the menu.
+                    if !router.split {
+                        if !Shelf.can(state, .restore) {
+                            Button { library.toggleFavorite(id, from: detail.state) } label: {
+                                Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+                            }
+                        }
+                        if let url = originalURL(detail.item) {
+                            Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "arrow.up.right") }
+                        }
+                        Divider()
+                    }
                     if router.neighbor(-1) != nil || router.neighbor(1) != nil {
                         Button { router.step(1) } label: { Label("Next Article", systemImage: "chevron.down") }
                             .disabled(router.neighbor(1) == nil)
