@@ -8,9 +8,9 @@ struct LaterView: View {
     @State private var rows: [ItemRow] = []
     @State private var loaded = false
 
-    /// Items leave the list as soon as they are read, removed or trashed.
+    /// Items leave the list as soon as they no longer belong in it.
     private var visible: [ItemRow] {
-        rows.filter { let state = library.state(for: $0); return state.inLater && !state.isTrashed }
+        rows.filter { Shelf.List.later.contains(library.state(for: $0)) }
     }
 
     var body: some View {
@@ -40,7 +40,7 @@ struct LaterView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !visible.isEmpty {
-                Text(visible.count == 1 ? "1 saved" : "\(visible.count) saved")
+                Text("\(visible.count)")
                     .font(Typography.mono())
                     .foregroundStyle(palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,10 +105,21 @@ struct ReadView: View {
         var server: APIClient.ReadScope { APIClient.ReadScope(rawValue: rawValue) ?? .read }
     }
 
-    /// Trash shows trashed items until they are restored; every other scope
-    /// drops an item as soon as it is trashed.
+    /// The list the scope shows. Everything is a search, so it needs a query.
+    private var list: Shelf.List {
+        switch scope {
+        case .read: return .read
+        case .all: return query.isEmpty ? .read : .search
+        case .favorites: return .favorites
+        case .highlights: return .highlights
+        case .trash: return .trash
+        }
+    }
+
+    /// Rows leave the list as soon as they no longer belong in it: marked
+    /// unread in Read, unfavorited in Favorites, restored from Trash.
     private var visible: [ItemRow] {
-        rows.filter { library.state(for: $0).isTrashed == (scope == .trash) }
+        rows.filter { list.contains(library.state(for: $0)) }
     }
 
     private var isEmpty: Bool { scope == .highlights ? groups.isEmpty : visible.isEmpty }
@@ -139,7 +150,7 @@ struct ReadView: View {
                 HighlightSections(groups: $groups)
             } else {
                 ForEach(visible) { row in
-                    ItemListRow(row: row, context: .read)
+                    ItemListRow(row: row, context: list)
                 }
             }
             if loaded && isEmpty {
@@ -161,7 +172,10 @@ struct ReadView: View {
         .navigationTitle("Read")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query)
-        .searchScopes($scope, activation: .onSearchPresentation) {
+        // The scope bar appears once you type, which is when the chips go
+        // away, so one control picks the scope at a time, and Everything
+        // only shows when there's something to search for.
+        .searchScopes($scope, activation: .onTextEntry) {
             Text("Read").tag(ReadScope.read)
             Text("Everything").tag(ReadScope.all)
             Text("Favorites").tag(ReadScope.favorites)

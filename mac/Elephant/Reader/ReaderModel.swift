@@ -86,7 +86,8 @@ final class ReaderModel {
             lastSent = progress
             library.setProgress(detail.item.id, progress, from: detail.state)
         }
-        // Reaching the end reads the article, like the web reader.
+        // Reaching the end reads the article, like the web reader. Not in
+        // Trash: Shelf leaves a trashed item as it is.
         if progress >= 0.995, state?.isRead == false, words > 30 {
             library.markRead(detail.row, undo: nil)
         }

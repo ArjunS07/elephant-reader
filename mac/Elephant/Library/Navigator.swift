@@ -130,18 +130,32 @@ final class Navigator {
     }
     var selectedRows: [ItemRow] { rows.filter { selection.contains($0.id) } }
 
-    /// The rows the list shows: rows that left this list since it loaded
-    /// (trashed, read from Later) drop out at once.
-    var visibleRows: [ItemRow] {
-        rows.filter { row in
-            let state = library.state(for: row)
-            switch sidebar {
-            case .trash: return state.isTrashed
-            case .later: return state.inLater && !state.isTrashed
-            case .favorites: return state.isFavorite && !state.isTrashed
-            default: return !state.isTrashed
-            }
+    /// The list on screen. Read searching everything is a search, which
+    /// only exists with a query.
+    var list: Shelf.List? {
+        switch sidebar {
+        case .feed: return .feed
+        case .later: return .later
+        case .read: return readScope == .all && !search.isEmpty ? .search : .read
+        case .favorites: return .favorites
+        case .highlights: return .highlights
+        case .trash: return .trash
+        case .sources: return nil
         }
+    }
+
+    /// The rows the list shows: rows that left this list since it loaded
+    /// (trashed, read from Later, unread in Read) drop out at once.
+    var visibleRows: [ItemRow] {
+        guard let list else { return [] }
+        return rows.filter { list.contains(library.state(for: $0)) }
+    }
+
+    /// Mark All as Read is the feed's: elsewhere it does nothing or empties
+    /// a list. Only while something visible is unread.
+    var canMarkAllRead: Bool {
+        guard case .feed = sidebar else { return false }
+        return visibleRows.contains { Shelf.can(library.state(for: $0), .read) }
     }
 
     /// The row `offset` places from the selected one, in list order.
@@ -296,6 +310,11 @@ final class Navigator {
     }
 
     var canGoOlder: Bool { page?.prevDay != nil }
+    /// The feed's newest day is on screen, so Today has nowhere to go.
+    var onNewestDay: Bool {
+        guard case .feed = sidebar else { return false }
+        return day == nil || page?.nextDay == nil
+    }
     var canGoNewer: Bool { page?.nextDay != nil }
 
     func older() { if let previous = page?.prevDay { go(to: previous) } }

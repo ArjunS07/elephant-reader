@@ -117,43 +117,35 @@ final class Library {
 
     private static func now() -> String { ISO8601DateFormatter().string(from: .now) }
 
-    // Read and Later are exclusive; the server enforces the same rule.
-    func markRead(_ id: String, from fallback: ItemState) {
+    /// Every state change goes through here, so no surface can offer or
+    /// perform an action the item doesn't take (a trashed item only
+    /// restores). Shelf defines what each action does.
+    @discardableResult
+    func perform(_ id: String, _ action: Shelf.Action, from fallback: ItemState, title: String = "") -> Bool {
+        let current = states[id] ?? fallback
+        guard Shelf.can(current, action) else { return false }
         let at = Self.now()
-        update(id, from: fallback, { $0.readAt = at; $0.inLater = false; $0.savedAt = nil }, patch: .init(readAt: .some(at)))
+        update(id, from: fallback, { $0 = Shelf.next($0, action, now: at) }, patch: Shelf.patch(action, now: at))
+        switch action {
+        case .trash: lastTrashed = TrashedNotice(id: id, title: title, fallback: fallback)
+        case .restore: if lastTrashed?.id == id { lastTrashed = nil }
+        default: break
+        }
+        return true
     }
 
-    func markUnread(_ id: String, from fallback: ItemState) {
-        update(id, from: fallback, { $0.readAt = nil }, patch: .init(readAt: .some(nil)))
-    }
-
-    // Saving to Later also takes an item out of the trash, as on the server.
-    func saveLater(_ id: String, from fallback: ItemState) {
-        let at = Self.now()
-        update(id, from: fallback, { $0.inLater = true; $0.savedAt = $0.savedAt ?? at; $0.readAt = nil; $0.trashedAt = nil }, patch: .init(inLater: true, readAt: .some(nil)))
-    }
+    func markRead(_ id: String, from fallback: ItemState) { perform(id, .read, from: fallback) }
+    func markUnread(_ id: String, from fallback: ItemState) { perform(id, .unread, from: fallback) }
+    func saveLater(_ id: String, from fallback: ItemState) { perform(id, .later, from: fallback) }
+    func removeLater(_ id: String, from fallback: ItemState) { perform(id, .unlater, from: fallback) }
+    func restore(_ id: String, from fallback: ItemState) { perform(id, .restore, from: fallback) }
 
     /// Hides the item everywhere but Trash. The rest of its state stays, so
     /// restoring puts it back where it was, Later included.
-    func trash(_ id: String, title: String, from fallback: ItemState) {
-        let at = Self.now()
-        update(id, from: fallback, { $0.trashedAt = at }, patch: .init(trash: true))
-        lastTrashed = TrashedNotice(id: id, title: title, fallback: fallback)
-    }
-
-    func restore(_ id: String, from fallback: ItemState) {
-        if lastTrashed?.id == id { lastTrashed = nil }
-        update(id, from: fallback, { $0.trashedAt = nil }, patch: .init(trash: false))
-    }
-
-    func removeLater(_ id: String, from fallback: ItemState) {
-        update(id, from: fallback, { $0.inLater = false; $0.savedAt = nil }, patch: .init(inLater: false))
-    }
+    func trash(_ id: String, title: String, from fallback: ItemState) { perform(id, .trash, from: fallback, title: title) }
 
     func toggleFavorite(_ id: String, from fallback: ItemState) {
-        let favorite = !(states[id] ?? fallback).isFavorite
-        let at = Self.now()
-        update(id, from: fallback, { $0.favoritedAt = favorite ? at : nil }, patch: .init(favorite: favorite))
+        if let action = Shelf.toggle(states[id] ?? fallback, .favorite, .unfavorite) { perform(id, action, from: fallback) }
     }
 
     /// Saves the reading position on the server while an article is being
