@@ -1,8 +1,6 @@
 <template>
   <main class="page">
-    <header class="page-title">
-      <h1>Read later</h1>
-    </header>
+    <h1 class="visually-hidden">Later</h1>
     <p v-if="loading && !loaded.length" class="status-line">Loading…</p>
     <div v-else-if="error && !loaded.length" class="error-state">
       <p>{{ error }}</p>
@@ -10,7 +8,7 @@
     </div>
     <ItemList
       :rows="rows"
-      from="later"
+      list="later"
       show-progress
       :loading="loading"
     />
@@ -22,6 +20,7 @@ import { computed, onMounted, ref } from 'vue'
 import { later } from '../api.ts'
 import ItemList from '../components/ItemList.vue'
 import { warmOffline } from '../lib/offline.ts'
+import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
@@ -31,7 +30,7 @@ const loading = ref(!loaded.value.length)
 const error = ref('')
 const rows = computed(() => loaded.value
   .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => row.state.inLater && !row.state.readAt && !row.state.trashedAt))
+  .filter((row) => inList('later', row.state)))
 
 async function load() {
   loading.value = true

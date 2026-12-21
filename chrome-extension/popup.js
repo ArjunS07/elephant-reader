@@ -64,6 +64,7 @@ async function save(mode) {
     return
   }
   savedId = result.id
+  els.undo.hidden = !result.created
   els.actions.hidden = true
   els.done.hidden = false
   els.doneText.textContent = 'Saved to Later'

@@ -130,10 +130,14 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]model.Item, 0, len(results))
+	// Whether each item is new, so a client's Undo only removes what this
+	// request added.
+	created := make([]bool, 0, len(results))
 	for _, result := range results {
 		out = append(out, result.Item)
+		created = append(created, result.Created)
 	}
-	resp := map[string]any{"items": out}
+	resp := map[string]any{"items": out, "created": created}
 	if prefix != "" {
 		keep := make([]string, 0, len(items))
 		for _, item := range items {
