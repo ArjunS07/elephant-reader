@@ -383,13 +383,16 @@ function setBarsHidden(hidden: boolean) {
   document.documentElement.classList.toggle('reading-bars-hidden', hidden)
 }
 
+// Runs on every scroll event, so it only reads scrollY. Anything that
+// measures the article (hit testing, bounding boxes, querySelectorAll) waits
+// for scrollReading, a few times a second, so Safari isn't asked to lay out
+// and hit-test a long article on every frame of a flick.
 function onScroll() {
   const y = window.scrollY
-  const max = document.documentElement.scrollHeight - window.innerHeight
   if (!adjusting) {
     const delta = y - lastY
     if (Math.abs(delta) >= 6) {
-      const nearEnd = max - y < 80
+      const nearEnd = document.documentElement.scrollHeight - window.innerHeight - y < 80
       setBarsHidden(delta > 0 && y > 120 && !nearEnd && !selection.value && !editor.value)
       lastY = y
     }
@@ -398,8 +401,15 @@ function onScroll() {
   }
   if (selection.value) positionSelection()
   if (editor.value) positionEditor()
+  if (!readingTimer) readingTimer = window.setTimeout(scrollReading, 100)
+}
+
+let readingTimer = 0
+function scrollReading() {
+  readingTimer = 0
   if (!armed || !detail.value) return
-  latestProgress = max <= 0 ? 0 : Math.min(1, y / max)
+  const max = document.documentElement.scrollHeight - window.innerHeight
+  latestProgress = max <= 0 ? 0 : Math.min(1, window.scrollY / max)
   if (!adjusting) remember()
   checkFinished()
   window.clearTimeout(progressTimer)
@@ -443,6 +453,7 @@ function onMouseUp() {
 // Touch screens select by long-press and drag handles, which send no mouseup.
 function onSelectionChange() {
   window.clearTimeout(selectionTimer)
+  window.clearTimeout(readingTimer)
   selectionTimer = window.setTimeout(() => {
     const chosen = window.getSelection()
     if (chosen && !chosen.isCollapsed) {
