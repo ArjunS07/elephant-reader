@@ -81,6 +81,10 @@ The feed has two orders, switched with **Mixed / Newest** in the feed header (re
 
 Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in `item_embeddings` after each sync, newest items first, at most 2,000 per sync, within `ELEPHANT_EMBED_MONTHLY_TOKENS`. Until every item in a day has one, that day uses TF-IDF vectors computed on the fly.
 
+### Tuning
+
+`/tune` shows two orderings of the same recent day, the first 12 items of each, built from ranker settings that differ in one or two knobs. Press `A`, `B` or `=` for no preference. After 10 or more answers, **Fit** fits a Bradley-Terry model on features of each slate: HN share, longest same-source run, distinct sources in the top 6, similarity between neighbours, newness, and HN points. It then searches for the settings whose orderings of the last 8 busy days score best, and the Mixed feed uses them from then on. One fit moves each knob at most a quarter of its range, so a few answers nudge the feed instead of swinging it. Answers are kept in `tuning_choices` and the result in `ranker_settings`. **Reset to defaults** clears the result and keeps the answers.
+
 ## Chrome extension
 
 `chrome-extension/` sends the current page to elephant, to read later or to read now. Load it unpacked from `chrome://extensions`, then enter the server URL and `ELEPHANT_API_TOKEN` on its settings page. It uses `POST /v1/ingest` with the bearer token and needs no server changes or CORS setting. Details are in `chrome-extension/README.md`.
