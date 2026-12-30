@@ -1,5 +1,5 @@
 // Reading-position and footnote logic shared by the web reader
-// (src/views/ItemView.vue) and the iOS reader page (ios/Reader/reader.ts).
+// (src/views/ItemView.vue) and the iOS reader page (apple/iOS/ReaderPage/reader.ts).
 
 // Fonts swapping in, images loading, resizing, rotating or changing the text
 // size all reflow the article. Keep the paragraph being read where it was on

@@ -35,7 +35,7 @@ separate bugs, but they came from four missing abstractions:
 ## The model
 
 The facts live in a **shelf** module: `internal/shelf` (Go),
-`src/lib/shelf.ts` (web) and `ElephantKit/Shelf.swift` (iOS and Mac).
+`src/lib/shelf.ts` (web) and `apple/ElephantKit/Sources/ElephantKit/Shelf.swift` (iOS and Mac).
 
 ### Facets
 
