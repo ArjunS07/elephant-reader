@@ -36,12 +36,19 @@ func TestFitAndSearchLearnAPreference(t *testing.T) {
 		days = append(days, items)
 	}
 	start := DefaultKnobs()
-	start.HNShare = 1
+	start.HNShare = 0.8
 	var choices []Choice
 	for i := 0; i < 40; i++ {
 		items := days[i%len(days)]
-		a, b, _ := Perturb(rng, start)
-		fa, fb := Features(items, Order(items, a.Params(items))), Features(items, Order(items, b.Params(items)))
+		// Like the tuning page, retry until the two tops differ.
+		var fa, fb []float64
+		for try := 0; try < 8; try++ {
+			a, b, _ := Perturb(rng, start)
+			fa, fb = Features(items, Order(items, a.Params(items))), Features(items, Order(items, b.Params(items)))
+			if fa[0] != fb[0] {
+				break
+			}
+		}
 		outcome := 0.5
 		if fa[0] < fb[0] {
 			outcome = 1

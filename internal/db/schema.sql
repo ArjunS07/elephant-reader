@@ -205,3 +205,14 @@ CREATE TABLE IF NOT EXISTS ranker_settings (
   choices INTEGER NOT NULL,
   fitted_at TEXT NOT NULL
 );
+
+-- One-on-one picks from /tune: of two items, the one you'd rather read.
+-- They lift the winner's source and add the winner to your taste.
+CREATE TABLE IF NOT EXISTS item_picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  winner_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  loser_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS item_picks_created ON item_picks(created_at);

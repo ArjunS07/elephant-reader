@@ -214,7 +214,10 @@ export interface TuneKnobs { recency: number; quality: number; topic: number; so
 export interface TuneItem { id: string; title: string; source: string; sourceType: string; points?: number; publishedAt: string }
 export interface TuneSlate { knobs: TuneKnobs; features: number[]; items: TuneItem[] }
 export interface TunePair { day: string; changed: string[]; a: TuneSlate; b: TuneSlate; count: number; target: number }
+export interface PickItem extends TuneItem { excerpt?: string }
+export interface ItemPair { a: PickItem; b: PickItem; count: number; target: number }
 export interface TuneStatus {
+  picks: number
   count: number
   target: number
   knobs: TuneKnobs
@@ -248,6 +251,15 @@ export function tuneChoose(pair: TunePair, choice: 'a' | 'b' | 'same', ms: numbe
       ms: Math.round(ms),
     }),
   })
+}
+
+// One-on-one picks: of two unread items, the one you'd rather read.
+export function tuneItemPair(): Promise<ItemPair> {
+  return request('/v1/tune/item-pair')
+}
+
+export function tunePick(winner: string, loser: string, ms: number): Promise<{ count: number; target: number }> {
+  return request('/v1/tune/picks', { method: 'POST', body: JSON.stringify({ winner, loser, ms: Math.round(ms) }) })
 }
 
 export function tuneFit(): Promise<TuneStatus> {

@@ -105,7 +105,7 @@ func Perturb(rng *rand.Rand, center Knobs) (a, b Knobs, changed []string) {
 }
 
 // SlateSize is how many items of each ordering the tuning page shows.
-const SlateSize = 12
+const SlateSize = 6
 
 // FeatureNames name the entries of Features, in order.
 var FeatureNames = []string{"hnShare", "longestRun", "distinctTop6", "adjacentSimilarity", "recency", "hnQuality"}

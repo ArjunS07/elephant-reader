@@ -65,15 +65,21 @@ type TasteItem struct {
 	Text string
 }
 
-// TasteItems returns up to limit items you favourited, saved to Later, or
-// read past 30%, most recently engaged first.
+// TasteItems returns up to limit items you favourited, saved to Later,
+// read past 30%, or picked on /tune, most recently engaged first.
 func (s *Store) TasteItems(limit int) ([]TasteItem, error) {
 	rows, err := s.SQL.Query(`
-SELECT i.id, i.title, IFNULL(i.excerpt, ''), i.plain_text
-FROM items i JOIN user_item_state st ON st.item_id = i.id
-WHERE st.trashed_at IS NULL
-  AND (st.favorited_at IS NOT NULL OR st.in_later = 1 OR (st.read_at IS NOT NULL AND st.read_progress >= 0.3))
-ORDER BY MAX(IFNULL(st.favorited_at, ''), IFNULL(st.saved_at, ''), IFNULL(st.read_at, '')) DESC, i.id
+SELECT i.id, i.title, IFNULL(i.excerpt, ''), i.plain_text FROM items i
+JOIN (
+  SELECT st.item_id AS id, MAX(IFNULL(st.favorited_at, ''), IFNULL(st.saved_at, ''), IFNULL(st.read_at, '')) AS at
+  FROM user_item_state st
+  WHERE st.trashed_at IS NULL
+    AND (st.favorited_at IS NOT NULL OR st.in_later = 1 OR (st.read_at IS NOT NULL AND st.read_progress >= 0.3))
+  UNION ALL
+  SELECT winner_id, created_at FROM item_picks
+) e ON e.id = i.id
+GROUP BY i.id
+ORDER BY MAX(e.at) DESC, i.id
 LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

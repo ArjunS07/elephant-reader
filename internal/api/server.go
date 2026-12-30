@@ -81,6 +81,8 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("GET /v1/tune/pair", s.tunePair)
 	mux.HandleFunc("POST /v1/tune/choices", s.tuneChoice)
 	mux.HandleFunc("POST /v1/tune/fit", s.tuneFit)
+	mux.HandleFunc("GET /v1/tune/item-pair", s.tuneItemPair)
+	mux.HandleFunc("POST /v1/tune/picks", s.tunePick)
 	mux.HandleFunc("DELETE /v1/tune/settings", s.tuneReset)
 	mux.HandleFunc("GET /v1/later", s.later)
 	mux.HandleFunc("GET /v1/read", s.read)
