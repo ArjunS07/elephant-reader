@@ -54,7 +54,11 @@ func TestFitAndSearchLearnAPreference(t *testing.T) {
 	if w[0] >= 0 {
 		t.Fatalf("hnShare weight %.2f, want negative (weights %v)", w[0], w)
 	}
-	best, _ := Search(rng, days, w, start, 60)
+	var ds []Day
+	for _, items := range days {
+		ds = append(ds, Day{Items: items})
+	}
+	best, _ := Search(rng, ds, w, start, 60)
 	if best.HNShare >= start.HNShare {
 		t.Fatalf("search kept HNShare at %.2f", best.HNShare)
 	}
@@ -84,7 +88,7 @@ func TestSearchMovesEachKnobAtMostAStep(t *testing.T) {
 	// Huge weights would push every knob to an edge without the bound.
 	w := []float64{-50, -50, 50, -50, 50, 50}
 	center := DefaultKnobs()
-	best, _ := Search(rng, [][]Candidate{items}, w, center, 80)
+	best, _ := Search(rng, []Day{{Items: items}}, w, center, 80)
 	for _, spec := range knobSpecs {
 		moved := *spec.get(&best) - *spec.get(&center)
 		if limit := fitStep*(spec.max-spec.min) + 1e-9; moved > limit || moved < -limit {

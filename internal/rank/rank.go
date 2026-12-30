@@ -27,6 +27,9 @@ type Candidate struct {
 	Vec []float32
 	// HN marks Hacker News items, whose share Knobs.HNShare scales.
 	HN bool
+	// Affinity is 0..1: how close the item is to what you've read, saved
+	// and favourited, as a percentile within the day.
+	Affinity float64
 }
 
 // Params are the knobs the tuning session fits. Zero values are not
@@ -44,7 +47,13 @@ type Params struct {
 	// Below 1 the source gets fewer of the top slots and its remaining
 	// items sink toward the end; nothing is dropped.
 	ShareScale map[string]float64
+	// Taste weighs Candidate.Affinity. Every exploreEvery-th slot ignores
+	// it, so topics you haven't engaged with still get seen.
+	Taste float64
 }
+
+// exploreEvery leaves one slot in this many to items regardless of taste.
+const exploreEvery = 10
 
 // Defaults are hand-set starting values, used until tuning replaces them.
 func Defaults() Params {
@@ -112,6 +121,9 @@ func orderWith(items []Candidate, p Params, sims [][]float64) []int {
 			// How far behind its share of the slots so far this source is.
 			behind := share[src]*float64(len(placed)+1) - float64(placedBy[src])
 			score += p.Pace*behind - p.Topic*maxSim - p.Source*same
+			if (len(placed)+1)%exploreEvery == 0 {
+				score -= p.Taste * items[i].Affinity
+			}
 			// Ties keep newest first, so equal scores read like the old feed.
 			if score > bestScore || (score == bestScore && newer(items[i], items[best])) {
 				best, bestScore = i, score
@@ -148,7 +160,7 @@ func baseScores(items []Candidate, p Params) []float64 {
 		if q < 0 {
 			q = 0.5
 		}
-		out[i] = p.Recency*recency[i] + p.Quality*q + p.SourceWeight[item.SourceID]
+		out[i] = p.Recency*recency[i] + p.Quality*q + p.SourceWeight[item.SourceID] + p.Taste*item.Affinity
 	}
 	return out
 }
@@ -234,4 +246,28 @@ func HNQuality(sourceTypes []string, metadata [][]byte, fallback float64) []floa
 		out[idx[k]] = p
 	}
 	return out
+}
+
+// Affinity is how close v is to a set of taste vectors: the mean of its
+// three highest cosines, which one stray match can't dominate.
+func Affinity(v []float32, taste [][]float32) float64 {
+	if len(v) == 0 || len(taste) == 0 {
+		return 0
+	}
+	top := [3]float64{-1, -1, -1}
+	for _, t := range taste {
+		c := cosine(v, t)
+		if c > top[2] {
+			top[2] = c
+			sort.Sort(sort.Reverse(sort.Float64Slice(top[:])))
+		}
+	}
+	sum, n := 0.0, 0
+	for _, c := range top {
+		if c > -1 {
+			sum += c
+			n++
+		}
+	}
+	return sum / float64(n)
 }

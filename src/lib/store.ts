@@ -236,6 +236,18 @@ async function toggleSource(id: string) {
   sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
 }
 
+// rankSource marks a source "more" or "less" for the Mixed feed; the same
+// mark again clears it.
+async function rankSource(id: string, rank: 'more' | 'less') {
+  const source = sources.value.find((entry) => entry.id === id)
+  if (!source) return
+  const config = { ...(source.config ?? {}) }
+  if (config.rank === rank) delete config.rank
+  else config.rank = rank
+  const next = await api.patchSource(id, { config })
+  sources.value = sources.value.map((entry) => entry.id === id ? next : entry)
+}
+
 function setNav(list: ListId, rows: RowModel[]) {
   navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
 }
@@ -281,5 +293,6 @@ export function useLibrary() {
     setPrefs,
     reloadSources,
     toggleSource,
+    rankSource,
   }
 }

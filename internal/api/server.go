@@ -30,6 +30,7 @@ type Server struct {
 	EmbedModel string
 	macKey     []byte
 	limiter    *rateLimiter
+	tasteState tasteCache
 }
 
 // Options configures API authentication and the feed client.
