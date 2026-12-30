@@ -115,6 +115,7 @@ struct HighlightsColumn: View {
                     Label("Color", systemImage: "line.3.horizontal.decrease")
                 }
             }
+            .toolbarMenuMargins()
             .help("Color")
         }
     }

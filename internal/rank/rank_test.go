@@ -2,6 +2,7 @@ package rank
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -165,5 +166,40 @@ func TestShareScaleSinksASource(t *testing.T) {
 	isPermutation(t, order, len(items))
 	if scaled >= even || scaled > 3 {
 		t.Fatalf("HN in the top 10: %d scaled vs %d unscaled", scaled, even)
+	}
+}
+
+func TestTasteLiftsAffinityButLeavesExploreSlots(t *testing.T) {
+	var items []Candidate
+	for i := 0; i < 20; i++ {
+		items = append(items, Candidate{ID: fmt.Sprint(i), SourceID: fmt.Sprint("s", i), PublishedAt: at(23 - i)})
+	}
+	items[19].Affinity = 1 // the oldest item matches your taste
+	p := DefaultKnobs().Params(items)
+	p.Taste = 2
+	order := Order(items, p)
+	isPermutation(t, order, len(items))
+	if order[0] != 19 {
+		t.Fatalf("liked item at %v", order)
+	}
+	// Every 10th slot ignores taste: give every item the same affinity but
+	// one and the outlier with none takes slot 10 when it is newest.
+	for i := range items {
+		items[i].Affinity = 1
+	}
+	items[0].Affinity = 0
+	order = Order(items, p)
+	if order[0] == 0 || order[exploreEvery-1] != 0 {
+		t.Fatalf("explore slot %v", order)
+	}
+}
+
+func TestAffinityAveragesTopMatches(t *testing.T) {
+	v := []float32{1, 0}
+	if got := Affinity(v, [][]float32{{1, 0}, {0, 1}, {0, 1}, {0, 1}}); math.Abs(got-1.0/3) > 1e-6 {
+		t.Fatalf("affinity %v", got)
+	}
+	if Affinity(v, nil) != 0 {
+		t.Fatal("empty taste")
 	}
 }

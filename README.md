@@ -77,9 +77,15 @@ npm run build
 
 ## Feed order
 
-The feed has two orders, switched with **Mixed / Newest** in the feed header (remembered per browser). Newest is plain time order. Mixed (`GET /v1/feed?order=mixed`) spreads the day out so one busy source, such as Hacker News, doesn't fill the top in long runs. `internal/rank` builds the list one slot at a time: each item scores on recency, HN points (as a percentile within the day), and a pull toward its source's share of the day, minus penalties for being similar to the last few items or sharing their source. Nothing is hidden, and a single-source view stays newest first.
+The feed has two orders, switched with the order icon in the feed header (remembered per browser). Newest is plain time order. Mixed (`GET /v1/feed?order=mixed`) spreads the day out so one busy source, such as Hacker News, doesn't fill the top in long runs. `internal/rank` builds the list one slot at a time: each item scores on recency, HN points (as a percentile within the day), and a pull toward its source's share of the day, minus penalties for being similar to the last few items or sharing their source. Nothing is hidden, and a single-source view stays newest first.
 
 Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in `item_embeddings` after each sync, newest items first, at most 2,000 per sync, within `ELEPHANT_EMBED_MONTHLY_TOKENS`. Until every item in a day has one, that day uses TF-IDF vectors computed on the fly.
+
+### Learning from what you keep
+
+Mixed also learns from your history. Each source gets a weight from how often you act on what it shows: Favorites count 3, Later 2, a read past 30% 1.5 and a shorter read 0.5, with actions halving in weight every 30 days, over the last 60 days of items. A source's rate is smoothed toward the average (as if it had 10 more items at that rate), and the weight is 0.4·log2(rate / average), capped at ±0.5. The **↑ / ↓** marks on the Sources page add ±0.6 on top (stored as `config.rank`); pressing the same mark again clears it.
+
+Items also score on topic: up to 300 favourited, saved or well-read items form your taste, and each item's closeness to them (the mean of its top 3 cosines, on embeddings when the day and your taste items have them, else TF-IDF) becomes a percentile within the day and adds up to 0.8. Every 10th slot ignores taste, so new topics still get through. Learned weights refresh every 10 minutes; marks apply at once. `/tune` lists the sources the feed currently lifts or lowers.
 
 ### Tuning
 

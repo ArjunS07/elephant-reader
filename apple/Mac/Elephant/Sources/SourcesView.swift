@@ -85,6 +85,7 @@ struct SourcesView: View {
                 } label: {
                     Label("Import and Export", systemImage: "square.and.arrow.down.on.square")
                 }
+                .toolbarMenuMargins()
                 .help("Import and export")
             }
         }

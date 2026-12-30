@@ -213,3 +213,9 @@ enum Typography {
         }
     }
 }
+
+extension View {
+    /// Gives a toolbar Menu the side margins plain toolbar buttons have.
+    /// Goes on the Menu: toolbar menus ignore padding inside their label.
+    func toolbarMenuMargins() -> some View { padding(.horizontal, 3.5) }
+}

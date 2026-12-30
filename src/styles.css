@@ -692,3 +692,7 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
   .tune-slate li { grid-template-columns: 5.5rem 1fr auto; }
   .tune-keys { display: none; }
 }
+.source-actions .rank-mark { display: inline-grid; width: 26px; height: 26px; padding: 0; place-items: center; }
+.rank-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.source-actions .rank-mark[data-on="true"] { color: var(--accent); }
+.tune-result table + table { margin-top: 1rem; }
