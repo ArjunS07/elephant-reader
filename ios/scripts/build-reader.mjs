@@ -4,9 +4,9 @@
 //   npm run build:ios
 //
 // Outputs (committed, so Xcode does not need Node):
-//   ios/Elephant/Resources/Reader/{reader.html,reader.js,styles.css,reader-ios.css}
+//   ios/Elephant/Resources/Reader/{reader.html,reader.js,styles.css,reader-ios.css,fonts/}
 //   ios/Shared/Preprocess.js
-import { readFile, writeFile, copyFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, copyFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'rolldown'
@@ -24,6 +24,18 @@ await build({
 await copyFile(join(root, 'src/styles.css'), join(out, 'styles.css'))
 await copyFile(join(ios, 'Reader/reader.html'), join(out, 'reader.html'))
 await copyFile(join(ios, 'Reader/reader-ios.css'), join(out, 'reader-ios.css'))
+
+// The web app's self-hosted reading fonts, bundled so an article never waits
+// on the network for its typeface and then reflows mid-scroll when it lands.
+const fonts = join(root, 'public/fonts')
+const fontsOut = join(out, 'fonts')
+await rm(fontsOut, { recursive: true, force: true })
+await mkdir(fontsOut)
+for (const name of await readdir(fonts)) {
+  if (name.endsWith('.woff2')) await copyFile(join(fonts, name), join(fontsOut, name))
+}
+const fontsCss = await readFile(join(fonts, 'fonts.css'), 'utf8')
+await writeFile(join(fontsOut, 'fonts.css'), fontsCss.replaceAll('url(/fonts/', 'url('))
 
 // Safari runs NSExtensionJavaScriptPreprocessingFile in the page before the
 // share sheet opens. It must define ExtensionPreprocessingJS with run().
