@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"time"
 
 	"elephant/internal/db"
@@ -15,6 +16,25 @@ func (s *Server) mixed(items []model.ItemRow) ([]model.ItemRow, error) {
 	if len(items) < 3 {
 		return items, nil
 	}
+	cands, err := s.candidates(items)
+	if err != nil {
+		return nil, err
+	}
+	knobs, err := s.knobs()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.ItemRow, 0, len(items))
+	for _, i := range rank.Order(cands, knobs.Params(cands)) {
+		out = append(out, items[i])
+	}
+	return out, nil
+}
+
+// candidates turns a day's rows into ranker input. Vectors are stored
+// embeddings when every item has one, and TF-IDF over the same text
+// otherwise, so all items share one vector space.
+func (s *Server) candidates(items []model.ItemRow) ([]rank.Candidate, error) {
 	ids := make([]string, len(items))
 	for i, row := range items {
 		ids[i] = row.Item.ID
@@ -50,28 +70,25 @@ func (s *Server) mixed(items []model.ItemRow) ([]model.ItemRow, error) {
 			PublishedAt: published,
 			Quality:     quality[i],
 			Vec:         vecs[row.Item.ID],
+			HN:          row.Source.SourceType == "hn",
 		}
 	}
-	params := rank.Defaults()
-	params.ShareScale = map[string]float64{}
-	for _, row := range items {
-		// HN posts far more than anything else and is read least, so it gets
-		// a smaller share of the top. Its best stories still rise by points.
-		if row.Source.SourceType == "hn" {
-			params.ShareScale[row.Source.ID] = hnShareScale
-		}
-	}
-	out := make([]model.ItemRow, 0, len(items))
-	for _, i := range rank.Order(cands, params) {
-		out = append(out, items[i])
-	}
-	return out, nil
+	return cands, nil
 }
 
-// hnShareScale shrinks HN's target share of the slots. At 0.4, a day that
-// is half HN shows HN in about a quarter of the top slots, and the rest of
-// its stories toward the end.
-const hnShareScale = 0.4
+// knobs are the fitted ranker settings from the tuning page, or the
+// hand-set defaults before any fit.
+func (s *Server) knobs() (rank.Knobs, error) {
+	settings, err := s.Store.RankerSettings()
+	if err != nil || settings == nil {
+		return rank.DefaultKnobs(), err
+	}
+	k := rank.DefaultKnobs()
+	if err := json.Unmarshal(settings.Knobs, &k); err != nil {
+		return rank.DefaultKnobs(), nil
+	}
+	return k.Clamp(), nil
+}
 
 // hnQuality is each HN item's points percentile among the day's HN items,
 // and -1 (no signal) for everything else.

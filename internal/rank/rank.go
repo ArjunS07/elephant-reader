@@ -25,6 +25,8 @@ type Candidate struct {
 	// Vec is a unit-length topic vector. Nil means the item has none and
 	// only the source penalty applies to it.
 	Vec []float32
+	// HN marks Hacker News items, whose share Knobs.HNShare scales.
+	HN bool
 }
 
 // Params are the knobs the tuning session fits. Zero values are not
@@ -51,6 +53,12 @@ func Defaults() Params {
 
 // Order returns the candidates' indexes in feed order.
 func Order(items []Candidate, p Params) []int {
+	return orderWith(items, p, similarities(items))
+}
+
+// orderWith is Order with the similarity matrix already computed, so a
+// search over settings computes it once per day.
+func orderWith(items []Candidate, p Params, sims [][]float64) []int {
 	n := len(items)
 	if n == 0 {
 		return []int{}
@@ -59,7 +67,6 @@ func Order(items []Candidate, p Params) []int {
 		p.Window = 1
 	}
 	base := baseScores(items, p)
-	sims := similarities(items)
 	share := map[string]float64{}
 	var total float64
 	for _, item := range items {

@@ -7,6 +7,7 @@ const views = {
   sources: () => import('./views/SourcesView.vue'),
   folder: () => import('./views/FolderView.vue'),
   item: () => import('./views/ItemView.vue'),
+  tune: () => import('./views/TuneView.vue'),
 }
 
 // Loads every page's code once the app is idle, so opening an article is
@@ -27,6 +28,7 @@ const router = createRouter({
     { path: '/sources', name: 'sources', component: views.sources },
     { path: '/folders/:id', name: 'folder', component: views.folder },
     { path: '/item/:id', name: 'item', component: views.item },
+    { path: '/tune', name: 'tune', component: views.tune },
     { path: '/:pathMatch(.*)*', redirect: '/feed' },
   ],
   scrollBehavior(to, _from, savedPosition) {
