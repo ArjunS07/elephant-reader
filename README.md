@@ -117,5 +117,4 @@ Similarity uses item embeddings when `VOYAGE_API_KEY` is set. They are stored in
 - `internal/model` is the JSON contract the UI mirrors in `src/types.ts`
 - `src/api.ts` holds the frontend's `/v1` calls; the offline cache (`src/lib/offline.ts`) and the sources export link fetch directly
 - `chrome-extension` is the Chrome extension that sends pages to Later or opens them in the reader. See `chrome-extension/README.md`
-- `ios` is the native iOS app and its share extension. See `ios/README.md`
-- `mac` is the native macOS app, and `ElephantKit` the Swift package it shares. See `mac/README.md`
+- `apple` is the native iOS and Mac apps, the iOS share extension, and `ElephantKit`, the Swift package they share, in one Xcode project. See `apple/README.md`

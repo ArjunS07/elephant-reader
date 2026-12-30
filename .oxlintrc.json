@@ -6,8 +6,8 @@
     "vue"
   ],
   "ignorePatterns": [
-    "ios/Elephant/Resources/Reader/**",
-    "ios/Shared/Preprocess.js",
+    "apple/iOS/Elephant/Resources/Reader/**",
+    "apple/Shared/Preprocess.js",
     "chrome-extension/vendor/**"
   ]
 }
