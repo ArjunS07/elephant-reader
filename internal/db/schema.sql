@@ -180,32 +180,6 @@ CREATE TABLE IF NOT EXISTS item_folders (
 CREATE INDEX IF NOT EXISTS folder_items_day ON item_folders(folder_id, published_day);
 CREATE INDEX IF NOT EXISTS folder_items_item ON item_folders(item_id);
 
--- Answers from the feed tuning page: two orderings of one day, the knob
--- settings and slate features behind each, and which one was preferred.
-CREATE TABLE IF NOT EXISTS tuning_choices (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  day TEXT NOT NULL,
-  knobs_a TEXT NOT NULL,
-  knobs_b TEXT NOT NULL,
-  features_a TEXT NOT NULL,
-  features_b TEXT NOT NULL,
-  items_a TEXT NOT NULL,
-  items_b TEXT NOT NULL,
-  choice TEXT NOT NULL CHECK (choice IN ('a', 'b', 'same')),
-  ms INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
-);
-
--- The fitted ranker settings the Mixed feed uses. One row; absent means
--- the hand-set defaults.
-CREATE TABLE IF NOT EXISTS ranker_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  knobs TEXT NOT NULL,
-  weights TEXT NOT NULL,
-  choices INTEGER NOT NULL,
-  fitted_at TEXT NOT NULL
-);
-
 -- One-on-one picks from /tune: of two items, the one you'd rather read.
 -- They lift the winner's source and add the winner to your taste.
 CREATE TABLE IF NOT EXISTS item_picks (
