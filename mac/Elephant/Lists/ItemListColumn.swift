@@ -113,6 +113,7 @@ struct ItemListColumn: View {
                 } label: {
                     Label("Order", systemImage: "arrow.up.arrow.down")
                 }
+                .toolbarMenuMargins()
                 .help("Order")
             }
         }
