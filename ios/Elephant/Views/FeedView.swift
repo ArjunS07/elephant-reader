@@ -210,7 +210,7 @@ struct FeedView: View {
         ToolbarItem(placement: .principal) {
             Button { showCalendar = true } label: {
                 HStack(spacing: 4) {
-                    Text(page.map { Formatting.dayHeading($0.day) } ?? "Feed")
+                    Text(visible.map(Formatting.dayHeading) ?? "")
                         .font(Typography.display(17, relativeTo: .headline))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
