@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// tuneTarget is how many answers the page asks for before fitting.
-	tuneTarget = 40
+	// tuneTarget is how many mix rounds the page asks for.
+	tuneTarget = 20
 	// tuneMinItems skips days too thin to show two different slates.
 	tuneMinItems = 24
 	// tuneDays bounds how far back pairs and the fit look.
@@ -164,6 +164,8 @@ func (s *Server) tuneChoice(w http.ResponseWriter, r *http.Request) {
 }
 
 type tuneStatus struct {
+	// Picks counts one-on-one picks; Count counts mix rounds.
+	Picks    int                `json:"picks"`
 	Count    int                `json:"count"`
 	Target   int                `json:"target"`
 	Knobs    rank.Knobs         `json:"knobs"`
@@ -199,7 +201,11 @@ func (s *Server) currentTuneStatus() (tuneStatus, error) {
 	if err != nil {
 		return tuneStatus{}, err
 	}
-	status := tuneStatus{Count: count, Target: tuneTarget, Knobs: knobs, Defaults: rank.DefaultKnobs(), Learned: learned}
+	picks, err := s.Store.PickCount()
+	if err != nil {
+		return tuneStatus{}, err
+	}
+	status := tuneStatus{Picks: picks, Count: count, Target: tuneTarget, Knobs: knobs, Defaults: rank.DefaultKnobs(), Learned: learned}
 	settings, err := s.Store.RankerSettings()
 	if err != nil {
 		return tuneStatus{}, err

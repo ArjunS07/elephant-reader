@@ -55,7 +55,7 @@ func TestTuneFlow(t *testing.T) {
 			A, B slate
 		}
 		decode(t, do(t, server, http.MethodGet, "/v1/tune/pair", "", nil), &pair)
-		if pair.Day != "2026-12-17" || len(pair.A.Items) != 12 || len(pair.B.Items) != 12 {
+		if pair.Day != "2026-12-17" || len(pair.A.Items) != 6 || len(pair.B.Items) != 6 {
 			t.Fatalf("pair %+v", pair)
 		}
 		ids := func(s slate) []string {

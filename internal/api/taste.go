@@ -49,10 +49,26 @@ func (s *Server) taste() (map[string]float64, []db.TasteItem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	s.tasteState.learned = learnedWeights(engagement)
+	picks, err := s.Store.PicksBySource(time.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	learned := learnedWeights(engagement)
+	for src, p := range picks {
+		learned[src] += pickLimit * (p.Wins - p.Losses) / (p.Wins + p.Losses + pickPrior)
+	}
+	s.tasteState.learned = learned
 	s.tasteState.items = items
 	s.tasteState.at = time.Now()
 	return s.tasteState.learned, items, nil
+}
+
+// forgetTaste makes the next ranking rebuild what it learned, so a pick
+// shows up at once.
+func (s *Server) forgetTaste() {
+	s.tasteState.mu.Lock()
+	s.tasteState.at = time.Time{}
+	s.tasteState.mu.Unlock()
 }
 
 // learnedWeights turns per-source engagement into a weight: log2 of how
