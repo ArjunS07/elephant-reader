@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"time"
 
 	"elephant/internal/db"
@@ -20,12 +19,8 @@ func (s *Server) mixed(items []model.ItemRow) ([]model.ItemRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	knobs, err := s.knobs()
-	if err != nil {
-		return nil, err
-	}
 	out := make([]model.ItemRow, 0, len(items))
-	for _, i := range rank.Order(day.Items, knobs.ParamsFor(day)) {
+	for _, i := range rank.Order(day.Items, rank.DefaultKnobs().ParamsFor(day)) {
 		out = append(out, items[i])
 	}
 	return out, nil
@@ -90,20 +85,6 @@ func (s *Server) candidates(items []model.ItemRow) ([]rank.Candidate, bool, erro
 		}
 	}
 	return cands, len(vecs) > 0 && embedded, nil
-}
-
-// knobs are the fitted ranker settings from the tuning page, or the
-// hand-set defaults before any fit.
-func (s *Server) knobs() (rank.Knobs, error) {
-	settings, err := s.Store.RankerSettings()
-	if err != nil || settings == nil {
-		return rank.DefaultKnobs(), err
-	}
-	k := rank.DefaultKnobs()
-	if err := json.Unmarshal(settings.Knobs, &k); err != nil {
-		return rank.DefaultKnobs(), nil
-	}
-	return k.Clamp(), nil
 }
 
 // hnQuality is each HN item's points percentile among the day's HN items,

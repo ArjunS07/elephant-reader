@@ -208,49 +208,19 @@ export function patchPreferences(patch: Partial<UserPreferences>): Promise<UserP
   return request('/v1/preferences', { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
-// Feed tuning: A/B choices between two orderings of a real day fit the
-// Mixed ranker's settings.
-export interface TuneKnobs { recency: number; quality: number; topic: number; source: number; pace: number; hnShare: number }
+// Feed tuning: one-on-one picks between two unread items teach the Mixed
+// feed which sources and topics you prefer.
 export interface TuneItem { id: string; title: string; source: string; sourceType: string; points?: number; publishedAt: string }
-export interface TuneSlate { knobs: TuneKnobs; features: number[]; items: TuneItem[] }
-export interface TunePair { day: string; changed: string[]; a: TuneSlate; b: TuneSlate; count: number; target: number }
 export interface PickItem extends TuneItem { excerpt?: string }
 export interface ItemPair { a: PickItem; b: PickItem; count: number; target: number }
 export interface TuneStatus {
   picks: number
-  count: number
   target: number
-  knobs: TuneKnobs
-  defaults: TuneKnobs
-  weights?: Record<string, number>
-  fittedAt?: string
-  agreement?: number
   learned: Array<{ source: string; weight: number; preference?: string }> | null
 }
 
 export function tuneStatus(): Promise<TuneStatus> {
   return request('/v1/tune')
-}
-
-export function tunePair(): Promise<TunePair> {
-  return request('/v1/tune/pair')
-}
-
-export function tuneChoose(pair: TunePair, choice: 'a' | 'b' | 'same', ms: number): Promise<{ count: number; target: number }> {
-  return request('/v1/tune/choices', {
-    method: 'POST',
-    body: JSON.stringify({
-      day: pair.day,
-      knobsA: pair.a.knobs,
-      knobsB: pair.b.knobs,
-      featuresA: pair.a.features,
-      featuresB: pair.b.features,
-      itemsA: pair.a.items.map((item) => item.id),
-      itemsB: pair.b.items.map((item) => item.id),
-      choice,
-      ms: Math.round(ms),
-    }),
-  })
 }
 
 // One-on-one picks: of two unread items, the one you'd rather read.
@@ -260,12 +230,4 @@ export function tuneItemPair(): Promise<ItemPair> {
 
 export function tunePick(winner: string, loser: string, ms: number): Promise<{ count: number; target: number }> {
   return request('/v1/tune/picks', { method: 'POST', body: JSON.stringify({ winner, loser, ms: Math.round(ms) }) })
-}
-
-export function tuneFit(): Promise<TuneStatus> {
-  return request('/v1/tune/fit', { method: 'POST' })
-}
-
-export function tuneReset(): Promise<TuneStatus> {
-  return request('/v1/tune/settings', { method: 'DELETE' })
 }
