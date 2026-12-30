@@ -48,6 +48,21 @@ func (k Knobs) Clamp() Knobs {
 	return k
 }
 
+// Day is one day's candidates with the per-source weights and taste
+// weight that apply to it, which tuning doesn't change.
+type Day struct {
+	Items        []Candidate
+	SourceWeight map[string]float64
+	Taste        float64
+}
+
+// ParamsFor is Params plus the day's source weights and taste weight.
+func (k Knobs) ParamsFor(d Day) Params {
+	p := k.Params(d.Items)
+	p.SourceWeight, p.Taste = d.SourceWeight, d.Taste
+	return p
+}
+
 // Params turns knobs into ranker params for a set of candidates.
 func (k Knobs) Params(items []Candidate) Params {
 	p := Defaults()
@@ -211,15 +226,15 @@ const fitStep = 0.25
 // Search tries tries random knob settings near center (plus center itself)
 // on the given days and returns the one whose orderings the fitted weights
 // like best on average. No knob moves more than fitStep of its range.
-func Search(rng *rand.Rand, days [][]Candidate, w []float64, center Knobs, tries int) (Knobs, float64) {
+func Search(rng *rand.Rand, days []Day, w []float64, center Knobs, tries int) (Knobs, float64) {
 	sims := make([][][]float64, len(days))
-	for d, items := range days {
-		sims[d] = similarities(items)
+	for d, day := range days {
+		sims[d] = similarities(day.Items)
 	}
 	score := func(k Knobs) float64 {
 		total := 0.0
-		for d, items := range days {
-			total += Utility(w, Features(items, orderWith(items, k.Params(items), sims[d])))
+		for d, day := range days {
+			total += Utility(w, Features(day.Items, orderWith(day.Items, k.ParamsFor(day), sims[d])))
 		}
 		return total / float64(max(1, len(days)))
 	}

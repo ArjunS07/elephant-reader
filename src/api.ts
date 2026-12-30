@@ -222,6 +222,7 @@ export interface TuneStatus {
   weights?: Record<string, number>
   fittedAt?: string
   agreement?: number
+  learned: Array<{ source: string; weight: number; preference?: string }> | null
 }
 
 export function tuneStatus(): Promise<TuneStatus> {

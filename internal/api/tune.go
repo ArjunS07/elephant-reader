@@ -75,11 +75,12 @@ func (s *Server) tunePair(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	cands, err := s.candidates(rows)
+	d, err := s.day(rows)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
+	cands := d.Items
 	center, err := s.knobs()
 	if err != nil {
 		writeStoreError(w, err)
@@ -92,7 +93,7 @@ func (s *Server) tunePair(w http.ResponseWriter, r *http.Request) {
 	// given day.
 	for try := 0; try < 8; try++ {
 		a, b, changed = rank.Perturb(rng, center)
-		orderA, orderB = rank.Order(cands, a.Params(cands)), rank.Order(cands, b.Params(cands))
+		orderA, orderB = rank.Order(cands, a.ParamsFor(d)), rank.Order(cands, b.ParamsFor(d))
 		if !sameTop(orderA, orderB) {
 			break
 		}
@@ -171,6 +172,9 @@ type tuneStatus struct {
 	FittedAt string             `json:"fittedAt,omitempty"`
 	// Agreement is the share of decided answers the fitted model agrees with.
 	Agreement *float64 `json:"agreement,omitempty"`
+	// Learned lists sources the feed lifts or lowers from your Read, Later
+	// and Favorites and your more/less marks, highest first.
+	Learned []map[string]any `json:"learned"`
 }
 
 func (s *Server) tuneStatus(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +195,11 @@ func (s *Server) currentTuneStatus() (tuneStatus, error) {
 	if err != nil {
 		return tuneStatus{}, err
 	}
-	status := tuneStatus{Count: count, Target: tuneTarget, Knobs: knobs, Defaults: rank.DefaultKnobs()}
+	learned, err := s.learnedSummary()
+	if err != nil {
+		return tuneStatus{}, err
+	}
+	status := tuneStatus{Count: count, Target: tuneTarget, Knobs: knobs, Defaults: rank.DefaultKnobs(), Learned: learned}
 	settings, err := s.Store.RankerSettings()
 	if err != nil {
 		return tuneStatus{}, err
@@ -253,19 +261,19 @@ func (s *Server) tuneFit(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	var days [][]rank.Candidate
+	var days []rank.Day
 	for _, day := range dayList[:min(fitDays, len(dayList))] {
 		rows, err := s.Store.DayItems(day, "", "")
 		if err != nil {
 			writeStoreError(w, err)
 			return
 		}
-		cands, err := s.candidates(rows)
+		d, err := s.day(rows)
 		if err != nil {
 			writeStoreError(w, err)
 			return
 		}
-		days = append(days, cands)
+		days = append(days, d)
 	}
 	center, err := s.knobs()
 	if err != nil {

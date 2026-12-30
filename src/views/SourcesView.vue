@@ -56,6 +56,9 @@
             <button type="button" :disabled="busy === source.id" @click="pendingDelete = ''">Cancel</button>
           </template>
           <template v-else>
+            <button v-for="mark in rankMarks" :key="mark.rank" type="button" class="rank-mark" :data-on="source.config?.rank === mark.rank" :title="mark.title" :aria-label="mark.title" :aria-pressed="source.config?.rank === mark.rank" @click="rankSource(source.id, mark.rank)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="mark.path" /></svg>
+            </button>
             <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Pause' : 'Resume' }}</button>
             <button type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
             <button type="button" class="danger-link" @click="pendingDelete = source.id">Delete</button>
@@ -84,7 +87,7 @@ const addTypes = ([
   { sourceType: 'snapshot', openMode: 'external' },
 ] as const).map((entry) => ({ ...entry, id: FORMAT_LABELS[entry.sourceType], folder: FORMAT_LABELS[entry.sourceType] }))
 
-const { sources, ready, reloadSources, toggleSource } = useLibrary()
+const { sources, ready, reloadSources, toggleSource, rankSource } = useLibrary()
 const tab = ref('All')
 const query = ref('')
 const adding = ref(false)
@@ -97,6 +100,11 @@ const error = ref('')
 const busy = ref('')
 const pendingDelete = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+
+const rankMarks = [
+  { rank: 'more', title: 'More in Mixed', path: 'M4 10l4-4 4 4' },
+  { rank: 'less', title: 'Less in Mixed', path: 'M4 6l4 4 4-4' },
+] as const
 
 function cue(source: Source) {
   const details = [source.lastError?.trim() || source.emailAlias || (source.feedUrl ? hostname(source.feedUrl) : ''), relativeTime(source.lastFetchedAt)]

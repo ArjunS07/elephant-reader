@@ -20,6 +20,15 @@
           </tr>
         </tbody>
       </table>
+      <table v-if="result.learned?.length">
+        <thead><tr><th>Learned</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="row in result.learned" :key="row.source">
+            <th>{{ row.source }}<template v-if="row.preference"> {{ row.preference === 'more' ? '↑' : '↓' }}</template></th>
+            <td class="moved">{{ row.weight > 0 ? '+' : '' }}{{ row.weight.toFixed(2) }}</td>
+          </tr>
+        </tbody>
+      </table>
       <p class="tune-meta">
         {{ result.count }} answers<template v-if="result.agreement !== undefined"> · fit agrees with {{ Math.round(result.agreement * 100) }}%</template>
         · <button type="button" class="tune-link" @click="reset">Reset to defaults</button>
