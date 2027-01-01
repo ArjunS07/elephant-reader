@@ -1,15 +1,16 @@
 import ElephantKit
+import ElephantUI
 import Foundation
 import Observation
 import SwiftUI
 
-enum AppTab: String, Hashable {
+enum AppTab: String, Hashable, Codable {
     case feed, later, read, sources
 }
 
 /// An item to open in the reader. The rows' fallback state keeps the toolbar
 /// right until the detail loads.
-struct ReaderRoute: Hashable {
+struct ReaderRoute: Hashable, Codable {
     var id: String
     var title: String = ""
     /// A highlight to scroll to, when opened from the highlights list.
@@ -19,21 +20,55 @@ struct ReaderRoute: Hashable {
 @MainActor
 @Observable
 final class Router {
-    var tab: AppTab = .feed
-    var feedPath: [ReaderRoute] = []
-    var laterPath: [ReaderRoute] = []
-    var readPath: [ReaderRoute] = []
+    /// Where you are, saved as it changes so reopening the app returns to it.
+    var place: Place {
+        didSet { if place != oldValue { setNeedsSave() } }
+    }
+    /// How far down each list is. Not observed: it changes as you scroll,
+    /// and a list only reads it when it opens.
+    @ObservationIgnored private var scroll: ScrollAnchors
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    init() {
+        let saved = SavedPlace.load()
+        place = saved.place
+        scroll = saved.scroll
+        // Not with nothing open: full screen would be a blank page.
+        if saved.place.fullScreen, saved.place.selection != nil { columns = .detailOnly }
+    }
+
+    var tab: AppTab {
+        get { place.tab }
+        set { place.tab = newValue }
+    }
+    var feedPath: [ReaderRoute] {
+        get { stack(.feed) }
+        set { place.open[.feed] = newValue.last }
+    }
+    var laterPath: [ReaderRoute] {
+        get { stack(.later) }
+        set { place.open[.later] = newValue.last }
+    }
+    var readPath: [ReaderRoute] {
+        get { stack(.read) }
+        set { place.open[.read] = newValue.last }
+    }
     var showSettings = false
     /// The item open beside the list on iPad, where the reader is a column
     /// of a split view rather than a page pushed onto a tab's stack.
-    var selection: ReaderRoute?
+    var selection: ReaderRoute? {
+        get { place.selection }
+        set { place.selection = newValue }
+    }
     /// True while the window is wide enough for the split view (an iPad in
     /// either orientation, not Slide Over or a narrow Split View).
-    private(set) var split = false
+    var split: Bool { place.split }
     /// The iPad split view's columns, the one record of what's showing.
     /// Full screen is just "the reader alone", so the toolbar button, the
     /// system's sidebar button and a swipe can never disagree about it.
-    var columns: NavigationSplitViewVisibility = .doubleColumn
+    var columns: NavigationSplitViewVisibility = .doubleColumn {
+        didSet { place.fullScreen = columns == .detailOnly }
+    }
     /// True when the sidebar covers the list instead of sitting beside it
     /// (an iPad in portrait). Picking a section then closes it, like Mail.
     var sidebarOverlays = false
@@ -137,13 +172,13 @@ final class Router {
     /// layout and the split view, so resizing never closes what you're reading.
     func setSplit(_ wide: Bool) {
         guard wide != split else { return }
-        split = wide
+        place.split = wide
         if wide {
             selection = path.last
-            feedPath = []
-            laterPath = []
-            readPath = []
+            place.open = [:]
         } else if let selection {
+            // Sources has no articles of its own to go back to.
+            if tab == .sources { tab = .feed }
             path = [selection]
             self.selection = nil
         }
@@ -151,21 +186,51 @@ final class Router {
 
     /// The current tab's navigation stack.
     private var path: [ReaderRoute] {
-        get {
-            switch tab {
-            case .feed: feedPath
-            case .later: laterPath
-            case .read: readPath
-            case .sources: []
-            }
+        get { stack(tab) }
+        set { if tab != .sources { place.open[tab] = newValue.last } }
+    }
+
+    /// A tab's stack is its list and at most one article.
+    private func stack(_ tab: AppTab) -> [ReaderRoute] { place.open[tab].map { [$0] } ?? [] }
+
+    // MARK: Saving the place
+
+    /// Signed out: the next account starts at the beginning.
+    func reset() {
+        let split = place.split
+        place = Place(split: split)
+        scroll = ScrollAnchors()
+        columns = .doubleColumn
+        queues = [:]
+        save()
+    }
+
+    /// Once things settle, so nothing is written while a list scrolls.
+    private func setNeedsSave() {
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { save() }
         }
-        set {
-            switch tab {
-            case .feed: feedPath = newValue
-            case .later: laterPath = newValue
-            case .read: readPath = newValue
-            case .sources: break
-            }
-        }
+    }
+
+    /// Now: the app is leaving the screen, where iOS may end it.
+    func save() {
+        var saved = SavedPlace(place: place, scroll: scroll)
+        // Reopening returns to where you were in the article, not to the
+        // highlight it was opened at.
+        saved.place.selection?.reveal = nil
+        for tab in saved.place.open.keys { saved.place.open[tab]?.reveal = nil }
+        saved.save()
+    }
+}
+
+extension Router: PlaceKeeper {
+    func anchor(for list: String) -> ScrollAnchor? { scroll[list] }
+
+    func remember(_ anchor: ScrollAnchor?, for list: String) {
+        guard scroll[list] != anchor else { return }
+        scroll[list] = anchor
+        setNeedsSave()
     }
 }

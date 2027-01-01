@@ -5,6 +5,7 @@ import SwiftUI
 /// hairline rules, all on one left edge, instead of iOS's inset cards.
 struct SettingsView: View {
     @Environment(Library.self) private var library
+    @Environment(Router.self) private var router
     private var palette: Palette { library.palette }
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
@@ -36,6 +37,7 @@ struct SettingsView: View {
                             .confirmationDialog("Sign out of elephant on this device?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                                 Button("Sign Out", role: .destructive) {
                                     library.signOut()
+                                    router.reset()
                                     dismiss()
                                 }
                             }
