@@ -135,8 +135,10 @@ final class Library {
         if let action = Shelf.toggle(state(id: id, fallback: fallback), .favorite, .unfavorite) { perform(id, action, from: fallback) }
     }
 
+    func report(_ error: Error) { report(error, inPlace: false) }
+
     /// inPlace: the list on screen says it itself, where its rows would be.
-    func report(_ error: Error, inPlace: Bool = false) {
+    func report(_ error: Error, inPlace: Bool) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }
         if !inPlace { lastError = error.localizedDescription }
