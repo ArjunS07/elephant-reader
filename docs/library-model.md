@@ -120,6 +120,37 @@ with its main button.
 Only `feed` offers Mark All as Read, and only while some visible row has
 `read` available.
 
+### Changes
+
+Everything a client shows is a copy of the server's data, from an answer
+asked for at some moment. What you do goes into a **log of changes** kept on
+the device, and there is one rule: **show the copy, with every change it is
+too old to include applied on top.** A change is included in copies asked for
+after the server took it.
+
+- It doesn't matter whether the copy just loaded, came from a cache last week
+  or was downloaded for a flight, so being offline needs no cases of its own.
+- A change is saved on the device first and sent when it can be, in order.
+  Having no connection is a wait, not an error. Only a change the server
+  refuses is taken back.
+- Lists are derived, not edited. A row leaves when its state stops belonging
+  and comes back where it was when that is undone, even if the list was
+  refreshed in between. The feed and searches can't tell where an unlisted
+  item goes, so they keep the rows they lost to a change made here.
+- Reading position, notes and preferences replace their own last unsent
+  change, so a long read offline sends one position.
+
+The log covers state, reading position, highlights, notes and reading
+preferences. It is `src/lib/changes.ts` on the web and `Changes.swift` and
+`ChangeLog.swift` in ElephantKit.
+
+`POST /v1/changes` takes a batch, each change with its **age in seconds**
+rather than a time, so a device with a wrong clock still orders correctly.
+For each part of an item (shelf, favorite, trash, position) the newest change
+wins: something done on a plane and sent a day later doesn't undo what you
+did at home in between. Changes within a minute of each other apply as they
+arrive.
+
 ## One table keeps three implementations honest
 
 `spec/library.json` records, for each of the 12 valid states:

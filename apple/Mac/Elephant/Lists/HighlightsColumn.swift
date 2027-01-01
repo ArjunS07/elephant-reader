@@ -1,5 +1,6 @@
 import AppKit
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// The middle column for Highlights: every highlight, grouped by article,
@@ -15,44 +16,42 @@ struct HighlightsColumn: View {
     var body: some View {
         @Bindable var navigator = navigator
         let groups = navigator.highlightGroups
-        ScrollViewReader { proxy in
-            List(selection: $navigator.selection) {
-                ForEach(groups) { group in
-                    Section {
-                        ForEach(group.highlights) { highlight in
-                            HighlightListRow(highlight: highlight)
-                                .tag(highlight.id)
-                                .draggable(group.markdown([highlight]))
-                        }
-                    } header: {
-                        GroupHeader(group: group)
+        List(selection: $navigator.selection) {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.highlights) { highlight in
+                        HighlightListRow(highlight: highlight)
+                            .scrollMark(highlight.id)
+                            .tag(highlight.id)
+                            .draggable(group.markdown([highlight]))
                     }
+                } header: {
+                    GroupHeader(group: group)
                 }
             }
-            .listStyle(.inset)
-            .alternatingRowBackgrounds(.disabled)
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: library.palette.list).ignoresSafeArea())
-            .contextMenu(forSelectionType: String.self) { ids in
-                menu(navigator.allHighlights.filter { ids.contains($0.id) })
-            } primaryAction: { ids in
-                if ids.count == 1, let id = ids.first { navigator.noteRequest = id }
-            }
-            .onDeleteCommand { navigator.delete(navigator.selectedHighlights, undo: undo) }
-            .onCopyCommand {
-                let text = navigator.markdown(navigator.selectedHighlights)
-                return text.isEmpty ? [] : [NSItemProvider(object: text as NSString)]
-            }
-            .onKeyPress(characters: .init(charactersIn: "jk")) { press in
-                navigator.step(press.characters == "j" ? 1 : -1)
-                return .handled
-            }
-            .onChange(of: navigator.selectedID) { _, id in
-                guard let id else { return }
-                DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
-            }
         }
-        .overlay { emptyState(groups.isEmpty) }
+        .listStyle(.inset)
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.list).ignoresSafeArea())
+        .contextMenu(forSelectionType: String.self) { ids in
+            menu(navigator.allHighlights.filter { ids.contains($0.id) })
+        } primaryAction: { ids in
+            if ids.count == 1, let id = ids.first { navigator.noteRequest = id }
+        }
+        .onDeleteCommand { navigator.delete(navigator.selectedHighlights, undo: undo) }
+        .onCopyCommand {
+            let text = navigator.markdown(navigator.selectedHighlights)
+            return text.isEmpty ? [] : [NSItemProvider(object: text as NSString)]
+        }
+        .onKeyPress(characters: .init(charactersIn: "jk")) { press in
+            navigator.step(press.characters == "j" ? 1 : -1)
+            return .handled
+        }
+        .keepsPlace(in: navigator.listKey, revision: navigator.revision, ids: navigator.allHighlights.map(\.id), reveal: navigator.reveal, keeper: navigator)
+        .overlay {
+            ListStatusView(navigator.status, symbol: navigator.search.isEmpty ? "highlighter" : "magnifyingglass") { Task { await navigator.load() } }
+        }
         .toolbar { toolbar }
         .modifier(SearchModifier(enabled: true))
     }
@@ -78,20 +77,6 @@ struct HighlightsColumn: View {
             Divider()
             Button(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights", role: .destructive) {
                 navigator.delete(highlights, undo: undo)
-            }
-        }
-    }
-
-    @ViewBuilder private func emptyState(_ empty: Bool) -> some View {
-        if empty {
-            if navigator.loading {
-                ProgressView()
-            } else if let error = navigator.error {
-                RetryView(message: error) { Task { await navigator.load() } }
-            } else {
-                Image(systemName: navigator.search.isEmpty ? "highlighter" : "magnifyingglass")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.quaternary)
             }
         }
     }

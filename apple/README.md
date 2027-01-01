@@ -53,6 +53,7 @@ npm run build:apple
 
 - `ElephantKit/` is the Swift package both apps link: the models, API
   client, account storage, response cache, downloads and highlight anchoring.
+  Its second library, `ElephantUI`, is the SwiftUI both apps share.
 - `Shared/` holds resources every target bundles: `Preprocess.js` (the
   Chrome extension's extractor) and the UI fonts, Bitter and Geist Mono (SIL
   Open Font License; `scripts/fetch-fonts.sh` downloads fresh copies).
@@ -71,6 +72,10 @@ npm run build:apple
 A SwiftUI app plus a share extension for sending pages from Safari and other
 apps. iOS 17 or later.
 
+- **Your place** (section, open article, feed day, filters, and how far down
+  each list is) is one value, `Place`, that the router owns and saves as it
+  changes. Views keep none of it, so switching sections on iPad or iOS ending
+  the app loses nothing. New navigation state belongs there, not in `@State`.
 - **Feed, Later, Read** tabs. Feed shows one Pacific day at a time; step days
   with the bar at the bottom or jump with the calendar.
 - **Rows** outside the feed swipe right for Read and left for Later, Favorite
@@ -119,6 +124,9 @@ shared `ElephantKit` package.
 - **Window**: sidebar (feed folders, Later, Read, Favorites, Highlights, Trash, Sources),
   list, and reader in a split view. Open as many windows as you like; each has
   its own selection. Double-click or ⌘↩ opens an article in its own window.
+- **Your place**: each section keeps its day, selection and scroll position
+  while you're in another, and a window reopens where it was (`Place` in
+  `Navigator.swift`).
 - **Reader**: native TextKit 2 text, not a web view. Selection, Look Up,
   Services, Writing Tools, the find bar (⌘F), copy and drag behave like any
   Mac app. Space, arrows and Page keys scroll; j/k step through the list.
@@ -137,8 +145,11 @@ shared `ElephantKit` package.
   until they leave it (Settings > Downloads), Later's toolbar arrow shows only
   what's downloaded, and with the setting off *Download* is in the Item menu
   and a row's right-click menu. Both apps share `Downloads` in `ElephantKit`.
+- **Offline**, everything you do is saved on the device and sent when the
+  connection returns: finishing an article, your place in it, favorites,
+  highlights. Both apps share `Changes` in `ElephantKit`.
 - **Undo**: ⌘Z undoes Read, Later, Favorite, Trash, Mark All Read and removing
-  a highlight.
+  a highlight, even after the list has refreshed.
 - **Saving links**: File > Save Link (⇧⌘L), or Services > Save Link to
   elephant Later from any app. Pages go through the Chrome extension's
   extractor, like the iOS share sheet.

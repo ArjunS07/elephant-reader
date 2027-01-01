@@ -1,9 +1,11 @@
+import ElephantKit
 import SwiftUI
 import UIKit
 
 struct RootView: View {
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
+    @Environment(Lists.self) private var lists
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -25,7 +27,13 @@ struct RootView: View {
                 .sheet(isPresented: $router.showSettings) {
                     SettingsView()
                 }
-                .task { await library.refreshPreferences() }
+                .task {
+                    await library.refreshPreferences()
+                    if let client = library.client { await ResponseCache.fill(from: client) }
+                }
+                // Reopened on an article: its list is under it and not on
+                // screen to load itself, but Next Article needs it.
+                .task { if router.current != nil { await lists.load(router.tab) } }
             } else {
                 SignInView()
             }
@@ -35,6 +43,9 @@ struct RootView: View {
         .preferredColorScheme(palette.scheme)
         .onAppear { Chrome.apply(palette) }
         .onChange(of: palette) { _, next in Chrome.apply(next) }
+        .onChange(of: library.signedIn) { _, signedIn in
+            if !signedIn { lists.reset() }
+        }
         // The Auto theme follows dark mode, which changes while the app is
         // in the background or behind Control Center.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -262,6 +273,8 @@ extension View {
     func readerDestination() -> some View {
         navigationDestination(for: ReaderRoute.self) { route in
             ReaderScreen(route: route)
+                // A link can replace the article a launch reopened.
+                .id(route.id)
                 .background { TabBarHidden().frame(width: 0, height: 0) }
         }
     }

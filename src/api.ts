@@ -1,3 +1,7 @@
+import { dated } from './lib/asked.ts'
+import type { ChangeResult, OutgoingChange } from './lib/changes.ts'
+import type { ListRequest } from './lib/loaded.ts'
+import { API_CACHE } from './lib/offline.ts'
 import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, HighlightColor, HighlightGroup, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
@@ -25,7 +29,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const form = typeof FormData !== 'undefined' && init?.body instanceof FormData
   if (init?.body && !form && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
+  const now = Date.now()
+  const response = await fetch(path, { ...init, headers, credentials: 'same-origin' }).catch((reason: unknown) => {
+    // The browser's own wording for no connection is "Failed to fetch".
+    throw reason instanceof TypeError ? new ApiError(0, 'Offline') : reason
+  })
   if (response.status === 401 && !path.startsWith('/v1/session')) {
     window.dispatchEvent(new Event(UNAUTHORIZED))
   }
@@ -33,7 +41,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const text = await response.text()
   const body = text ? (JSON.parse(text) as { error?: string }) : {}
   if (!response.ok) throw new ApiError(response.status, body.error || response.statusText)
-  return body as T
+  return datedBody(body as T, response, now)
+}
+
+// public/sw.js stamps the copies it keeps with when they were asked for.
+function datedBody<T>(body: T, response: Response, now: number): T {
+  const asked = Number(response.headers.get('X-Elephant-Asked')) || now
+  for (const value of [body, ...Object.values(body as object)]) if (value && typeof value === 'object') dated(value, asked)
+  return body
 }
 
 export function getSession(): Promise<SessionStatus> {
@@ -50,14 +65,20 @@ export function createSession(passphrase: string): Promise<SessionStatus> {
 
 export type FeedOrder = 'mixed' | 'newest'
 
-export function feed(query: { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }): Promise<FeedResponse> {
+export interface FeedQuery { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }
+
+export function feed(query: FeedQuery): Promise<FeedResponse> {
+  return feedRequest(query).fetch()
+}
+
+export function feedRequest(query: FeedQuery) {
   const params = new URLSearchParams()
   if (query.day) params.set('day', query.day)
   if (query.order === 'mixed') params.set('order', 'mixed')
   if (query.folder && query.folder !== 'All') params.set('folder', query.folder)
   if (query.sourceId) params.set('sourceId', query.sourceId)
   const suffix = params.size ? `?${params}` : ''
-  return request(`/v1/feed${suffix}`)
+  return listRequest(`/v1/feed${suffix}`, (body: FeedResponse) => body)
 }
 
 export function folders(): Promise<Folder[]> {
@@ -93,28 +114,52 @@ export function markSeen(id: string, ids: string[]): Promise<void> {
   return request(`/v1/folders/${encodeURIComponent(id)}/seen`, { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
+// A GET whose last answer the service worker keeps, so it can show before
+// the server replies.
+function listRequest<B, V>(path: string, pick: (body: B) => V): ListRequest<V> {
+  return {
+    fetch: () => request<B>(path).then(pick),
+    async saved() {
+      if (!('caches' in window)) return undefined
+      const response = await caches.match(path, { cacheName: API_CACHE })
+      if (!response) return undefined
+      return pick(datedBody(await response.json() as B, response, 0))
+    },
+  }
+}
+
+const pickItems = (body: { items: RowModel[] }) => body.items
+
+export function laterRequest() {
+  return listRequest('/v1/later', pickItems)
+}
+
 export function later(): Promise<RowModel[]> {
-  return request<{ items: RowModel[] }>('/v1/later').then((body) => body.items)
+  return laterRequest().fetch()
 }
 
 // favorites lists favorited items, read or not, and searches within them.
 export type SearchScope = 'read' | 'all' | 'favorites' | 'trash'
 
-export function read(q = '', scope: SearchScope = 'read', limit = 80): Promise<RowModel[]> {
+export function readRequest(q = '', scope: SearchScope = 'read', limit = 80) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
   if (scope === 'favorites' || scope === 'trash') params.set('scope', scope)
   else if (q.trim() && scope === 'all') params.set('scope', 'all')
-  return request<{ items: RowModel[] }>(`/v1/read?${params}`).then((body) => body.items)
+  return listRequest(`/v1/read?${params}`, pickItems)
+}
+
+export function read(q = '', scope: SearchScope = 'read'): Promise<RowModel[]> {
+  return readRequest(q, scope).fetch()
 }
 
 // Highlighted articles, the most recently highlighted first, each with its
 // highlights in reading order. q searches titles, authors, quotes and notes.
-export function highlights(q = '', color: HighlightColor | null = null, limit = 120): Promise<HighlightGroup[]> {
+export function highlightsRequest(q = '', color: HighlightColor | null = null, limit = 120) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
   if (color) params.set('color', color)
-  return request<{ groups: HighlightGroup[] }>(`/v1/highlights?${params}`).then((body) => body.groups)
+  return listRequest(`/v1/highlights?${params}`, (body: { groups: HighlightGroup[] }) => body.groups)
 }
 
 export interface ItemDetail {
@@ -128,22 +173,16 @@ export function item(id: string): Promise<ItemDetail> {
   return request(`/v1/items/${id}`)
 }
 
-export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean; trash?: boolean }
-
-export function patchState(id: string, patch: StatePatch): Promise<UserItemState> {
-  return request(`/v1/items/${id}/state`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function createHighlight(itemId: string, highlight: Omit<Highlight, 'createdAt' | 'updatedAt'>): Promise<Highlight> {
-  return request(`/v1/items/${itemId}/highlights`, { method: 'POST', body: JSON.stringify(highlight) })
-}
-
-export function patchHighlight(id: string, patch: Partial<Pick<Highlight, 'note' | 'color'>>): Promise<Highlight> {
-  return request(`/v1/highlights/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function deleteHighlight(id: string): Promise<void> {
-  return request(`/v1/highlights/${id}`, { method: 'DELETE' })
+// Sends what was done here, oldest first. Each change gets its own result.
+// keepalive lets a small batch finish after the page closes.
+export function sendChanges(changes: OutgoingChange[]): Promise<ChangeResult[]> {
+  const body = JSON.stringify({ changes })
+  return request<{ results: ChangeResult[] }>('/v1/changes', {
+    method: 'POST',
+    body,
+    keepalive: body.length < 20_000,
+    signal: AbortSignal.timeout(30_000),
+  }).then((answer) => answer.results)
 }
 
 export function sources(): Promise<Source[]> {
@@ -202,10 +241,6 @@ export function importSources(file: File): Promise<{ added: number; skipped: num
 
 export function preferences(): Promise<UserPreferences> {
   return request('/v1/preferences')
-}
-
-export function patchPreferences(patch: Partial<UserPreferences>): Promise<UserPreferences> {
-  return request('/v1/preferences', { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
 // Feed tuning: one-on-one picks between two unread items teach the Mixed

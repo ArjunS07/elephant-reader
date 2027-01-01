@@ -22,7 +22,7 @@
             autofocus
           />
         </label>
-        <button type="submit" :disabled="pending">{{ pending ? 'Checking' : 'Unlock' }}</button>
+        <button type="submit" :disabled="pending" :aria-busy="pending">Unlock</button>
         <p class="gate-error" role="status">{{ error }}</p>
       </form>
     </div>
@@ -41,17 +41,25 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { ApiError, createSession, deleteSession, getSession, onUnauthorized } from './api.ts'
 import AppHeader from './components/AppHeader.vue'
 import { clearOffline } from './lib/offline.ts'
-import { useTrashNotice } from './lib/store.ts'
+import { clearChanges, sendChanges, useTrashNotice } from './lib/store.ts'
 
 type Gate = 'checking' | 'locked' | 'open'
 
 const { lastTrashed, restoreItem, dismissTrashed } = useTrashNotice()
 
-const gate = ref<Gate>('checking')
+// Signed in here before: open at once on the saved lists while the server
+// (which may be asleep) is asked. If the session has ended, it locks.
+const SIGNED_IN = 'elephant.signedIn'
+const gate = ref<Gate>(localStorage.getItem(SIGNED_IN) ? 'open' : 'checking')
+const openedEarly = gate.value === 'open'
+watch(gate, (next) => {
+  if (next === 'open') localStorage.setItem(SIGNED_IN, '1')
+  else if (next === 'locked') localStorage.removeItem(SIGNED_IN)
+})
 const passphrase = ref('')
 const error = ref('')
 const pending = ref(false)
@@ -59,8 +67,10 @@ const authRequired = ref(false)
 let stopUnauthorized = () => undefined
 
 async function signOut() {
+  await sendChanges()
   await deleteSession().catch(() => undefined)
   await clearOffline()
+  clearChanges()
   gate.value = 'locked'
 }
 provide('session', { authRequired, signOut })
@@ -81,6 +91,10 @@ async function unlock() {
     }
     passphrase.value = ''
     gate.value = 'open'
+    // The library asked before this session existed, and got nothing. Starting
+    // over sends what waited, too.
+    if (openedEarly) window.setTimeout(() => window.location.reload())
+    else void sendChanges()
   } catch (reason) {
     if (reason instanceof ApiError && reason.status === 401) error.value = 'That key did not match.'
     else if (reason instanceof ApiError && reason.status === 429) error.value = 'Too many attempts. Try again in a few minutes.'

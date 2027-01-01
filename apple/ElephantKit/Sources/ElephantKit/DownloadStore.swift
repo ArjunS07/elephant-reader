@@ -35,6 +35,11 @@ public struct DownloadStore: Sendable {
         read(ItemDetail.self, folder(id).appending(path: Self.article))
     }
 
+    /// When the stored copy was requested from the server.
+    public func asked(_ id: String) -> Date {
+        folder(id).appending(path: Self.article).modified
+    }
+
     /// Every downloaded article as a row, in Later's order, for when the
     /// saved list itself is gone.
     public func rows() -> [ItemRow] {
@@ -61,9 +66,11 @@ public struct DownloadStore: Sendable {
 
     /// Replaces a downloaded article's text with a newer copy. Does nothing
     /// for an article that isn't downloaded.
-    public func update(_ detail: ItemDetail) {
+    public func update(_ detail: ItemDetail, asked: Date = .now) {
         guard has(detail.item.id), let data = try? JSONEncoder().encode(detail) else { return }
-        try? data.write(to: folder(detail.item.id).appending(path: Self.article), options: .atomic)
+        var file = folder(detail.item.id).appending(path: Self.article)
+        try? data.write(to: file, options: .atomic)
+        file.modified = asked
     }
 
     public func remove(_ id: String) {
@@ -78,7 +85,7 @@ public struct DownloadStore: Sendable {
     /// serve is left out, and the reader falls back to its address. Losing
     /// the connection throws instead, so the article is tried again whole.
     /// fetch returns a file it hands over, or nil for an image to leave out.
-    public func save(_ detail: ItemDetail, fetch: @escaping @Sendable (URL) async throws -> (file: URL, type: String)?) async throws {
+    public func save(_ detail: ItemDetail, asked: Date = .now, fetch: @escaping @Sendable (URL) async throws -> (file: URL, type: String)?) async throws {
         let files = FileManager.default
         let staging = files.temporaryDirectory.appending(path: "download-\(UUID().uuidString)", directoryHint: .isDirectory)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -99,7 +106,9 @@ public struct DownloadStore: Sendable {
                 for try await case let (raw, image)? in group { manifest[raw] = image }
             }
         }
-        try JSONEncoder().encode(detail).write(to: staging.appending(path: Self.article))
+        var file = staging.appending(path: Self.article)
+        try JSONEncoder().encode(detail).write(to: file)
+        file.modified = asked
         try JSONEncoder().encode(manifest).write(to: staging.appending(path: Self.manifest))
         try Task.checkCancellation()
 
@@ -158,6 +167,16 @@ public struct DownloadStore: Sendable {
     private func read<T: Decodable>(_ type: T.Type, _ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+extension URL {
+    /// A file's modification date. Saved copies of the server's data keep
+    /// when they were requested there, so what changed here since can be
+    /// applied on top (ChangeLog).
+    var modified: Date {
+        get { (try? FileManager.default.attributesOfItem(atPath: path(percentEncoded: false)))?[.modificationDate] as? Date ?? .distantPast }
+        set { try? FileManager.default.setAttributes([.modificationDate: newValue], ofItemAtPath: path(percentEncoded: false)) }
     }
 }
 

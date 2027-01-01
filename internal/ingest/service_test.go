@@ -14,6 +14,9 @@ import (
 )
 
 func TestSyncCapsRetriesAndHash(t *testing.T) {
+	// One clock for every answer, or a feed fetched twice across a second
+	// boundary really has changed.
+	now := time.Now().UTC()
 	var hits atomic.Int32
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := hits.Add(1)
@@ -23,7 +26,7 @@ func TestSyncCapsRetriesAndHash(t *testing.T) {
 				http.Error(w, "busy", http.StatusServiceUnavailable)
 				return
 			}
-			_, _ = w.Write(rssItem("Retried", "https://example.com/retry", "retry-1", time.Now().UTC(), "finally"))
+			_, _ = w.Write(rssItem("Retried", "https://example.com/retry", "retry-1", now, "finally"))
 		case "/always":
 			http.Error(w, "nope", http.StatusBadGateway)
 		case "/change":
@@ -31,10 +34,10 @@ func TestSyncCapsRetriesAndHash(t *testing.T) {
 			if n > 1 {
 				word = "beta"
 			}
-			_, _ = w.Write(rssItem("Changing", "https://example.com/change", "change-1", time.Now().UTC(), word))
+			_, _ = w.Write(rssItem("Changing", "https://example.com/change", "change-1", now, word))
 		default:
 			_, _ = w.Write(rssFeed(30, func(i int) time.Time {
-				return time.Now().UTC().Add(-time.Duration(i) * 24 * time.Hour)
+				return now.Add(-time.Duration(i) * 24 * time.Hour)
 			}))
 		}
 	}))

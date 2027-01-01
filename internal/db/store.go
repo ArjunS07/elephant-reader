@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -706,20 +707,30 @@ ON CONFLICT(item_id) DO UPDATE SET
 }
 
 type StatePatch struct {
-	InLater      *bool
+	InLater *bool
+	// SavedAt and FavoritedAt put back the original times when an undo
+	// returns an item to Later or Favorites, so it lands where it was.
+	// Empty means At.
+	SavedAt      string
 	ReadAtSet    bool
 	ReadAt       *string
 	ProgressSet  bool
 	ReadProgress float64
 	// Favorite sets or clears the favorite. Favoriting again keeps the
 	// original time.
-	Favorite *bool
+	Favorite    *bool
+	FavoritedAt string
 	// Trash moves the item to the trash or restores it. The rest of its
 	// state is kept, so a restored item returns to Later if it was there.
 	// Saving it to Later restores it.
 	Trash *bool
+	// At is when the change was made, which for one made offline is before
+	// it arrives. The zero value means now. See changeClock.
+	At time.Time
 }
 
+// PatchState applies a change to an item's state. A part of the state that
+// was changed again after patch.At, on another device, keeps the newer value.
 func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, error) {
 	var exists string
 	if err := s.SQL.QueryRow(`SELECT id FROM items WHERE id = ?`, id).Scan(&exists); err != nil {
@@ -728,11 +739,15 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 		}
 		return model.UserItemState{}, err
 	}
-	now := Now()
 	err := s.withTx(func(tx *sql.Tx) error {
-		if err := ensureStateTx(tx, id, now); err != nil {
+		if err := ensureStateTx(tx, id, Now()); err != nil {
 			return err
 		}
+		clock, err := newChangeClock(tx, id, patch.At)
+		if err != nil {
+			return err
+		}
+		at := clock.stamp()
 		var inLater int
 		var saved, read, favorited, trashed sql.NullString
 		var progress float64
@@ -740,25 +755,45 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 			Scan(&inLater, &saved, &read, &progress, &favorited, &trashed); err != nil {
 			return err
 		}
+		if clock.stale("shelf") {
+			patch.InLater, patch.ReadAtSet = nil, false
+		}
+		if clock.stale("favorite") {
+			patch.Favorite = nil
+		}
+		if clock.stale("progress") {
+			patch.ProgressSet = false
+		}
+		// Trashed or restored since this change was made: that stands, and
+		// the change applies as it would have before it.
+		trashIsNewer := clock.stale("trash")
+		if trashIsNewer {
+			patch.Trash = nil
+		}
 		// A trashed item is frozen (shelf.Apply): only restoring it, or
 		// saving it to Later, which restores it, changes it. Reading
 		// position still saves.
 		restores := (patch.Trash != nil && !*patch.Trash) || (patch.InLater != nil && *patch.InLater)
-		if trashed.Valid && !restores {
+		if trashed.Valid && !restores && !trashIsNewer {
 			patch.InLater, patch.Favorite, patch.ReadAtSet = nil, nil, false
 		}
+		var changed []string
 		if patch.Favorite != nil {
+			changed = append(changed, "favorite")
 			if !*patch.Favorite {
 				favorited = sql.NullString{}
 			} else if !favorited.Valid {
-				favorited = sql.NullString{String: now, Valid: true}
+				favorited = sql.NullString{String: cmp.Or(patch.FavoritedAt, at), Valid: true}
 			}
+		}
+		if patch.InLater != nil || patch.ReadAtSet {
+			changed = append(changed, "shelf")
 		}
 		if patch.InLater != nil {
 			if *patch.InLater {
 				inLater = 1
 				if !saved.Valid {
-					saved = sql.NullString{String: now, Valid: true}
+					saved = sql.NullString{String: cmp.Or(patch.SavedAt, at), Valid: true}
 				}
 			} else {
 				inLater = 0
@@ -768,25 +803,31 @@ func (s *Store) PatchState(id string, patch StatePatch) (model.UserItemState, er
 		if patch.ReadAtSet {
 			read = nullablePtr(patch.ReadAt)
 		}
-		if patch.InLater != nil && *patch.InLater {
+		if patch.InLater != nil && *patch.InLater && trashed.Valid && !trashIsNewer {
 			trashed = sql.NullString{}
+			changed = append(changed, "trash")
 		}
 		if patch.Trash != nil {
+			changed = append(changed, "trash")
 			if !*patch.Trash {
 				trashed = sql.NullString{}
 			} else if !trashed.Valid {
-				trashed = sql.NullString{String: now, Valid: true}
+				trashed = sql.NullString{String: at, Valid: true}
 			}
 		}
 		laterWins := patch.InLater != nil && *patch.InLater && !(patch.ReadAtSet && patch.ReadAt != nil && *patch.ReadAt != "")
 		settleShelf(&inLater, &saved, &read, laterWins)
 		if patch.ProgressSet {
+			changed = append(changed, "progress")
 			progress = clampProgress(patch.ReadProgress)
 		}
-		_, err := tx.Exec(`
+		if err := clock.record(tx, id, changed); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`
 UPDATE user_item_state SET in_later = ?, saved_at = ?, read_at = ?, read_progress = ?, favorited_at = ?, trashed_at = ?, updated_at = ?
 WHERE item_id = ?
-`, inLater, saved, read, progress, favorited, trashed, now, id)
+`, inLater, saved, read, progress, favorited, trashed, Now(), id)
 		return err
 	})
 	if err != nil {
@@ -835,15 +876,19 @@ FROM highlights WHERE item_id = ? ORDER BY created_at, id
 	return out, rows.Err()
 }
 
+// AddHighlight stores a highlight. Adding the same one again (a client
+// retrying after it lost the answer) changes nothing.
 func (s *Store) AddHighlight(h model.Highlight) (model.Highlight, error) {
 	now := Now()
 	if h.Color == "" {
 		h.Color = "amber"
 	}
+	// Dated when it was made, so edits made after it are newer than it even
+	// if they were all made offline and arrive together.
 	if h.CreatedAt == "" {
 		h.CreatedAt = now
 	}
-	h.UpdatedAt = now
+	h.UpdatedAt = h.CreatedAt
 	err := s.withTx(func(tx *sql.Tx) error {
 		var item string
 		if err := tx.QueryRow(`SELECT id FROM items WHERE id = ?`, h.ItemID).Scan(&item); err != nil {
@@ -855,6 +900,7 @@ func (s *Store) AddHighlight(h model.Highlight) (model.Highlight, error) {
 		if _, err := tx.Exec(`
 INSERT INTO highlights (id, item_id, quote, prefix, suffix, note, color, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO NOTHING
 `, h.ID, h.ItemID, h.Quote, h.Prefix, h.Suffix, h.Note, h.Color, h.CreatedAt, h.UpdatedAt); err != nil {
 			return err
 		}
@@ -877,15 +923,22 @@ SELECT id, item_id, quote, prefix, suffix, note, color, created_at, updated_at F
 	return h, err
 }
 
-func (s *Store) PatchHighlight(id string, note, color *string) (model.Highlight, error) {
-	now := Now()
+// PatchHighlight edits a highlight. at is when the edit was made (zero for
+// now); one older than the highlight's newest edit changes nothing.
+func (s *Store) PatchHighlight(id string, note, color *string, at time.Time) (model.Highlight, error) {
+	at = changeTime(at)
+	now := at.Format(time.RFC3339Nano)
 	var itemID string
 	err := s.withTx(func(tx *sql.Tx) error {
-		if err := tx.QueryRow(`SELECT item_id FROM highlights WHERE id = ?`, id).Scan(&itemID); err != nil {
+		var updated string
+		if err := tx.QueryRow(`SELECT item_id, updated_at FROM highlights WHERE id = ?`, id).Scan(&itemID, &updated); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrNotFound
 			}
 			return err
+		}
+		if superseded(at, updated) {
+			return nil
 		}
 		if note != nil {
 			if _, err := tx.Exec(`UPDATE highlights SET note = ?, updated_at = ? WHERE id = ?`, *note, now, id); err != nil {
@@ -933,8 +986,14 @@ FROM user_preferences WHERE id = 1
 	return p, err
 }
 
-func (s *Store) SavePreferences(p model.Preferences) (model.Preferences, error) {
-	p.UpdatedAt = Now()
+// SavePreferences stores preferences changed at a time (zero for now),
+// unless they were changed again since.
+func (s *Store) SavePreferences(p model.Preferences, at time.Time) (model.Preferences, error) {
+	at = changeTime(at)
+	if current, err := s.GetPreferences(); err != nil || superseded(at, current.UpdatedAt) {
+		return current, err
+	}
+	p.UpdatedAt = at.Format(time.RFC3339Nano)
 	_, err := s.SQL.Exec(`
 UPDATE user_preferences SET
   theme = ?, font_family = ?, font_size = ?, line_height = ?, column_width = ?, align = ?, letter_spacing = ?, updated_at = ?

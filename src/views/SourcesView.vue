@@ -10,7 +10,7 @@
           <a class="button secondary" href="/v1/sources/export?format=json" download @click="exporting = false">JSON</a>
         </template>
         <button v-else type="button" class="button secondary" title="Download your sources as OPML or JSON" @click="exporting = true">Export</button>
-        <button type="button" class="button secondary" :disabled="busy === 'all'" @click="runSync()">{{ busy === 'all' ? 'Syncing…' : 'Sync all' }}</button>
+        <button type="button" class="button secondary" :disabled="busy === 'all'" :aria-busy="busy === 'all'" @click="runSync()">Sync all</button>
         <input ref="fileInput" type="file" hidden accept=".csv,.opml,.xml,text/csv,text/xml,application/xml" @change="onFile" />
       </div>
     </header>
@@ -40,7 +40,6 @@
       </label>
     </div>
 
-    <p v-if="!ready && !sources.length" class="status-line">Loading…</p>
     <p v-if="error" class="status-line error">{{ error }}</p>
     <p v-if="notice" class="status-line success">{{ notice }}</p>
     <div class="source-list">
@@ -60,12 +59,13 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="mark.path" /></svg>
             </button>
             <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Pause' : 'Resume' }}</button>
-            <button type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
+            <button type="button" :disabled="busy === source.id" :aria-busy="busy === source.id" @click="runSync(source.id)">Sync</button>
             <button type="button" class="danger-link" @click="pendingDelete = source.id">Delete</button>
           </template>
         </div>
       </article>
     </div>
+    <ListStatus :status="status" :error="sourcesError" :symbol="query.trim() ? 'search' : 'sources'" @retry="retry" />
   </main>
 </template>
 
@@ -74,6 +74,8 @@ import { computed, ref } from 'vue'
 import { createSource, deleteSource, importSources, syncAllAndWait, syncSource } from '../api.ts'
 import { hostname, relativeTime } from '../lib/format.ts'
 import { FORMAT_LABELS, sourceInFormat, sourceTabNames } from '../lib/folders.ts'
+import ListStatus from '../components/ListStatus.vue'
+import type { ListStatus as Status } from '../lib/loaded.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { Source } from '../types.ts'
 
@@ -87,7 +89,7 @@ const addTypes = ([
   { sourceType: 'snapshot', openMode: 'external' },
 ] as const).map((entry) => ({ ...entry, id: FORMAT_LABELS[entry.sourceType], folder: FORMAT_LABELS[entry.sourceType] }))
 
-const { sources, ready, reloadSources, toggleSource, rankSource } = useLibrary()
+const { sources, ready, sourcesError, reloadSources, toggleSource, rankSource } = useLibrary()
 const tab = ref('All')
 const query = ref('')
 const adding = ref(false)
@@ -117,6 +119,25 @@ const visibleSources = computed(() => {
   const needle = query.value.trim().toLowerCase()
   return sources.value.filter((source) => sourceInFormat(source, activeTab.value) && (!needle || [source.name, source.feedUrl, source.emailAlias].join(' ').toLowerCase().includes(needle)))
 })
+
+const status = computed<Status>(() => {
+  if (visibleSources.value.length) return 'rows'
+  if (sources.value.length) return 'empty'
+  if (sourcesError.value) return 'failed'
+  return ready.value ? 'empty' : 'loading'
+})
+
+async function retry() {
+  ready.value = false
+  sourcesError.value = ''
+  try {
+    await reloadSources()
+  } catch (reason) {
+    sourcesError.value = reason instanceof Error ? reason.message : 'Could not load sources'
+  } finally {
+    ready.value = true
+  }
+}
 
 function youtubeFeed(value: string) {
   try {
@@ -153,6 +174,7 @@ async function save() {
 
 async function runSync(id?: string) {
   busy.value = id ?? 'all'
+  notice.value = ''
   error.value = ''
   try {
     if (id) {
@@ -160,10 +182,8 @@ async function runSync(id?: string) {
       notice.value = `Synced ${result.synced}; ${result.itemsAdded} new, ${result.notModified} unchanged, ${result.failed} failed.`
     } else {
       // Sync all runs in the background on the server; follow it to the end.
-      const status = await syncAllAndWait((progress) => {
-        notice.value = `Syncing ${progress.completed + progress.failed} of ${progress.total} sources…`
-      })
-      notice.value = `Synced ${status.completed} of ${status.total} sources${status.failed ? `; ${status.failed} failed` : ''}.`
+      const result = await syncAllAndWait()
+      notice.value = `Synced ${result.completed} of ${result.total} sources${result.failed ? `; ${result.failed} failed` : ''}.`
     }
     await reloadSources()
   } catch (reason) {

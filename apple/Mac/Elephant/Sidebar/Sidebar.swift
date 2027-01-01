@@ -47,7 +47,7 @@ struct Sidebar: View {
 
     /// Rows dragged from the list onto Later, Read, Favorites or Trash.
     private func drop(_ ids: [String], on item: SidebarItem) {
-        let rows = navigator.rows.filter { ids.contains($0.id) }
+        let rows = navigator.rows(Set(ids))
         let undo = NSApp.keyWindow?.undoManager
         for row in rows {
             switch item {
@@ -71,7 +71,7 @@ private struct SyncFooter: View {
                 ProgressView(value: Double(sync.completed), total: Double(max(sync.total, 1)))
                     .progressViewStyle(.circular)
                     .controlSize(.small)
-                Text("Syncing \(sync.completed) of \(sync.total)")
+                    .help("\(sync.completed) of \(sync.total)")
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(updatedText(now: context.date))

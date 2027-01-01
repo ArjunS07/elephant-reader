@@ -1,5 +1,6 @@
 import AppKit
 import ElephantKit
+import ElephantUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -99,6 +100,12 @@ struct SourcesView: View {
             Button("Delete", role: .destructive) {
                 for source in confirmDelete { delete(source) }
                 confirmDelete = []
+            }
+        }
+        .overlay {
+            ListStatusView(rows.isEmpty && !library.sources.isEmpty ? .empty : library.catalog.status,
+                           symbol: filter.isEmpty ? SidebarItem.sources.systemImage : "magnifyingglass") {
+                Task { await library.reloadSources() }
             }
         }
         .overlay(alignment: .bottom) {

@@ -5,22 +5,22 @@ import SwiftUI
 import UIKit
 
 /// Shared reading state, like src/lib/store.ts. Lists keep the rows they
-/// fetched; this holds the newest state for each item so a change made in one
-/// tab (or the reader) shows everywhere at once. Changes are optimistic and
-/// roll back if the server refuses them.
+/// fetched; `changes` holds the newest state of each item, so a change made in
+/// one tab (or the reader) shows everywhere at once, and sends it to the
+/// server now or when there is a connection.
 @MainActor
 @Observable
 final class Library {
-    private(set) var states: [String: ItemState] = [:]
-    private var pending: Set<String> = []
-    var preferences: Preferences = {
-        var prefs = Preferences.standard
-        if let theme = AccountStore.defaults.string(forKey: "theme") { prefs.theme = theme }
-        return prefs
-    }()
-    var sources: [Source] = []
-    /// Inbox first, then the user's folders in their order.
-    var folders: [Folder] = []
+    let changes = Changes()
+    /// As last seen here, so the app opens in them without a connection.
+    var preferences = AccountStore.defaults.data(forKey: "preferences")
+        .flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? .standard
+    let catalog = Catalog()
+    var sources: [Source] {
+        get { catalog.sources }
+        set { catalog.sources = newValue }
+    }
+    var folders: [Folder] { catalog.folders }
     var lastError: String?
     /// The item trashed last, for the Undo bar.
     var lastTrashed: TrashedNotice?
@@ -33,7 +33,12 @@ final class Library {
     var signedIn = AccountStore.isConfigured
     let downloads = Downloads()
 
-    init() { downloads.host = self }
+    init() {
+        downloads.host = self
+        changes.refused = { [weak self] in self?.report($0) }
+        // Finish an article, lock the phone: iOS gives it time to send.
+        changes.holdAwake = Self.holdAwake
+    }
 
     /// Whether the device is in dark mode, for the "auto" theme. RootView
     /// refreshes it whenever the app becomes active (Control Center's dark
@@ -50,10 +55,14 @@ final class Library {
         let client = APIClient(server: server, token: token)
         let status = try await client.checkConnection()
         if status.authRequired && !status.authenticated { throw APIError.unauthorized }
+        // Changes that waited while signed out belong to the server they
+        // were made on.
+        if server != AccountStore.server { changes.clear() }
         AccountStore.server = server
         AccountStore.token = token
         signedIn = true
-        await refreshPreferences()
+        // The signed-in screen asks for everything else as it appears.
+        changes.flush()
         await downloads.refresh()
     }
 
@@ -61,82 +70,51 @@ final class Library {
         AccountStore.token = nil
         ResponseCache.clear()
         downloads.clear()
-        states = [:]
+        changes.clear()
+        catalog.clear()
         lastTrashed = nil
         signedIn = false
     }
 
     func refreshPreferences() async {
         guard let client else { return }
-        if let prefs = try? await client.preferences() { apply(prefs) }
-        async let sourceList = try? client.sources()
-        async let folderList = try? client.folders()
-        if let list = await sourceList { sources = list }
-        if let list = await folderList { folders = list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) } }
+        let asked = Date.now
+        if let prefs = try? await client.preferences() { apply(changes.preferences(prefs, asked: asked)) }
+        // Sources says so itself if this fails.
+        try? await catalog.refresh(client)
     }
 
-    func setPreference(_ key: String, _ value: JSONValue) async {
-        guard let client else { return }
-        if let prefs = try? await client.patchPreferences([key: value]) { apply(prefs) }
+    func setPreference(_ key: String, _ value: JSONValue) {
+        apply(preferences.applying([key: value]))
+        changes.setPreferences([key: value])
     }
 
     private func apply(_ prefs: Preferences) {
         preferences = prefs
+        if let data = try? JSONEncoder().encode(prefs) { AccountStore.defaults.set(data, forKey: "preferences") }
         // The share extension opens in the same palette.
         AccountStore.defaults.set(prefs.theme, forKey: "theme")
     }
 
     // MARK: State
 
-    func state(for row: ItemRow) -> ItemState { states[row.id] ?? row.state }
-    func state(id: String, fallback: ItemState) -> ItemState { states[id] ?? fallback }
-
-    /// Takes server state from a fresh list, except for items with a change
-    /// still in flight.
-    func remember(_ rows: [ItemRow]) {
-        for row in rows where !pending.contains(row.id) { states[row.id] = row.state }
-    }
-
-    func remember(id: String, state: ItemState) {
-        if !pending.contains(id) { states[id] = state }
-    }
-
-    /// quiet: a failure reverts without a message. Reading position saves
-    /// several times per article; offline, each would show an error.
-    private func update(_ id: String, from fallback: ItemState, quiet: Bool = false, _ change: (inout ItemState) -> Void, patch: APIClient.StatePatch) {
-        let previous = states[id] ?? fallback
-        var next = previous
-        change(&next)
-        withAnimation(.snappy(duration: 0.2)) { states[id] = next }
-        pending.insert(id)
-        Task {
-            defer { pending.remove(id) }
-            do {
-                guard let client else { throw APIError.unauthorized }
-                states[id] = try await client.patchState(id, patch)
-            } catch {
-                states[id] = previous
-                if !quiet { report(error) }
-            }
-        }
-    }
-
-    private static func now() -> String { ISO8601DateFormatter().string(from: .now) }
+    func state(for row: ItemRow) -> ItemState { changes.states[row.id] ?? row.state }
+    func state(id: String, fallback: ItemState) -> ItemState { changes.states[id] ?? fallback }
 
     /// Every state change goes through here, so no surface can offer or
     /// perform an action the item doesn't take (a trashed item only
     /// restores). Shelf defines what each action does.
     @discardableResult
     func perform(_ id: String, _ action: Shelf.Action, from fallback: ItemState, title: String = "") -> Bool {
-        let current = states[id] ?? fallback
-        guard Shelf.can(current, action) else { return false }
-        let at = Self.now()
-        update(id, from: fallback, { $0 = Shelf.next($0, action, now: at) }, patch: Shelf.patch(action, now: at))
+        guard Shelf.can(state(id: id, fallback: fallback), action) else { return false }
+        _ = withAnimation(.snappy(duration: 0.2)) {
+            changes.change(id, Shelf.patch(action, now: Formatting.timestamp()), from: fallback)
+        }
         switch action {
         case .trash: lastTrashed = TrashedNotice(id: id, title: title, fallback: fallback)
         case .restore:
             if lastTrashed?.id == id { lastTrashed = nil }
-            if Shelf.next(current, action, now: at).inLater { downloads.saved(id) }
+            if state(id: id, fallback: fallback).inLater { downloads.saved(id) }
         case .later: downloads.saved(id)
         default: break
         }
@@ -154,39 +132,28 @@ final class Library {
     func trash(_ id: String, title: String, from fallback: ItemState) { perform(id, .trash, from: fallback, title: title) }
 
     func toggleFavorite(_ id: String, from fallback: ItemState) {
-        if let action = Shelf.toggle(states[id] ?? fallback, .favorite, .unfavorite) { perform(id, action, from: fallback) }
+        if let action = Shelf.toggle(state(id: id, fallback: fallback), .favorite, .unfavorite) { perform(id, action, from: fallback) }
     }
 
-    /// Saves the reading position on the server while an article is being
-    /// read, without touching the shared state. Every list and toolbar on
-    /// screen watches that state (on iPad, all three columns at once), so
-    /// writing to it mid-scroll rebuilt them all and made scrolling stutter.
-    /// The lists catch up when the reader closes (setProgress).
-    func saveProgressQuietly(_ id: String, _ value: Double) {
-        guard let client, !pending.contains(id) else { return }
-        let progress = min(1, max(0, value))
-        Task { _ = try? await client.patchState(id, .init(readProgress: progress)) }
-    }
+    func report(_ error: Error) { report(error, quietly: false) }
 
-    func setProgress(_ id: String, _ value: Double, from fallback: ItemState) {
-        let progress = min(1, max(0, value))
-        guard abs((states[id] ?? fallback).readProgress - progress) >= 0.004 else { return }
-        update(id, from: fallback, quiet: true, { $0.readProgress = progress }, patch: .init(readProgress: progress))
-    }
-
-    func report(_ error: Error) {
+    /// quietly: nobody asked for what failed, or the list on screen says it
+    /// itself, where its rows would be.
+    func report(_ error: Error, quietly: Bool) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }
-        lastError = error.localizedDescription
+        if !quietly { lastError = error.localizedDescription }
     }
 }
 
 extension Library: DownloadsHost {
-    func inLater(_ id: String) -> Bool? { states[id]?.inLater }
-    func isPending(_ id: String) -> Bool { pending.contains(id) }
+    func inLater(_ id: String) -> Bool? { changes.states[id]?.inLater }
+    func movedHere(_ id: String, since asked: Date) -> Bool { changes.movedHere(id, since: asked) }
+    func remember(_ rows: [ItemRow], asked: Date) { changes.remember(rows, asked: asked) }
+    func holdAwake(_ expired: @escaping @MainActor () -> Void) -> @MainActor () -> Void { Self.holdAwake(expired) }
 
     /// Save something, lock the phone: iOS gives it time to finish.
-    func holdAwake(_ expired: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+    static func holdAwake(_ expired: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
         let task = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(expired) }
         return { UIApplication.shared.endBackgroundTask(task) }
     }

@@ -37,7 +37,6 @@
       </div>
     </li>
   </ul>
-  <p v-else-if="!loading" class="empty-state">Empty</p>
 </template>
 
 <script setup lang="ts">
@@ -55,9 +54,8 @@ const props = withDefaults(defineProps<{
   list: ListId
   // The feed narrowed to one source: every row has it, so rows drop it.
   oneSource?: boolean
-  loading?: boolean
   showProgress?: boolean
-}>(), { oneSource: false, loading: false, showProgress: false })
+}>(), { oneSource: false, showProgress: false })
 const router = useRouter()
 const { perform, trashItem, setNav } = useLibrary()
 const activeId = ref<string | null>(null)

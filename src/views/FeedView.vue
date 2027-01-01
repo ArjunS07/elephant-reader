@@ -13,7 +13,7 @@
       </div>
       <DayNav
         v-if="data?.day"
-        :day="data.day"
+        :day="value?.day ?? (day || data.latest || data.day)"
         :earliest="data.earliest || data.day"
         :latest="data.latest || data.day"
         :counts="data.counts"
@@ -22,7 +22,7 @@
         @day="goDay"
       />
       <div class="feed-tools">
-        <span v-if="updated" class="feed-updated" :title="newestFetch ?? ''">{{ refreshing ? 'Refreshing…' : `Updated ${updated}` }}</span>
+        <span v-if="updated" class="feed-updated" :title="newestFetch ?? ''">Updated {{ updated }}</span>
         <button
           type="button"
           class="order-toggle"
@@ -33,43 +33,31 @@
           <svg v-if="order === 'mixed'" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h3.2c1.4 0 2.2.6 3 1.8l1.6 2.4c.8 1.2 1.6 1.8 3 1.8h2.2M3.5 14h3.2c1.4 0 2.2-.6 3-1.8M11.8 7.8c.8-1.2 1.6-1.8 3-1.8h1.7M14.5 4l2 2-2 2M14.5 12l2 2-2 2" /></svg>
           <svg v-else viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 9h9M4 13h6M15 11v6M13 15l2 2 2-2" /></svg>
         </button>
-        <button type="button" :disabled="refreshing" @click="refresh">Refresh</button>
+        <button type="button" :disabled="refreshing" :aria-busy="refreshing" @click="refresh">Refresh</button>
       </div>
     </div>
-    <p v-if="loading && !data" class="status-line">Loading…</p>
-    <div v-else-if="error && !data" class="error-state">
-      <p>{{ error }}</p>
-      <button type="button" class="button secondary" @click="load">Try again</button>
-    </div>
-    <ItemList
-      v-if="data"
-      :rows="rows"
-      list="feed"
-      :one-source="!!sourceId"
-      :loading="loading"
-    />
-    <p v-if="error && data" class="status-line error">Couldn’t refresh: {{ error }}</p>
+    <ItemList v-if="value" :rows="rows" list="feed" :one-source="!!sourceId" />
+    <ListStatus :status="status(!rows.length)" :error="error" @retry="load" />
+    <p v-if="refreshError" class="status-line error">{{ refreshError }}</p>
   </main>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { feed, markSeen, syncAllAndWait, type FeedOrder } from '../api.ts'
+import { feed, feedRequest, markSeen, syncAllAndWait, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
+import ListStatus from '../components/ListStatus.vue'
+import { askedAt } from '../lib/asked.ts'
+import { useLoaded } from '../lib/loaded.ts'
 import { isDayKey, relativeTime } from '../lib/format.ts'
-import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, reloadSources } = useLibrary()
-const data = ref<FeedResponse | null>(null)
-const loading = ref(true)
-const error = ref('')
-let requestId = 0
+const { sources, folders, lastFolder, feedCache, rowsIn, rememberFeed, reloadSources } = useLibrary()
 // Mixed spreads topics and sources through the day; Newest is plain time
 // order. The choice is per browser.
 const ORDER_KEY = 'elephant.feedOrder'
@@ -94,10 +82,17 @@ function feedKey(dayKey: string, folder: string, source: string) {
   return JSON.stringify({ day: dayKey, folder, source, order: order.value })
 }
 const cacheKey = computed(() => feedKey(day.value, folderId.value, sourceId.value))
-const rows = computed(() => (data.value?.items ?? [])
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList('feed', row.state)))
+const { held, value, error, status, load: loadPage } = useLoaded<FeedResponse>({
+  key: () => cacheKey.value,
+  request: () => feedRequest({ day: day.value || undefined, folder: folderId.value, sourceId: sourceId.value || undefined, order: order.value }),
+  cache: feedCache,
+  take: (next, key) => rememberFeed(key, next),
+})
+// The day bar keeps the last page's days until the next one comes.
+const data = computed(() => held.value?.value ?? null)
+const rows = computed(() => rowsIn('feed', value.value?.items ?? []))
 const refreshing = ref(false)
+const refreshError = ref('')
 const clock = ref(Date.now())
 let clockTimer = 0
 // The newest successful fetch of any source the feed is showing.
@@ -108,32 +103,19 @@ const newestFetch = computed(() => {
 const updated = computed(() => relativeTime(newestFetch.value, clock.value))
 
 async function load() {
-  const id = ++requestId
-  const key = cacheKey.value
-  const cached = feedCache.get(key)
-  if (cached) data.value = cached
-  loading.value = true
-  error.value = ''
-  try {
-    const folder = folderId.value
-    const next = await feed({ day: day.value || undefined, folder, sourceId: sourceId.value || undefined, order: order.value })
-    if (id !== requestId) return
-    data.value = next
-    lastFolder.value = folder
-    rememberStates(next.items.map((row) => [row.item.id, row.state]))
-    feedCache.set(key, next)
-    feedCache.set(feedKey(next.day, folder, sourceId.value), next)
-    if (!sourceId.value) {
-      pinShown(folder, next)
-      prefetchFolders()
-    }
-    // /feed stays a plain URL that always shows the newest day, so a bookmark
-    // or pinned tab never freezes on the day it was saved.
-  } catch (reason) {
-    if (id === requestId) error.value = reason instanceof Error ? reason.message : 'Could not load the feed'
-  } finally {
-    if (id === requestId) loading.value = false
+  const folder = folderId.value
+  const source = sourceId.value
+  const next = await loadPage()
+  if (!next) return
+  lastFolder.value = folder
+  const dated = feedKey(next.day, folder, source)
+  feedCache.set(dated, { value: rememberFeed(dated, next), saved: held.value?.saved })
+  if (!source) {
+    pinShown(folder, next)
+    prefetchFolders()
   }
+  // /feed stays a plain URL that always shows the newest day, so a bookmark
+  // or pinned tab never freezes on the day it was saved.
 }
 
 function setFolder(id: string) {
@@ -166,9 +148,10 @@ function prefetchFolders() {
       const key = feedKey('', entry.id, '')
       if (entry.id === folderId.value || feedCache.has(key)) continue
       try {
+        const asked = Date.now()
         const next = await feed({ folder: entry.id, order: order.value })
-        feedCache.set(key, next)
-        feedCache.set(feedKey(next.day, entry.id, ''), next)
+        const saved = askedAt(next) < asked
+        for (const name of [key, feedKey(next.day, entry.id, '')]) feedCache.set(name, { value: rememberFeed(name, next), saved })
       } catch {
         // A miss only means that folder loads when opened.
       }
@@ -188,12 +171,14 @@ function goDay(nextDay: string) {
 async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
+  refreshError.value = ''
   try {
     await syncAllAndWait()
     await reloadSources()
     await load()
+    if (rows.value.length) refreshError.value = error.value
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : 'Could not refresh'
+    refreshError.value = reason instanceof Error ? reason.message : 'Could not refresh'
   } finally {
     refreshing.value = false
   }
