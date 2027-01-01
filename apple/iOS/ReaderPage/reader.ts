@@ -142,6 +142,34 @@ function markNotes() {
 const blocks = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, figure, img, table, hr'
 let place: Place | null = null
 
+// Turning the device, iOS moves the page on its own, before and after the
+// article reflows, sometimes to the very end. Until that has settled a scroll
+// isn't the reader's: it doesn't move their place or finish the article.
+let lastWidth = window.innerWidth
+let turning = 0
+
+function resized(): boolean {
+  if (window.innerWidth !== lastWidth) {
+    lastWidth = window.innerWidth
+    clearTimeout(turning)
+    turning = window.setTimeout(settle, 600)
+  }
+  return turning !== 0
+}
+
+function settle() {
+  clearTimeout(turning)
+  turning = 0
+  if (!armed) return
+  restore()
+  // Progress is a share of the page height, which reflowing changed.
+  onScroll()
+  remember()
+}
+
+// A finger on the page takes over.
+document.addEventListener('touchstart', () => { if (turning) settle() }, { passive: true })
+
 function remember() {
   if (prose) place = placeAt(prose, blocks, place)
 }
@@ -154,15 +182,10 @@ function restore() {
   lastY = window.scrollY
 }
 
-let lastWidth = window.innerWidth
 new ResizeObserver(() => {
+  resized()
   if (prose) layoutNotes(prose)
   if (armed) restore()
-  if (window.innerWidth !== lastWidth) {
-    lastWidth = window.innerWidth
-    // Progress is a share of the page height, which reflowing changed.
-    onScroll()
-  }
 }).observe(document.getElementById('article')!)
 
 function setHighlights(highlights: Highlight[]) {
@@ -214,6 +237,10 @@ let lastY = window.scrollY
 let lastUp: boolean | null = null
 window.addEventListener('scroll', () => {
   const y = window.scrollY
+  if (resized()) {
+    lastY = y
+    return
+  }
   const delta = y - lastY
   if (Math.abs(delta) < 4) return
   lastY = y
@@ -230,6 +257,7 @@ window.addEventListener('scroll', () => {
   if (scrollTimer) return
   scrollTimer = window.setTimeout(() => {
     scrollTimer = 0
+    if (resized()) return
     onScroll()
     if (armed) remember()
   }, 100)

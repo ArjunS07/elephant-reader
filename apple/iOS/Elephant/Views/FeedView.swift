@@ -17,6 +17,14 @@ struct FeedView: View {
     private var folder: String { feed.folder }
     private var page: FeedPage? { feed.page }
 
+    /// The strip's size, and the margins that keep the page on screen clear
+    /// of the camera in landscape.
+    private struct StripLayout: Equatable {
+        var width: CGFloat
+        var margins: CGFloat
+    }
+    @State private var layout = StripLayout(width: 0, margins: 0)
+
     // In parts: as one expression, the compiler gives up on its type.
     var body: some View {
         strip
@@ -45,23 +53,41 @@ struct FeedView: View {
     /// The days, side by side.
     private var strip: some View {
         @Bindable var feed = feed
-        return ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(feed.days, id: \.self) { day in
-                    dayList(day)
-                        .containerRelativeFrame(.horizontal)
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                // Paging moves by the whole width, margins included, so the
+                // gap between pages makes up for them.
+                LazyHStack(spacing: layout.margins) {
+                    ForEach(feed.days, id: \.self) { day in
+                        dayList(day)
+                            .containerRelativeFrame(.horizontal)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $feed.visible)
+            // The binding moves the strip when the day changes, not when the
+            // strip is new or a new size around the same day.
+            .onAppear { hold(proxy) }
+            .onChange(of: layout) { hold(proxy) }
+            .id(feed.strip)
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $feed.visible)
-        .id(feed.strip)
         .scrollIndicators(.hidden)
         .background(palette.bg)
+        .onGeometryChange(for: StripLayout.self) { proxy in
+            StripLayout(width: proxy.size.width, margins: proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
+        } action: { layout = $0 }
         // Folders stay put under the title, outside the pages.
         .safeAreaInset(edge: .top, spacing: 0) { folderChips }
         .overlay { placeholder }
+    }
+
+    /// Puts the strip on the day in the title, now and once it's laid out.
+    private func hold(_ proxy: ScrollViewProxy) {
+        guard let day = feed.visible else { return }
+        proxy.scrollTo(day, anchor: .leading)
+        Task { if feed.visible == day { proxy.scrollTo(day, anchor: .leading) } }
     }
 
     @ViewBuilder private var folderChips: some View {
