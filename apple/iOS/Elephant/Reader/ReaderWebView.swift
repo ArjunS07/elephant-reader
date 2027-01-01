@@ -94,6 +94,8 @@ struct ReaderWebView: UIViewRepresentable {
         var pending: ReaderPayload?
         private var rendered: ReaderPayload?
         private var ready = false
+        /// Where the reader is now, for putting the article back.
+        private var progress: Double?
 
         init(onEvent: @escaping (ReaderEvent) -> Void) {
             self.onEvent = onEvent
@@ -118,6 +120,7 @@ struct ReaderWebView: UIViewRepresentable {
         }
 
         private func render(_ payload: ReaderPayload) {
+            if rendered?.item.id != payload.item.id { progress = nil }
             rendered = payload
             call("render", payload) { [weak self] in
                 guard let view = self?.webView, view.alpha < 1 else { return }
@@ -130,10 +133,28 @@ struct ReaderWebView: UIViewRepresentable {
             webView?.evaluateJavaScript("window.elephant.\(function)(\(json))") { _, _ in done?() }
         }
 
+        // iOS can end the page's process while the app is in the background.
+        // WebKit then reloads reader.html by itself once the view is visible
+        // (as long as webViewWebContentProcessDidTerminate isn't implemented),
+        // but that page is empty until the article is rendered into it again.
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            webView.alpha = 0
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             ready = true
-            if let pending { update(pending) }
-            pending = nil
+            if let pending {
+                self.pending = nil
+                update(pending)
+            } else if var payload = rendered {
+                // Back to where you were, not to the highlight it opened at.
+                // The page opens anything past 0.98 at the top, so stop short.
+                if let progress { payload.state.readProgress = min(progress, 0.979) }
+                let reveal = payload.reveal
+                payload.reveal = nil
+                render(payload)
+                rendered?.reveal = reveal
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
@@ -152,7 +173,10 @@ struct ReaderWebView: UIViewRepresentable {
             guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             switch type {
             case "progress":
-                if let value = (body["value"] as? NSNumber)?.doubleValue { onEvent(.progress(value)) }
+                if let value = (body["value"] as? NSNumber)?.doubleValue {
+                    progress = value
+                    onEvent(.progress(value))
+                }
             case "finished":
                 onEvent(.finished)
             case "highlight":
