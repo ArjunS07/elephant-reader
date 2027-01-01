@@ -1,14 +1,14 @@
 import Foundation
 
 /// A place in a list: the rows at the top of the screen and how far each sits
-/// below the edge. Rows rather than a distance, so it still means the same
+/// below the list's top edge. Rows rather than a distance, so it still means the same
 /// place after the list refreshes, the text size changes or the app restarts;
 /// several of them, so it survives the top one leaving the list.
 public struct ScrollAnchor: Codable, Hashable, Sendable {
     public struct Row: Codable, Hashable, Sendable {
         public var id: String
-        /// Points from the top of the visible area; negative when the row
-        /// starts above it.
+        /// Points from the top of the list's frame, including what bars
+        /// cover: they come and go around an article, the frame doesn't.
         public var top: Double
 
         public init(id: String, top: Double) {
