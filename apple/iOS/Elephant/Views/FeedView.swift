@@ -17,10 +17,35 @@ struct FeedView: View {
     private var folder: String { feed.folder }
     private var page: FeedPage? { feed.page }
 
+    // In parts: as one expression, the compiler gives up on its type.
     var body: some View {
+        strip
+            // The day on screen, even before its page arrives, and nothing
+            // before the first: a placeholder word would flash and be replaced.
+            .navigationTitle(feed.visible.map(Formatting.dayHeading) ?? "")
+            // Inline: a large title collapsing over the folder chips (which sit
+            // outside the list) slid across the bar's own text.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbar }
+            .onAppear { feed.recenter() }
+            // First load, and again for each folder, staying on the same day.
+            .task(id: "\(folder)|\(feed.order.rawValue)") { await feed.start() }
+            .onChange(of: feed.visible) { _, day in
+                guard let day else { return }
+                Task { await feed.settle(on: day) }
+            }
+            // A folder deleted since.
+            .onChange(of: library.folders, initial: true) { _, folders in
+                if !folders.isEmpty, !folders.contains(where: { $0.id == folder }) { router.place.feedFolder = Folder.inboxID }
+            }
+            .sensoryFeedback(.selection, trigger: feed.visible) { old, new in old != nil && new != nil }
+            .accessibilityAction(named: "Previous Day") { step(older: true) }
+            .accessibilityAction(named: "Next Day") { step(older: false) }
+    }
+
+    private var strip: some View {
         @Bindable var feed = feed
-        @Bindable var router = router
-        ScrollView(.horizontal) {
+        return ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(feed.days, id: \.self) { day in
                     dayList(day)
@@ -34,45 +59,30 @@ struct FeedView: View {
         .scrollIndicators(.hidden)
         .background(palette.bg)
         // Folders stay put under the title, outside the pages.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !feed.days.isEmpty, library.folders.count > 1 {
-                VStack(spacing: 0) {
-                    FilterChips(options: library.folders.map { ($0.id, $0.name) }, selection: $router.place.feedFolder)
-                    Rectangle().fill(palette.border).frame(height: 0.5)
-                }
-                .background(palette.bg)
+        .safeAreaInset(edge: .top, spacing: 0) { folderChips }
+        .overlay { placeholder }
+    }
+
+    @ViewBuilder private var folderChips: some View {
+        @Bindable var router = router
+        if !feed.days.isEmpty, library.folders.count > 1 {
+            VStack(spacing: 0) {
+                FilterChips(options: library.folders.map { ($0.id, $0.name) }, selection: $router.place.feedFolder)
+                Rectangle().fill(palette.border).frame(height: 0.5)
+            }
+            .background(palette.bg)
+        }
+    }
+
+    /// Before the first page: a spinner, or why there is none.
+    @ViewBuilder private var placeholder: some View {
+        if feed.days.isEmpty {
+            if let error = feed.error {
+                emptyRow(error, action: "Try Again") { Task { await feed.start(at: nil) } }
+            } else if feed.loading {
+                ProgressView()
             }
         }
-        .overlay {
-            if feed.days.isEmpty {
-                if let error = feed.error {
-                    emptyRow(error, action: "Try Again") { Task { await feed.start(at: nil) } }
-                } else if feed.loading {
-                    ProgressView()
-                }
-            }
-        }
-        // The day on screen, even before its page arrives, and nothing
-        // before the first: a placeholder word would flash and be replaced.
-        .navigationTitle(feed.visible.map(Formatting.dayHeading) ?? "")
-        // Inline: a large title collapsing over the folder chips (which sit
-        // outside the list) slid across the bar's own text.
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
-        .onAppear { feed.recenter() }
-        // First load, and again for each folder, staying on the same day.
-        .task(id: "\(folder)|\(feed.order.rawValue)") { await feed.start() }
-        .onChange(of: feed.visible) { _, day in
-            guard let day else { return }
-            Task { await feed.settle(on: day) }
-        }
-        // A folder deleted since.
-        .onChange(of: library.folders, initial: true) { _, folders in
-            if !folders.isEmpty, !folders.contains(where: { $0.id == folder }) { router.place.feedFolder = Folder.inboxID }
-        }
-        .sensoryFeedback(.selection, trigger: feed.visible) { old, new in old != nil && new != nil }
-        .accessibilityAction(named: "Previous Day") { step(older: true) }
-        .accessibilityAction(named: "Next Day") { step(older: false) }
     }
 
     /// One day's list, or a spinner while it loads.
