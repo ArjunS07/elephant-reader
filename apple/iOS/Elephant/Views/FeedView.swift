@@ -17,9 +17,19 @@ struct FeedView: View {
     private var folder: String { feed.folder }
     private var page: FeedPage? { feed.page }
 
-    // In parts: as one expression, the compiler gives up on its type.
     var body: some View {
         strip
+            // Folders stay put under the title, outside the pages.
+            .safeAreaInset(edge: .top, spacing: 0) { folderChips }
+            .overlay {
+                if feed.days.isEmpty {
+                    if let error = feed.error {
+                        emptyRow(error, action: "Try Again") { Task { await feed.start(at: nil) } }
+                    } else if feed.loading {
+                        ProgressView()
+                    }
+                }
+            }
             // The day on screen, even before its page arrives, and nothing
             // before the first: a placeholder word would flash and be replaced.
             .navigationTitle(feed.visible.map(Formatting.dayHeading) ?? "")
@@ -43,6 +53,7 @@ struct FeedView: View {
             .accessibilityAction(named: "Next Day") { step(older: false) }
     }
 
+    /// The days, side by side.
     private var strip: some View {
         @Bindable var feed = feed
         return ScrollView(.horizontal) {
@@ -58,9 +69,6 @@ struct FeedView: View {
         .scrollPosition(id: $feed.visible)
         .scrollIndicators(.hidden)
         .background(palette.bg)
-        // Folders stay put under the title, outside the pages.
-        .safeAreaInset(edge: .top, spacing: 0) { folderChips }
-        .overlay { placeholder }
     }
 
     @ViewBuilder private var folderChips: some View {
@@ -71,17 +79,6 @@ struct FeedView: View {
                 Rectangle().fill(palette.border).frame(height: 0.5)
             }
             .background(palette.bg)
-        }
-    }
-
-    /// Before the first page: a spinner, or why there is none.
-    @ViewBuilder private var placeholder: some View {
-        if feed.days.isEmpty {
-            if let error = feed.error {
-                emptyRow(error, action: "Try Again") { Task { await feed.start(at: nil) } }
-            } else if feed.loading {
-                ProgressView()
-            }
         }
     }
 

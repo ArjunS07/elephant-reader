@@ -43,7 +43,7 @@ YouTube Takeout CSV rows become Video sources. Overcast OPML rows become podcast
 
 ## Reading offline and fonts
 
-The reading fonts are served from `public/fonts` (the server's CSP allows no third-party styles or fonts). `node scripts/fetch-fonts.mjs` downloads fresh copies from Google Fonts. In production a service worker (`public/sw.js`) keeps the app shell, the fonts, and every article you open readable offline, and the Later queue's articles download in the background when the browser is idle. Signing out clears them.
+The reading fonts are served from `public/fonts` (the server's CSP allows no third-party styles or fonts). `node scripts/fetch-fonts.mjs` downloads fresh copies from Google Fonts. In production a service worker (`public/sw.js`) keeps the app shell, the fonts, and every article you open readable offline, and the Later queue's articles download in the background when the browser is idle. Signing out clears them. Finishing an article, your place in it, highlights and everything else you do offline is kept in the browser and sent when the connection returns (`src/lib/changes.ts`; see Changes in `docs/library-model.md`).
 
 ## Deploy on Fly.io
 

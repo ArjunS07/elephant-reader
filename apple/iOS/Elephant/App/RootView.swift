@@ -269,6 +269,8 @@ extension View {
     func readerDestination() -> some View {
         navigationDestination(for: ReaderRoute.self) { route in
             ReaderScreen(route: route)
+                // A link can replace the article a launch reopened.
+                .id(route.id)
                 .background { TabBarHidden().frame(width: 0, height: 0) }
         }
     }
