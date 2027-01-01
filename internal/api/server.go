@@ -22,15 +22,17 @@ import (
 )
 
 type Server struct {
-	Store      *db.Store
-	Ingest     *ingest.Service
-	Token      string
-	Passphrase string
-	CORSOrigin string
-	EmbedModel string
-	macKey     []byte
-	limiter    *rateLimiter
-	tasteState tasteCache
+	Store        *db.Store
+	Ingest       *ingest.Service
+	Token        string
+	Passphrase   string
+	InboundToken string
+	Inbox        string
+	CORSOrigin   string
+	EmbedModel   string
+	macKey       []byte
+	limiter      *rateLimiter
+	tasteState   tasteCache
 }
 
 // Options configures API authentication and the feed client.
@@ -40,6 +42,11 @@ type Options struct {
 	Token      string
 	Passphrase string
 	CORSOrigin string
+	// InboundToken is the Basic auth password the mail service sends to
+	// /v1/inbound/email. It opens nothing else.
+	InboundToken string
+	// Inbox is the address newsletters are sent to, shown on Sources.
+	Inbox      string
 	HTTPClient *http.Client
 	// Service is the feed syncer the handler and startup catch-up share.
 	// Nil creates one. HTTPClient, when set, replaces that service's client
@@ -59,13 +66,15 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 		svc.HTTP = opt.HTTPClient
 	}
 	s := &Server{
-		Store:      store,
-		Ingest:     svc,
-		Token:      opt.Token,
-		Passphrase: opt.Passphrase,
-		CORSOrigin: strings.TrimSpace(opt.CORSOrigin),
-		EmbedModel: opt.EmbedModel,
-		limiter:    newRateLimiter(sessionAttemptLimit, sessionAttemptWindow),
+		Store:        store,
+		Ingest:       svc,
+		Token:        opt.Token,
+		Passphrase:   opt.Passphrase,
+		CORSOrigin:   strings.TrimSpace(opt.CORSOrigin),
+		InboundToken: opt.InboundToken,
+		Inbox:        strings.TrimSpace(opt.Inbox),
+		EmbedModel:   opt.EmbedModel,
+		limiter:      newRateLimiter(sessionAttemptLimit, sessionAttemptWindow),
 	}
 	if secret := s.loginSecret(); secret != "" {
 		s.macKey = sessionMACKey(secret)
@@ -107,7 +116,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("GET /v1/sources/{id}/items", s.sourceItems)
 	mux.HandleFunc("GET /v1/sync/status", s.syncStatus)
 	mux.HandleFunc("POST /v1/sync", s.syncAll)
-	mux.HandleFunc("POST /v1/inbound/email", s.inbound)
+	mux.HandleFunc("POST "+inboundPath, s.inbound)
 	mux.HandleFunc("GET /v1/preferences", s.getPrefs)
 	mux.HandleFunc("PATCH /v1/preferences", s.patchPrefs)
 	return s.auth(mux)
@@ -534,7 +543,7 @@ func (s *Server) listSources(w http.ResponseWriter, _ *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": sources})
+	writeJSON(w, http.StatusOK, map[string]any{"sources": sources, "inbox": s.Inbox})
 }
 
 func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
@@ -567,14 +576,8 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid open mode or queue")
 		return
 	}
-	if body.SourceType == "newsletter" && strings.TrimSpace(body.EmailAlias) == "" {
-		body.EmailAlias = ingest.NewsletterAlias(body.Name, func(alias string) bool {
-			taken, err := s.Store.AliasTaken(alias)
-			return err == nil && taken
-		})
-	}
 	if body.ID == "" {
-		body.ID = s.newSourceID(body.Name)
+		body.ID = s.Ingest.NewSourceID(body.Name)
 	}
 	sourceType, label := model.ByFormat(body.SourceType, body.Folder)
 	enabled := true
@@ -598,22 +601,6 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, source)
-}
-
-// newSourceID derives an id from the name, adding a number when a source
-// already has it ("src_hn", "src_hn2", ...).
-func (s *Server) newSourceID(name string) string {
-	base := "src_" + strings.ReplaceAll(ingest.Slug(name), "-", "")
-	if base == "src_" {
-		base = "src_manual"
-	}
-	id := base
-	for n := 2; ; n++ {
-		if _, err := s.Store.GetSource(id); errors.Is(err, db.ErrNotFound) {
-			return id
-		}
-		id = base + strconv.Itoa(n)
-	}
 }
 
 func (s *Server) patchSource(w http.ResponseWriter, r *http.Request) {
@@ -695,32 +682,65 @@ func (s *Server) syncStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.Ingest.Status())
 }
 
+// maxEmail bounds an inbound message. CloudMailin's free plan stops at 512 KB
+// of mail, which grows when its text and HTML are both escaped into JSON.
+const maxEmail = 8 << 20
+
+// inbound files one newsletter email, posted in CloudMailin's "JSON
+// (Normalized)" format. The status tells the mail service what to do with the
+// message: 2xx accepts it, 4xx bounces it, and 5xx has it tried again.
 func (s *Server) inbound(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		To         string `json:"to"`
-		From       string `json:"from"`
-		Subject    string `json:"subject"`
-		HTML       string `json:"html"`
-		Text       string `json:"text"`
-		ReceivedAt string `json:"receivedAt"`
+		Headers map[string]headerValues `json:"headers"`
+		HTML    string                  `json:"html"`
+		Plain   string                  `json:"plain"`
 	}
-	if !decodeJSON(w, r, &body) {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEmail)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if strings.TrimSpace(body.To) == "" {
-		writeError(w, http.StatusBadRequest, "to is required")
-		return
+	header := func(name string) string { return body.Headers[name].original() }
+	result, err := s.Ingest.InboundEmail(ingest.Email{
+		From:      header("from"),
+		Subject:   header("subject"),
+		MessageID: header("message_id"),
+		Date:      header("date"),
+		HTML:      body.HTML,
+		Text:      body.Plain,
+	})
+	switch {
+	case errors.Is(err, ingest.ErrNoSender):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ingest.ErrSourcePaused):
+		// Accepted and dropped: a bounce could end the subscription.
+		w.WriteHeader(http.StatusNoContent)
+	case err != nil:
+		log.Printf("inbound email: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not store the email")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"item": result.Item, "created": result.Created})
 	}
-	result, err := s.Ingest.InboundEmail(body.To, body.From, body.Subject, body.HTML, body.Text, body.ReceivedAt)
-	if err != nil {
-		if strings.Contains(err.Error(), "no newsletter source") {
-			writeError(w, http.StatusNotFound, err.Error())
-			return
-		}
-		writeStoreError(w, err)
-		return
+}
+
+// headerValues is an email header: a string, or a list when the message
+// carries the header more than once, newest first.
+type headerValues []string
+
+func (h *headerValues) UnmarshalJSON(raw []byte) error {
+	var one string
+	if err := json.Unmarshal(raw, &one); err == nil {
+		*h = headerValues{one}
+		return nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"item": result.Item, "created": result.Created})
+	return json.Unmarshal(raw, (*[]string)(h))
+}
+
+// original is the value the sender wrote, before any relay added its own.
+func (h headerValues) original() string {
+	if len(h) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(h[len(h)-1])
 }
 
 func (s *Server) getPrefs(w http.ResponseWriter, _ *http.Request) {

@@ -91,6 +91,17 @@ Items also score on topic: up to 300 favourited, saved or well-read items form y
 
 `/tune` shows two unread items from different sources from the last 21 days. Press `A` or `B` (or click) for the one you'd rather read; `=` or **Skip** draws a new pair. Sources you have picked between least come up most, and an item is never shown twice. Each pick adds the winner to your taste items for topic affinity and moves both sources' weights by `0.5·(wins − losses)/(wins + losses + 3)`, on top of the weights learned from Read, Later and Favorites, decaying with the same 30-day half-life. Picks apply to the Mixed feed at once and are kept in `item_picks`. **Learned** lists the per-source weights. Spacing and mix (recency, topic and source spread, pacing, HN share) stay at the hand-set defaults in `rank.DefaultKnobs`.
 
+## Newsletters by email
+
+Every newsletter is sent to one address. The first email from a sender creates a Newsletters source named after them, and later ones land there (`sources.email_alias` holds the sender). Pausing a source drops its mail without bouncing it; to stop a newsletter for good, unsubscribe before deleting its source. Confirmation emails arrive in the feed like any other, so the link to finish a signup is there.
+
+Mail comes in through [CloudMailin](https://www.cloudmailin.com/plans), whose free plan gives an address without a domain (10,000 emails a month, 512 KB each):
+
+1. Create a CloudMailin address with the target `https://elephant:<ELEPHANT_INBOUND_TOKEN>@elephant-reader-arjun.fly.dev/v1/inbound/email` and the format **JSON (Normalized)**.
+2. `fly secrets set ELEPHANT_INBOUND_TOKEN=... ELEPHANT_INBOX=<address>@cloudmailin.net`. Use a URL-safe token, such as the output of `openssl rand -hex 24`.
+
+Add source → Newsletters then shows the address to copy. Any service that posts the same JSON works, such as a Cloudflare Email Worker on your own domain.
+
 ## Chrome extension
 
 `chrome-extension/` sends the current page to elephant, to read later or to read now. Load it unpacked from `chrome://extensions`, then enter the server URL and `ELEPHANT_API_TOKEN` on its settings page. It uses `POST /v1/ingest` with the bearer token and needs no server changes or CORS setting. Details are in `chrome-extension/README.md`.
@@ -103,6 +114,8 @@ Items also score on topic: up to 300 favourited, saved or well-read items form y
 | `DATABASE_PATH` | `data/elephant.db` | SQLite file |
 | `ELEPHANT_API_TOKEN` | unset | Bearer token for CLI and server-to-server calls. Also the browser passphrase when `ELEPHANT_PASSPHRASE` is unset |
 | `ELEPHANT_PASSPHRASE` | unset | Browser passphrase checked by `POST /v1/session`. Falls back to `ELEPHANT_API_TOKEN` |
+| `ELEPHANT_INBOUND_TOKEN` | unset | Basic auth password the mail service sends to `POST /v1/inbound/email`. It opens no other route |
+| `ELEPHANT_INBOX` | unset | The address newsletters are sent to, shown under Add source |
 | `ELEPHANT_CORS_ORIGIN` | unset | Optional allowed browser origin. Same-origin requests need nothing, and `*` is ignored |
 | `ELEPHANT_TIMEZONE` | `America/Los_Angeles` | Timezone for `published_day` |
 | `ELEPHANT_SYNC_INTERVAL` | `30m` | How stale feeds may get before the running server syncs them. A Go duration, at least `5m` |

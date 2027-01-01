@@ -705,23 +705,6 @@ func attr(el xml.StartElement, name string) string {
 	return ""
 }
 
-func Emails(value string) []string {
-	var out []string
-	for _, part := range strings.Split(value, ",") {
-		part = strings.TrimSpace(part)
-		if i := strings.Index(part, "<"); i >= 0 {
-			if j := strings.Index(part, ">"); j > i {
-				part = part[i+1 : j]
-			}
-		}
-		part = strings.Trim(part, `"' `)
-		if strings.Contains(part, "@") {
-			out = append(out, strings.ToLower(part))
-		}
-	}
-	return out
-}
-
 func Slug(name string) string {
 	var b strings.Builder
 	dash := false
@@ -737,18 +720,4 @@ func Slug(name string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
-}
-
-func NewsletterAlias(name string, taken func(string) bool) string {
-	slug := Slug(name)
-	if slug == "" {
-		slug = "letter"
-	}
-	alias := "nl-" + slug + "@elephant.local"
-	n := 2
-	for taken(alias) {
-		alias = fmt.Sprintf("nl-%s-%d@elephant.local", slug, n)
-		n++
-	}
-	return alias
 }

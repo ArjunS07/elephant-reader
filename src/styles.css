@@ -280,6 +280,10 @@ a.icon-action:hover { color: var(--fg); background: var(--accent-soft); }
 .form-grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: .75rem; }
 .source-form label span { display: block; margin-bottom: .3rem; color: var(--muted); font-size: 12px; }
 .source-form input { padding-left: .7rem; background: var(--surface-raised); }
+.inbox-address { display: flex; align-items: center; gap: .6rem; max-width: 100%; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 2px; color: var(--fg); background: var(--surface-raised); font: inherit; cursor: pointer; }
+.inbox-address:hover { border-color: var(--fg); }
+.inbox-address span { min-width: 0; overflow-wrap: anywhere; text-align: left; user-select: all; }
+.inbox-address svg { flex: none; width: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; }
 .form-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .8rem; }
 .source-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; margin-bottom: .8rem; }
 .source-list { border-top: 1px solid var(--border); }

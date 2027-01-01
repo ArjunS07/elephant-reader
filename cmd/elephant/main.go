@@ -101,11 +101,13 @@ func serve(store *db.Store) error {
 	embedder := embed.FromEnv()
 	svc.AfterSync = fillEmbeddings(store, embedder)
 	handler := api.WithStatic(api.NewOptions(store, api.Options{
-		Token:      os.Getenv("ELEPHANT_API_TOKEN"),
-		Passphrase: os.Getenv("ELEPHANT_PASSPHRASE"),
-		CORSOrigin: os.Getenv("ELEPHANT_CORS_ORIGIN"),
-		Service:    svc,
-		EmbedModel: embedder.ModelName(),
+		Token:        os.Getenv("ELEPHANT_API_TOKEN"),
+		Passphrase:   os.Getenv("ELEPHANT_PASSPHRASE"),
+		CORSOrigin:   os.Getenv("ELEPHANT_CORS_ORIGIN"),
+		InboundToken: os.Getenv("ELEPHANT_INBOUND_TOKEN"),
+		Inbox:        os.Getenv("ELEPHANT_INBOX"),
+		Service:      svc,
+		EmbedModel:   embedder.ModelName(),
 	}), env("STATIC_DIR", "dist"))
 	svc.CatchUp()
 	go svc.KeepFresh()

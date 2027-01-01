@@ -137,21 +137,6 @@ func TestParseHN(t *testing.T) {
 	}
 }
 
-func TestEmailsAndAlias(t *testing.T) {
-	got := Emails(`Digest <NL-Import-AI@elephant.local>, other@example.com`)
-	if len(got) != 2 || got[0] != "nl-import-ai@elephant.local" {
-		t.Fatalf("%v", got)
-	}
-	alias := NewsletterAlias("The Batch", func(string) bool { return false })
-	if alias != "nl-the-batch@elephant.local" {
-		t.Fatalf("%s", alias)
-	}
-	alias = NewsletterAlias("The Batch", func(v string) bool { return v == "nl-the-batch@elephant.local" })
-	if alias != "nl-the-batch-2@elephant.local" {
-		t.Fatalf("%s", alias)
-	}
-}
-
 func TestExcerpt(t *testing.T) {
 	text := "Robots that only predict pixels fail at the moment of contact. We train a world model on synchronized vision. The model factors the latent state."
 	got := Excerpt("", "", []byte(`{"kind":"paper","abstract":"`+text+`"}`), "", "")

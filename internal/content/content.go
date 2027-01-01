@@ -57,8 +57,8 @@ func FromHTML(src, baseURL string) (Article, error) {
 	return convert(doc, baseURL)
 }
 
-// FromPage first extracts the readable article from a whole page, such as a
-// newsletter email, dropping navigation, footers, and unsubscribe blocks.
+// FromPage first extracts the readable article from a whole web page,
+// dropping navigation and footers.
 // A page Readability can't read is converted whole.
 func FromPage(src, pageURL string) (Article, error) {
 	doc, err := html.Parse(strings.NewReader(src))
@@ -67,7 +67,7 @@ func FromPage(src, pageURL string) (Article, error) {
 	}
 	page, _ := url.Parse(pageURL)
 	// No CheckDocument gate: its "probably readable" test wants several
-	// paragraphs over 140 characters, which short newsletters fail.
+	// paragraphs over 140 characters, which short articles fail.
 	if article, err := readability.FromDocument(doc, page); err == nil && article.Node != nil {
 		if extracted, err := convert(article.Node, pageURL); err == nil && extracted.Text != "" {
 			return extracted, nil
@@ -75,6 +75,57 @@ func FromPage(src, pageURL string) (Article, error) {
 	}
 	// FromDocument may have changed doc; convert a fresh parse.
 	return FromHTML(src, pageURL)
+}
+
+// FromEmail converts a whole newsletter email. An email has no navigation to
+// cut away, and guessing at its main block, as FromPage does, can drop a short
+// letter's only link. Only its housekeeping goes: the lines that offer the web
+// copy, the mailing preferences, and a way to unsubscribe.
+func FromEmail(src string) (Article, error) {
+	doc, err := html.Parse(strings.NewReader(src))
+	if err != nil {
+		return Article{}, err
+	}
+	var links []*html.Node
+	walk(doc, func(n *html.Node) {
+		if n.DataAtom == atom.A && housekeeping(n) {
+			links = append(links, n)
+		}
+	})
+	for _, link := range links {
+		line := housekeepingLine(link)
+		if line.Parent != nil {
+			line.Parent.RemoveChild(line)
+		}
+	}
+	return convert(doc, "")
+}
+
+// housekeeping reports a link about the mailing rather than in the letter.
+func housekeeping(a *html.Node) bool {
+	return linkSays(a, browserPhrases) || linkSays(a, mailingPhrases)
+}
+
+// housekeepingLine is the block around a housekeeping link when nothing else
+// is in it, so its sentence goes too; otherwise just the link.
+func housekeepingLine(link *html.Node) *html.Node {
+	line := link.Parent
+	for line != nil && !(block[line.DataAtom] && line.DataAtom != atom.Br) {
+		line = line.Parent
+	}
+	if line == nil || len(plainText(line)) > 400 {
+		return link
+	}
+	alone := true
+	walk(line, func(n *html.Node) {
+		if n.DataAtom == atom.A && !housekeeping(n) || heading[n.DataAtom] {
+			alone = false
+		}
+	})
+	if !alone {
+		return link
+	}
+	return line
 }
 
 func convert(root *html.Node, baseURL string) (Article, error) {
@@ -743,6 +794,24 @@ var browserPhrases = []string{
 	"open in browser", "web version", "view as a web page", "view as webpage",
 }
 
+// mailingPhrases label the links that manage a subscription.
+var mailingPhrases = []string{
+	"unsubscribe", "opt out", "email preferences", "manage preferences", "update your preferences",
+	"manage your subscription", "manage subscription", "preferences",
+}
+
+// linkSays reports whether a link's text is, give or take a few words, one of
+// the phrases. A long link that merely mentions one is part of the letter.
+func linkSays(a *html.Node, phrases []string) bool {
+	text := strings.ToLower(strings.Join(strings.Fields(plainText(a)), " "))
+	for _, phrase := range phrases {
+		if strings.Contains(text, phrase) && len(text) <= len(phrase)+20 {
+			return true
+		}
+	}
+	return false
+}
+
 // BrowserLink returns the "view in browser" link of a newsletter email, so
 // "Open original" has somewhere real to go, or "" when there is none.
 func BrowserLink(src string) string {
@@ -755,12 +824,8 @@ func BrowserLink(src string) string {
 		if found != "" || n.DataAtom != atom.A {
 			return
 		}
-		text := strings.ToLower(strings.Join(strings.Fields(plainText(n)), " "))
-		for _, phrase := range browserPhrases {
-			if strings.Contains(text, phrase) {
-				found = httpURL(attr(n, "href"), nil)
-				return
-			}
+		if linkSays(n, browserPhrases) {
+			found = httpURL(attr(n, "href"), nil)
 		}
 	})
 	return found

@@ -171,12 +171,6 @@ func (s *Store) FeedURLs() (map[string]struct{}, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) AliasTaken(alias string) (bool, error) {
-	var n int
-	err := s.SQL.QueryRow(`SELECT COUNT(*) FROM sources WHERE lower(email_alias) = lower(?)`, alias).Scan(&n)
-	return n > 0, err
-}
-
 type SourcePatch struct {
 	Name            *string
 	Folder          *string

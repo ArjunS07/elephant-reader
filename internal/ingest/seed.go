@@ -65,18 +65,7 @@ func Seed(ctx context.Context, store *db.Store) error {
 		return err
 	}
 	svc := New(store)
-	taken := map[string]bool{}
 	for _, source := range file.Sources {
-		if source.SourceType == "newsletter" && source.EmailAlias == "" {
-			source.EmailAlias = NewsletterAlias(source.Name, func(alias string) bool {
-				if taken[alias] {
-					return true
-				}
-				ok, err := store.AliasTaken(alias)
-				return err == nil && ok
-			})
-			taken[source.EmailAlias] = true
-		}
 		if _, err := store.UpsertSource(source); err != nil {
 			return fmt.Errorf("source %s: %w", source.ID, err)
 		}

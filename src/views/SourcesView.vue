@@ -16,7 +16,12 @@
     </header>
 
     <form v-if="adding" class="source-form" @submit.prevent="save">
-      <div class="form-grid">
+      <button v-if="byEmail" type="button" class="inbox-address" title="Copy" @click="copyInbox">
+        <span>{{ inbox }}</span>
+        <svg v-if="copied" viewBox="0 0 16 16" aria-label="Copied"><path d="m3.5 8.5 3 3 6-7" /></svg>
+        <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5h7v7h-7zM10.5 5.5v-2h-7v7h2" /></svg>
+      </button>
+      <div v-else class="form-grid">
         <label><span>Name</span><input v-model="name" required /></label>
         <label><span>Feed URL</span><input v-model="feedUrl" type="url" placeholder="https://example.com/feed.xml" /></label>
       </div>
@@ -24,7 +29,7 @@
         <div class="filter-row">
           <button v-for="entry in addTypes" :key="entry.id" type="button" :aria-pressed="kind === entry.id" @click="kind = entry.id">{{ entry.id }}</button>
         </div>
-        <button class="button primary" type="submit">Add source</button>
+        <button v-if="!byEmail" class="button primary" type="submit">Add source</button>
       </div>
     </form>
 
@@ -60,7 +65,7 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="mark.path" /></svg>
             </button>
             <button type="button" @click="toggleSource(source.id)">{{ source.enabled ? 'Pause' : 'Resume' }}</button>
-            <button type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
+            <button v-if="source.feedUrl || source.sourceType === 'hn'" type="button" :disabled="busy === source.id" @click="runSync(source.id)">{{ busy === source.id ? 'Syncing…' : 'Sync' }}</button>
             <button type="button" class="danger-link" @click="pendingDelete = source.id">Delete</button>
           </template>
         </div>
@@ -87,7 +92,7 @@ const addTypes = ([
   { sourceType: 'snapshot', openMode: 'external' },
 ] as const).map((entry) => ({ ...entry, id: FORMAT_LABELS[entry.sourceType], folder: FORMAT_LABELS[entry.sourceType] }))
 
-const { sources, ready, reloadSources, toggleSource, rankSource } = useLibrary()
+const { sources, inbox, ready, reloadSources, toggleSource, rankSource } = useLibrary()
 const tab = ref('All')
 const query = ref('')
 const adding = ref(false)
@@ -95,11 +100,22 @@ const exporting = ref(false)
 const name = ref('')
 const feedUrl = ref('')
 const kind = ref('RSS')
+const copied = ref(false)
 const notice = ref('')
 const error = ref('')
 const busy = ref('')
 const pendingDelete = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+
+// Emailed newsletters add themselves when their first letter arrives, so
+// adding one means signing up with the inbox address.
+const byEmail = computed(() => kind.value === FORMAT_LABELS.newsletter && Boolean(inbox.value))
+
+async function copyInbox() {
+  await navigator.clipboard.writeText(inbox.value)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 1500)
+}
 
 const rankMarks = [
   { rank: 'more', title: 'More in Mixed', path: 'M4 10l4-4 4 4' },

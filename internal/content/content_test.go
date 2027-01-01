@@ -205,8 +205,8 @@ func TestFromHTML(t *testing.T) {
 }
 
 // TestFixtures converts whole documents in testdata and compares them with
-// the reviewed markdown beside them. Files named page-*.html go through
-// FromPage, as newsletter email does; the rest through FromHTML, as feed
+// the reviewed markdown beside them. Files named email-*.html go through
+// FromEmail and page-*.html through FromPage; the rest through FromHTML, as feed
 // entries do. Run with -update after a deliberate change, then review the
 // diff of testdata/*.md.
 func TestFixtures(t *testing.T) {
@@ -223,6 +223,9 @@ func TestFixtures(t *testing.T) {
 			convert := FromHTML
 			if strings.HasPrefix(filepath.Base(input), "page-") {
 				convert = FromPage
+			}
+			if strings.HasPrefix(filepath.Base(input), "email-") {
+				convert = func(src, _ string) (Article, error) { return FromEmail(src) }
 			}
 			got, err := convert(string(raw), "https://example.com/p/fixture")
 			if err != nil {

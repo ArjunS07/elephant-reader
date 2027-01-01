@@ -331,7 +331,7 @@ func TestFeedCalendarAndSearch(t *testing.T) {
 	}
 }
 
-func TestPreferencesAndInbound(t *testing.T) {
+func TestPreferences(t *testing.T) {
 	server, _ := newServer(t, "")
 	defer server.Close()
 	res := do(t, server, http.MethodGet, "/v1/preferences", "", nil)
@@ -350,42 +350,6 @@ func TestPreferencesAndInbound(t *testing.T) {
 	if math.Abs(prefs.LetterSpacing-0.08) > 1e-9 || prefs.Theme != "dark" {
 		t.Fatalf("letter spacing clamped %+v", prefs)
 	}
-	res = do(t, server, http.MethodPost, "/v1/sources", "", map[string]any{
-		"name": "Import AI", "sourceType": "newsletter", "folder": "Newsletters",
-	})
-	var source model.Source
-	decode(t, res, &source)
-	if source.EmailAlias == "" {
-		t.Fatal("alias missing")
-	}
-	res = do(t, server, http.MethodPost, "/v1/inbound/email", "", map[string]any{
-		"to":         "Import <" + source.EmailAlias + ">",
-		"from":       "editor@importai.example",
-		"subject":    "Tactile models",
-		"html":       `<article><p>Touch carries the state. <a href="https://example.com/p">Paper</a></p></article>`,
-		"receivedAt": "2026-11-25T14:00:00Z",
-	})
-	var inbound struct {
-		Item    model.Item `json:"item"`
-		Created bool       `json:"created"`
-	}
-	decode(t, res, &inbound)
-	if !inbound.Created || inbound.Item.SourceID != source.ID || !bytes.Contains([]byte(inbound.Item.ContentMarkdown), []byte("Paper")) {
-		t.Fatalf("inbound %+v", inbound.Item)
-	}
-	res = do(t, server, http.MethodPost, "/v1/inbound/email", "", map[string]any{
-		"to": source.EmailAlias, "from": "editor@importai.example", "subject": "Tactile models",
-		"text": "Touch carries the state.", "receivedAt": "2026-11-25T14:00:00Z",
-	})
-	decode(t, res, &inbound)
-	if inbound.Created {
-		t.Fatal("email was not deduped")
-	}
-	res = do(t, server, http.MethodPost, "/v1/inbound/email", "", map[string]any{"to": "missing@example.com", "subject": "Nope"})
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("unknown alias %d", res.StatusCode)
-	}
-	res.Body.Close()
 }
 
 func TestSyncRSS(t *testing.T) {

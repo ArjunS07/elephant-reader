@@ -8,6 +8,7 @@ const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, read
 
 const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
+const inbox = ref('')
 const folders = ref<Folder[]>([])
 // The folder the feed showed last, so Back from an article opened by link returns to it.
 const lastFolder = ref('')
@@ -59,7 +60,7 @@ async function initialize() {
     prefs.value = sanitizePrefs(prefResult.value)
     applyPrefs(prefs.value)
   }
-  if (sourceResult.status === 'fulfilled') sources.value = sourceResult.value
+  if (sourceResult.status === 'fulfilled') setSources(sourceResult.value)
   ready.value = true
 }
 
@@ -221,8 +222,13 @@ function setPrefs(patch: Partial<UserPreferences>) {
   }, 160)
 }
 
+function setSources(result: Awaited<ReturnType<typeof api.sources>>) {
+  sources.value = result.sources
+  inbox.value = result.inbox
+}
+
 async function reloadSources() {
-  sources.value = await api.sources()
+  setSources(await api.sources())
 }
 
 async function reloadFolders() {
@@ -263,6 +269,7 @@ export function useLibrary() {
   return {
     prefs,
     sources,
+    inbox,
     folders,
     lastFolder,
     reloadFolders,

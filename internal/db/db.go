@@ -60,6 +60,9 @@ func (s *Store) Migrate() error {
 	if err := s.hnInReaderOnce(); err != nil {
 		return err
 	}
+	if err := s.dropFakeAddresses(); err != nil {
+		return err
+	}
 	return s.foldersByFormatOnce()
 }
 
@@ -124,6 +127,14 @@ func (s *Store) dropOvercastLinks() error {
 		}
 		return nil
 	})
+}
+
+// dropFakeAddresses clears the made-up @elephant.local addresses newsletter
+// sources used to get. No mail could reach them. email_alias now holds the
+// sender whose mail a source takes.
+func (s *Store) dropFakeAddresses() error {
+	_, err := s.SQL.Exec(`UPDATE sources SET email_alias = NULL WHERE email_alias LIKE '%@elephant.local'`)
+	return err
 }
 
 // hnInReaderOnce opens Hacker News stories in the reader, which fetches the
