@@ -93,10 +93,14 @@ func serve(store *db.Store) error {
 		port = ":" + port
 	}
 	svc := ingest.New(store)
-	if n, err := ingest.RepairBareTitles(store); err != nil {
+	if err := store.Once("repair_bare_titles_v1", func() error {
+		n, err := ingest.RepairBareTitles(store)
+		if n > 0 {
+			log.Printf("repaired %d bare titles", n)
+		}
+		return err
+	}); err != nil {
 		log.Printf("repair titles: %v", err)
-	} else if n > 0 {
-		log.Printf("repaired %d bare titles", n)
 	}
 	embedder := embed.FromEnv()
 	svc.AfterSync = fillEmbeddings(store, embedder)
@@ -107,8 +111,8 @@ func serve(store *db.Store) error {
 		Service:    svc,
 		EmbedModel: embedder.ModelName(),
 	}), env("STATIC_DIR", "dist"))
-	svc.CatchUp()
-	go svc.KeepFresh()
+	// Starting means someone just opened the app: answer them first.
+	time.AfterFunc(ingest.WakeDelay, svc.CatchUp)
 	return listen(newHTTPServer(port, handler))
 }
 

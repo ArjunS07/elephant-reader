@@ -47,7 +47,7 @@ The reading fonts are served from `public/fonts` (the server's CSP allows no thi
 
 ## Deploy on Fly.io
 
-The app is one shared-cpu-1x Machine with 256 MB of RAM and 256 MB of swap in `lax`, a 1 GB volume at `/data`, and machines that stop when idle (`min_machines_running = 0`). `GOMEMLIMIT` is `180MiB` and `kill_timeout` is 15s so a deploy can drain in-flight requests. That stays inside the $5/mo Free allowance. The Fly app name is `elephant-reader-arjun`. Deploy with a single Machine so the SQLite file on `elephant_data` is not split across hosts:
+The app is one shared-cpu-1x Machine with 512 MB of RAM in `lax`, a 1 GB volume at `/data`, and machines that suspend when idle (`min_machines_running = 0`), which wake in a few hundred milliseconds where a stopped one boots for seconds. Fly can't suspend a machine with swap, so it has none. `GOMEMLIMIT` is `400MiB` and `kill_timeout` is 15s so a deploy can drain in-flight requests. That stays inside the $5/mo Free allowance. The Fly app name is `elephant-reader-arjun`. Deploy with a single Machine so the SQLite file on `elephant_data` is not split across hosts:
 
 ```bash
 fly launch --no-deploy
@@ -67,7 +67,7 @@ fly ssh console -C "/app/elephant seed"
 fly ssh console -C "/app/elephant sync"
 ```
 
-Feeds refresh on their own. While the Machine is awake, the server checks every 15 minutes and syncs once the newest fetch is older than `ELEPHANT_SYNC_INTERVAL` (30 minutes by default); waking from sleep starts the same check. While it sleeps, `.github/workflows/sync.yml` wakes it every hour with `POST /v1/sync` and polls `/v1/sync/status` until the sync finishes, so Fly does not stop the Machine mid-sync. The workflow needs an `ELEPHANT_API_TOKEN` repository secret. Unchanged feeds answer 304, so frequent checks are cheap. Sync all on the Sources page and `elephant sync` over SSH still work any time.
+Feeds refresh on their own. Requests, Fly's health check included, make the server check at most every 15 minutes whether the newest fetch is older than `ELEPHANT_SYNC_INTERVAL` (30 minutes by default), and sync if so; the first request after a sleep starts the same check. While it sleeps, `.github/workflows/sync.yml` wakes it every hour with `POST /v1/sync` and polls `/v1/sync/status` until the sync finishes, so Fly does not stop the Machine mid-sync. The workflow needs an `ELEPHANT_API_TOKEN` repository secret. Unchanged feeds answer 304, so frequent checks are cheap. Sync all on the Sources page and `elephant sync` over SSH still work any time.
 
 ```bash
 go test ./...

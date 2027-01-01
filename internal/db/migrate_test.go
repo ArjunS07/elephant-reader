@@ -159,7 +159,11 @@ func TestMigrateDropsOvercastLinks(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.dropOvercastLinks(); err != nil {
+	// Opening the new database ran it already, on nothing.
+	if _, err := store.SQL.Exec(`DELETE FROM schema_migrations WHERE id = 'drop_overcast_links_v1'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.dropOvercastLinksOnce(); err != nil {
 		t.Fatal(err)
 	}
 	var mode, action, meta string
