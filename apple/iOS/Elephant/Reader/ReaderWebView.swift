@@ -69,9 +69,7 @@ struct ReaderWebView: UIViewRepresentable {
         webView.alpha = 0
         context.coordinator.webView = webView
         context.coordinator.pending = payload
-        if let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") {
-            webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
-        }
+        context.coordinator.load()
         return webView
     }
 
@@ -96,9 +94,22 @@ struct ReaderWebView: UIViewRepresentable {
         private var ready = false
         /// Where the reader is now, for putting the article back.
         private var progress: Double?
+        /// The page's process ended and the page hasn't been loaded since.
+        private var lost = false
+        /// Reloads since the app was last opened, so an article that keeps
+        /// crashing the page doesn't reload forever.
+        private var reloads = 0
 
         init(onEvent: @escaping (ReaderEvent) -> Void) {
             self.onEvent = onEvent
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(appBecameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        func load() {
+            guard let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") else { return }
+            lost = false
+            webView?.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
 
         func update(_ payload: ReaderPayload) {
@@ -133,12 +144,21 @@ struct ReaderWebView: UIViewRepresentable {
             webView?.evaluateJavaScript("window.elephant.\(function)(\(json))") { _, _ in done?() }
         }
 
-        // iOS can end the page's process while the app is in the background.
-        // WebKit then reloads reader.html by itself once the view is visible
-        // (as long as webViewWebContentProcessDidTerminate isn't implemented),
-        // but that page is empty until the article is rendered into it again.
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // iOS can end the page's process, usually while the app is in the
+        // background. Load the page again (didFinish puts the article back),
+        // or wait until the app is open. WebKit's own reload gives up when
+        // the process ends twice in a short while.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             webView.alpha = 0
+            lost = true
+            guard UIApplication.shared.applicationState == .active, reloads < 3 else { return }
+            reloads += 1
+            load()
+        }
+
+        @objc private func appBecameActive() {
+            reloads = 0
+            if lost { load() }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
