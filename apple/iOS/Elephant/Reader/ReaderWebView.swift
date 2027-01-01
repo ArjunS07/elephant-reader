@@ -69,9 +69,7 @@ struct ReaderWebView: UIViewRepresentable {
         webView.alpha = 0
         context.coordinator.webView = webView
         context.coordinator.pending = payload
-        if let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") {
-            webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
-        }
+        context.coordinator.load()
         return webView
     }
 
@@ -94,9 +92,24 @@ struct ReaderWebView: UIViewRepresentable {
         var pending: ReaderPayload?
         private var rendered: ReaderPayload?
         private var ready = false
+        /// Where the reader is now, for putting the article back.
+        private var progress: Double?
+        /// The page's process ended and the page hasn't been loaded since.
+        private var lost = false
+        /// Reloads since the app was last opened, so an article that keeps
+        /// crashing the page doesn't reload forever.
+        private var reloads = 0
 
         init(onEvent: @escaping (ReaderEvent) -> Void) {
             self.onEvent = onEvent
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(appBecameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        func load() {
+            guard let page = Bundle.main.url(forResource: "reader", withExtension: "html", subdirectory: "Reader") else { return }
+            lost = false
+            webView?.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
 
         func update(_ payload: ReaderPayload) {
@@ -118,6 +131,7 @@ struct ReaderWebView: UIViewRepresentable {
         }
 
         private func render(_ payload: ReaderPayload) {
+            if rendered?.item.id != payload.item.id { progress = nil }
             rendered = payload
             call("render", payload) { [weak self] in
                 guard let view = self?.webView, view.alpha < 1 else { return }
@@ -130,10 +144,37 @@ struct ReaderWebView: UIViewRepresentable {
             webView?.evaluateJavaScript("window.elephant.\(function)(\(json))") { _, _ in done?() }
         }
 
+        // iOS can end the page's process, usually while the app is in the
+        // background. Load the page again (didFinish puts the article back),
+        // or wait until the app is open. WebKit's own reload gives up when
+        // the process ends twice in a short while.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.alpha = 0
+            lost = true
+            guard UIApplication.shared.applicationState == .active, reloads < 3 else { return }
+            reloads += 1
+            load()
+        }
+
+        @objc private func appBecameActive() {
+            reloads = 0
+            if lost { load() }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             ready = true
-            if let pending { update(pending) }
-            pending = nil
+            if let pending {
+                self.pending = nil
+                update(pending)
+            } else if var payload = rendered {
+                // Back to where you were, not to the highlight it opened at.
+                // The page opens anything past 0.98 at the top, so stop short.
+                if let progress { payload.state.readProgress = min(progress, 0.979) }
+                let reveal = payload.reveal
+                payload.reveal = nil
+                render(payload)
+                rendered?.reveal = reveal
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
@@ -152,7 +193,10 @@ struct ReaderWebView: UIViewRepresentable {
             guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             switch type {
             case "progress":
-                if let value = (body["value"] as? NSNumber)?.doubleValue { onEvent(.progress(value)) }
+                if let value = (body["value"] as? NSNumber)?.doubleValue {
+                    progress = value
+                    onEvent(.progress(value))
+                }
             case "finished":
                 onEvent(.finished)
             case "highlight":
