@@ -214,7 +214,8 @@ struct FeedView: View {
 }
 
 /// A row of filter chips, like the web app's: folders in the feed, formats
-/// in Sources, scopes in Read. Each option is an id and its label.
+/// in Sources, scopes in Read. Each option is an id and its label. The
+/// selected one is always in view.
 struct FilterChips: View {
     let options: [(id: String, label: String)]
     @Binding var selection: String
@@ -243,6 +244,11 @@ struct FilterChips: View {
         }
         .onChange(of: selection) { _, id in
             withAnimation { proxy.scrollTo(id, anchor: .center) }
+        }
+        // When it first appears, and when rotation or a resize leaves it
+        // less room.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
+            proxy.scrollTo(selection, anchor: .center)
         }
         }
         .background(palette.bg)

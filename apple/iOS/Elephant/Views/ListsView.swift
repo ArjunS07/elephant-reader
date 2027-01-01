@@ -77,6 +77,31 @@ struct ReadView: View {
 
     private static let chips: [(String, ReadList.Scope)] = [("All Read", .read), ("Favorites", .favorites), ("Highlights", .highlights), ("Trash", .trash)]
 
+    /// The colors go beside the scopes where both fit whole, else below them:
+    /// squeezed into one line, they hid the scope you're in.
+    @ViewBuilder private var filters: some View {
+        @Bindable var router = router
+        let scopes = FilterChips(options: Self.chips.map { ($0.1.rawValue, $0.0) }, selection: Binding(
+            get: { router.place.readScope.rawValue },
+            set: { router.place.readScope = ReadList.Scope(rawValue: $0) ?? .read }))
+        if router.place.readScope == .highlights {
+            let colors = HighlightColorFilter(selection: $router.place.highlightColor)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    scopes
+                    colors.padding(.trailing, 8)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    scopes
+                    // The first dot lines up with the first chip's text.
+                    colors.padding(.leading, 14).padding(.bottom, 4)
+                }
+            }
+        } else {
+            scopes
+        }
+    }
+
     var body: some View {
         @Bindable var router = router
         let scope = router.place.readScope
@@ -88,18 +113,10 @@ struct ReadView: View {
             // inset: on iPad (iOS 26) the search field's bar covers an inset
             // completely.
             if query.isEmpty {
-                HStack(spacing: 0) {
-                    FilterChips(options: Self.chips.map { ($0.1.rawValue, $0.0) }, selection: Binding(
-                        get: { scope.rawValue },
-                        set: { router.place.readScope = ReadList.Scope(rawValue: $0) ?? .read }))
-                    if scope == .highlights {
-                        HighlightColorFilter(selection: $router.place.highlightColor)
-                            .padding(.trailing, 8)
-                    }
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(palette.bg)
-                .listRowSeparator(.hidden, edges: .top)
+                filters
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(palette.bg)
+                    .listRowSeparator(.hidden, edges: .top)
             }
             if scope == .highlights {
                 HighlightSections(groups: read.groups)
