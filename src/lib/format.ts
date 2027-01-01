@@ -62,6 +62,11 @@ export function isHttpUrl(url: string): boolean {
 const PLACEHOLDER_HOST = 'newsletter.local'
 
 // The item's original on the web, or null when it has none to open.
+// Web links open in a new tab; others (mailto:) go to their app.
+export function externalAttrs(url: string) {
+  return isHttpUrl(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {}
+}
+
 export function originalUrl(url: string): string | null {
   const safe = safeUrl(url)
   if (!safe) return null

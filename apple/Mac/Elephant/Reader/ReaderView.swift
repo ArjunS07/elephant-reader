@@ -105,8 +105,8 @@ struct ReaderView: View {
 
     /// Left to right, from inward to outward: the reader's own UI
     /// (highlights panel, appearance), then the item's state (Later,
-    /// Favorite, Read), then actions that leave the app (Share, Browser).
-    /// Spacers keep the three groups apart.
+    /// Favorite, Read), then actions that leave the app (Comments, Original,
+    /// Share). Spacers keep the three groups apart.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {
             Button { showInspector.toggle() } label: {
@@ -147,16 +147,24 @@ struct ReaderView: View {
                 }
                 .help("Read (⇧⌘U)")
             }
-            if let url = current.item.originalURL {
-                ToolbarSpacer(.fixed)
-                ToolbarItemGroup {
+        }
+        if let current, current.item.discussionURL != nil || current.item.originalURL != nil {
+            ToolbarSpacer(.fixed)
+            ToolbarItemGroup {
+                if let url = current.item.discussionURL {
+                    Button { openURL(url) } label: {
+                        Label("Comments", systemImage: "bubble.left")
+                    }
+                    .help("Comments")
+                }
+                if let url = current.item.originalURL {
+                    Button { openURL(url) } label: {
+                        Label("Open Original", systemImage: "safari")
+                    }
+                    .help("Open Original (⇧⌘O)")
                     ShareLink(item: url, subject: Text(current.item.title)) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
-                    Button { openURL(url) } label: {
-                        Label("Open in Browser", systemImage: "safari")
-                    }
-                    .help("Open in Browser (⇧⌘O)")
                 }
             }
         }
@@ -217,7 +225,7 @@ private struct LinkCard: View {
                         }
                         if let url = row.item.originalURL {
                             let open = Button { openURL(url) } label: {
-                                Label(row.item.isVideo ? "Watch" : "Open in Browser", systemImage: row.item.isVideo ? "play.fill" : "safari")
+                                Label(row.item.isVideo ? "Watch" : "Open Original", systemImage: row.item.isVideo ? "play.fill" : "safari")
                             }
                             // The two glass styles are distinct types, so they can't share a ternary.
                             if row.item.isPodcast {
@@ -227,7 +235,7 @@ private struct LinkCard: View {
                             }
                         }
                         if let url = row.item.discussionURL {
-                            Button { openURL(url) } label: { Label("Discussion", systemImage: "bubble.left.and.bubble.right") }
+                            Button { openURL(url) } label: { Label("Comments", systemImage: "bubble.left") }
                                 .buttonStyle(.glass)
                         }
                     }
