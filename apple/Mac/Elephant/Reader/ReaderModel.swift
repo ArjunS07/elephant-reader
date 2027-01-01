@@ -9,7 +9,11 @@ final class ReaderModel {
     let itemID: String
     let library: Library
     private(set) var detail: ItemDetail?
-    private(set) var highlights: [Highlight] = []
+    /// When the detail was requested.
+    private var asked = Date.distantPast
+    var highlights: [Highlight] {
+        detail.map { library.changes.highlights(itemID, from: $0.highlights, asked: asked) } ?? []
+    }
     private(set) var error: String?
     /// Highlight ids the article no longer contains, so the inspector can
     /// say they couldn't be placed.
@@ -31,9 +35,7 @@ final class ReaderModel {
     init(itemID: String, library: Library) {
         self.itemID = itemID
         self.library = library
-        if let cached = DownloadStore.shared.detail(itemID) ?? ResponseCache.load(ItemDetail.self, key: ResponseCache.detailKey(itemID)) {
-            show(cached)
-        }
+        if let cached = ResponseCache.detail(itemID) { show(cached.detail, asked: cached.asked) }
     }
 
     var row: ItemRow? { detail?.row }
@@ -47,13 +49,16 @@ final class ReaderModel {
             return
         }
         do {
+            let asked = Date.now
             let next = try await client.item(itemID)
-            ResponseCache.save(next, key: ResponseCache.detailKey(itemID))
-            DownloadStore.shared.update(next)
+            ResponseCache.save(next, asked: asked)
             // Don't rebuild an article you're reading for a copy that only
             // differs in state the library already tracks.
-            if detail?.item != next.item || detail?.highlights != next.highlights { show(next) }
-            library.remember(id: next.item.id, state: next.state)
+            if detail?.item != next.item || detail?.highlights != next.highlights {
+                show(next, asked: asked)
+            } else {
+                library.remember([next.row], asked: asked)
+            }
             error = nil
         } catch is CancellationError {
         } catch {
@@ -62,10 +67,9 @@ final class ReaderModel {
         }
     }
 
-    private func show(_ next: ItemDetail) {
-        // A saved copy's state is from when it was saved; the lists know better.
-        if library.states[next.item.id] == nil { library.remember(id: next.item.id, state: next.state) }
-        highlights = next.highlights
+    private func show(_ next: ItemDetail, asked: Date) {
+        library.remember([next.row], asked: asked)
+        self.asked = asked
         if detail == nil {
             savedProgress = library.state(id: next.item.id, fallback: next.state).readProgress
             lastSent = savedProgress
@@ -86,7 +90,7 @@ final class ReaderModel {
         // Save as you go, not only on leaving, so it survives quitting.
         if abs(progress - lastSent) >= 0.05 {
             lastSent = progress
-            library.setProgress(detail.item.id, progress, from: detail.state)
+            library.changes.setProgress(itemID, progress, from: detail.state, show: false)
         }
         // Reaching the end reads the article, like the web reader. Not in
         // Trash: Shelf leaves a trashed item as it is.
@@ -96,9 +100,9 @@ final class ReaderModel {
     }
 
     func saveProgress() {
-        guard let detail, abs(savedProgress - lastSent) >= 0.004 else { return }
+        guard let detail else { return }
         lastSent = savedProgress
-        library.setProgress(detail.item.id, savedProgress, from: detail.state)
+        library.changes.setProgress(itemID, savedProgress, from: detail.state, show: true)
     }
 
     // MARK: Highlights
@@ -107,77 +111,23 @@ final class ReaderModel {
     func createHighlight(_ quote: AnchorText.Quote, color: String, openNote: Bool) -> Highlight? {
         guard let detail else { return nil }
         let highlight = Highlight(itemId: detail.item.id, quote: quote.quote, prefix: quote.prefix, suffix: quote.suffix, color: color)
-        highlights.append(highlight)
+        library.changes.add(highlight)
         if openNote { noteRequest = highlight.id }
-        Task {
-            do {
-                _ = try await library.client?.createHighlight(highlight)
-                library.highlightsChanged()
-            } catch {
-                highlights.removeAll { $0.id == highlight.id }
-                library.report(error)
-            }
-        }
         return highlight
     }
 
     func update(_ highlight: Highlight) {
-        guard let index = highlights.firstIndex(where: { $0.id == highlight.id }) else { return }
-        let previous = highlights[index]
-        guard previous != highlight else { return }
-        highlights[index] = highlight
-        Task {
-            do {
-                _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color)
-                library.highlightsChanged()
-            } catch {
-                if let at = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[at] = previous }
-                library.report(error)
-            }
-        }
+        guard !highlights.contains(highlight) else { return }
+        library.changes.edit(highlight, note: highlight.note, color: highlight.color)
     }
 
     func recolor(_ id: String, _ color: String) {
-        guard var highlight = highlights.first(where: { $0.id == id }) else { return }
-        highlight.color = color
-        update(highlight)
+        guard let highlight = highlights.first(where: { $0.id == id }), highlight.color != color else { return }
+        library.changes.edit(highlight, color: color)
     }
 
-    /// Removes a highlight. Undo puts it back (as a new highlight with the
-    /// same passage, note and color).
     func delete(_ id: String, undo: UndoManager?) {
-        guard let highlight = highlights.first(where: { $0.id == id }) else { return }
-        highlights.removeAll { $0.id == id }
-        Task {
-            do {
-                try await library.client?.deleteHighlight(id)
-                library.highlightsChanged()
-            } catch {
-                highlights.append(highlight)
-                library.report(error)
-            }
-        }
-        undo?.registerUndo(withTarget: self) { model in
-            model.restore(highlight, undo: undo)
-        }
-        undo?.setActionName("Remove Highlight")
-    }
-
-    private func restore(_ highlight: Highlight, undo: UndoManager?) {
-        var copy = highlight
-        copy.id = UUID().uuidString.lowercased()
-        highlights.append(copy)
-        Task {
-            do {
-                _ = try await library.client?.createHighlight(copy)
-                library.highlightsChanged()
-            } catch {
-                highlights.removeAll { $0.id == copy.id }
-                library.report(error)
-            }
-        }
-        undo?.registerUndo(withTarget: self) { model in model.delete(copy.id, undo: undo) }
-        undo?.setActionName("Remove Highlight")
+        library.remove(highlights.filter { $0.id == id }, undo: undo)
     }
 
     func reveal(_ id: String) {

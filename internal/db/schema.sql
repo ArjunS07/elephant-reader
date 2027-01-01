@@ -69,6 +69,16 @@ CREATE INDEX IF NOT EXISTS state_read ON user_item_state(read_at);
 CREATE INDEX IF NOT EXISTS state_favorited ON user_item_state(favorited_at) WHERE favorited_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS state_trashed ON user_item_state(trashed_at) WHERE trashed_at IS NOT NULL;
 
+-- When each part of an item's state last changed, by the time the change was
+-- made rather than when it arrived. A change made offline that arrives late
+-- doesn't undo a newer one from another device.
+CREATE TABLE IF NOT EXISTS state_changes (
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  part TEXT NOT NULL CHECK (part IN ('shelf', 'favorite', 'trash', 'progress')),
+  changed_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, part)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS highlights (
   id TEXT PRIMARY KEY,
   item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,

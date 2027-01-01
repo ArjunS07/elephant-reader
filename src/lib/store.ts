@@ -1,10 +1,27 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
-import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import type { Folder, FeedResponse, Highlight, HighlightColor, HighlightGroup, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import { Changes, EMPTY, type HighlightEdit } from './changes.ts'
 import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
-import { can, nextState, patchFor, toggle, type Action, type ListId } from './shelf.ts'
+import { can, patchFor, toggle, type Action, type ListId } from './shelf.ts'
 
-const EMPTY: UserItemState = { inLater: false, savedAt: null, readAt: null, readProgress: 0, favoritedAt: null, trashedAt: null }
+// Everything done here goes through this: saved in the browser at once, sent
+// when it can be, and applied on top of every copy of the server's data.
+const changes = new Changes({
+  storage: localStorage,
+  send: api.sendChanges,
+  exclusive: async (run) => {
+    if (navigator.locks) await navigator.locks.request('elephant-changes', run)
+    else await run()
+  },
+})
+const { states, highlights } = changes
+window.addEventListener('online', () => changes.flush())
+window.addEventListener('pagehide', () => changes.flush())
+document.addEventListener('visibilitychange', () => changes.flush())
+window.addEventListener('storage', (event) => {
+  if (event.storageArea === localStorage) changes.refresh()
+})
 
 const prefs = ref<UserPreferences>(savedPrefs())
 const sources = ref<Source[]>([])
@@ -12,8 +29,6 @@ const folders = ref<Folder[]>([])
 // The folder the feed showed last, so Back from an article opened by link returns to it.
 const lastFolder = ref('')
 const ready = ref(false)
-const states = reactive<Record<string, UserItemState>>({})
-const highlights = reactive<Record<string, Highlight[]>>({})
 const feedCache = reactive(new Map<string, FeedResponse>())
 // Later and Read keep their last result across visits, like feedCache, so
 // coming back from an article shows the list at once and at your place.
@@ -22,17 +37,11 @@ const listCache = reactive(new Map<string, RowModel[]>())
 // reader's next and previous.
 export interface NavEntry { id: string; title: string; openMode: OpenMode }
 const navLists = reactive<Partial<Record<ListId, NavEntry[]>>>({})
-const dirtyStates = new Set<string>()
-const dirtyHighlights = new Set<string>()
-const noteTimers: Record<string, number> = {}
-const pendingHighlightPatches: Record<string, Partial<Pick<Highlight, 'note' | 'color'>>> = {}
 // The item trashed last, for the Undo bar. Cleared after a few seconds.
 interface TrashedNotice { id: string; title: string }
 const lastTrashed = ref<TrashedNotice | null>(null)
 let trashTimer = 0
 let initialized = false
-let preferenceTimer = 0
-let preferenceRevision = 0
 
 applyPrefs(prefs.value)
 
@@ -51,53 +60,54 @@ function savedPrefs(): UserPreferences {
 async function initialize() {
   if (initialized) return
   initialized = true
+  changes.flush()
   const results = await Promise.allSettled([api.preferences(), api.sources(), api.folders()])
   const prefResult = results[0]
   const sourceResult = results[1]
   if (results[2].status === 'fulfilled') folders.value = results[2].value
   if (prefResult.status === 'fulfilled') {
-    prefs.value = sanitizePrefs(prefResult.value)
+    prefs.value = sanitizePrefs(changes.preferences(prefResult.value, api.askedAt(prefResult.value)))
     applyPrefs(prefs.value)
   }
   if (sourceResult.status === 'fulfilled') sources.value = sourceResult.value
   ready.value = true
 }
 
-function rememberStates(entries: Array<[string, UserItemState]>) {
-  for (const [id, state] of entries) {
-    if (!dirtyStates.has(id)) states[id] = state
-  }
+// Takes in the rows of an answer.
+function remember(answer: RowModel[], asked = api.askedAt(answer)) {
+  changes.remember(answer, asked)
+}
+
+function rememberItem(detail: api.ItemDetail) {
+  const asked = api.askedAt(detail)
+  remember([{ item: detail.item, source: detail.source, state: detail.state, highlightCount: detail.highlights.length }], asked)
+  changes.rememberHighlights(detail.item.id, detail.highlights, asked)
 }
 
 function stateFor(id: string, fallback: UserItemState): UserItemState {
   return states[id] ?? fallback
 }
 
-function settleState(id: string, previous: UserItemState, promise: Promise<UserItemState>) {
-  promise
-    .then((server) => {
-      states[id] = server
-    })
-    .catch(() => {
-      states[id] = previous
-    })
-    .finally(() => dirtyStates.delete(id))
+// What a list shows now, from the rows last loaded for it. whole is false
+// for a search.
+function rowsIn(list: ListId, loaded: RowModel[], whole = true): RowModel[] {
+  return changes.rowsIn(list, loaded, api.askedAt(loaded), whole)
 }
 
-function updateState(
-  id: string,
-  patch: Partial<UserItemState>,
-  serverPatch?: api.StatePatch,
-) {
-  const previous = states[id] ?? EMPTY
-  states[id] = { ...previous, ...patch }
-  dirtyStates.add(id)
-  const requestPatch = serverPatch ?? {
-    ...(patch.inLater === undefined ? {} : { inLater: patch.inLater }),
-    ...(patch.readAt === undefined ? {} : { readAt: patch.readAt }),
-    ...(patch.readProgress === undefined ? {} : { readProgress: patch.readProgress }),
-  }
-  settleState(id, previous, api.patchState(id, requestPatch))
+function highlightGroups(loaded: HighlightGroup[], color: HighlightColor | null, whole: boolean): HighlightGroup[] {
+  return changes.groups(loaded, api.askedAt(loaded), color, whole)
+}
+
+// Takes in a day of the feed. Rows it lost to a change made here stay in
+// it, hidden, so undoing that shows them again.
+function rememberFeed(key: string, answer: FeedResponse): FeedResponse {
+  const asked = api.askedAt(answer)
+  remember(answer.items, asked)
+  const previous = feedCache.get(key)
+  const items = previous?.day === answer.day ? changes.keeping(previous.items, answer.items, asked) : answer.items
+  const next = { ...answer, items: api.dated(items, asked) }
+  feedCache.set(key, next)
+  return next
 }
 
 // Every state change goes through here, so no surface can offer or perform
@@ -105,8 +115,7 @@ function updateState(
 function perform(id: string, action: Action, fallback: UserItemState = EMPTY): boolean {
   const current = states[id] ?? fallback
   if (!can(current, action)) return false
-  const now = new Date().toISOString()
-  updateState(id, nextState(current, action, now), patchFor(action, now))
+  changes.change(id, patchFor(action, new Date().toISOString()), current)
   if (action === 'trash') noteTrashed(id)
   if (action === 'restore' && lastTrashed.value?.id === id) dismissTrashed()
   return true
@@ -146,79 +155,25 @@ function setProgress(id: string, value: number) {
   const progress = Math.min(1, Math.max(0, value))
   const current = states[id] ?? EMPTY
   if (Math.abs(current.readProgress - progress) < 0.004) return
-  updateState(id, { readProgress: progress })
-}
-
-function hydrateHighlights(id: string, list: Highlight[]) {
-  if (!dirtyHighlights.has(id)) highlights[id] = list
+  changes.change(id, { readProgress: progress }, current)
 }
 
 function addHighlight(input: Omit<Highlight, 'id' | 'createdAt' | 'updatedAt'>): Highlight {
   const now = new Date().toISOString()
   const highlight: Highlight = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now }
-  dirtyHighlights.add(input.itemId)
-  highlights[input.itemId] = [...(highlights[input.itemId] ?? []), highlight]
-  api.createHighlight(input.itemId, highlight)
-    .then((saved) => {
-      highlights[input.itemId] = (highlights[input.itemId] ?? []).map((entry) => entry.id === highlight.id ? saved : entry)
-    })
-    .catch(() => {
-      highlights[input.itemId] = (highlights[input.itemId] ?? []).filter((entry) => entry.id !== highlight.id)
-    })
-    .finally(() => {
-      if (!noteTimers[highlight.id]) dirtyHighlights.delete(input.itemId)
-    })
+  changes.addHighlight(highlight)
   return highlight
 }
 
-function updateHighlight(id: string, patch: Partial<Pick<Highlight, 'note' | 'color'>>) {
-  const itemId = Object.keys(highlights).find((key) => highlights[key]?.some((entry) => entry.id === id))
-  if (!itemId) return
-  dirtyHighlights.add(itemId)
-  highlights[itemId] = highlights[itemId]!.map((entry) => entry.id === id
-    ? { ...entry, ...patch, updatedAt: new Date().toISOString() }
-    : entry)
-  window.clearTimeout(noteTimers[id])
-  pendingHighlightPatches[id] = { ...pendingHighlightPatches[id], ...patch }
-  noteTimers[id] = window.setTimeout(() => {
-    delete noteTimers[id]
-    const pending = pendingHighlightPatches[id] ?? {}
-    delete pendingHighlightPatches[id]
-    api.patchHighlight(id, pending).catch(() => undefined).finally(() => dirtyHighlights.delete(itemId))
-  }, 280)
-}
-
-function deleteHighlight(id: string) {
-  const itemId = Object.keys(highlights).find((key) => highlights[key]?.some((entry) => entry.id === id))
-  if (!itemId) return
-  const removed = highlights[itemId]!.find((entry) => entry.id === id)
-  dirtyHighlights.add(itemId)
-  highlights[itemId] = highlights[itemId]!.filter((entry) => entry.id !== id)
-  window.clearTimeout(noteTimers[id])
-  delete noteTimers[id]
-  delete pendingHighlightPatches[id]
-  api.deleteHighlight(id)
-    .catch(() => {
-      if (removed) highlights[itemId] = [...(highlights[itemId] ?? []), removed]
-    })
-    .finally(() => dirtyHighlights.delete(itemId))
-}
+const updateHighlight = (highlight: Highlight, edit: HighlightEdit) => changes.editHighlight(highlight, edit)
+const deleteHighlight = (highlight: Highlight) => changes.removeHighlight(highlight)
+const restoreHighlight = (highlight: Highlight) => changes.addHighlight(highlight)
 
 function setPrefs(patch: Partial<UserPreferences>) {
   prefs.value = sanitizePrefs({ ...prefs.value, ...patch })
   applyPrefs(prefs.value)
-  const revision = ++preferenceRevision
-  window.clearTimeout(preferenceTimer)
-  preferenceTimer = window.setTimeout(() => {
-    const snapshot = { ...prefs.value }
-    api.patchPreferences(snapshot)
-      .then((saved) => {
-        if (revision !== preferenceRevision) return
-        prefs.value = sanitizePrefs(saved)
-        applyPrefs(prefs.value)
-      })
-      .catch(() => undefined)
-  }, 160)
+  const fields = Object.keys(patch) as Array<keyof UserPreferences>
+  changes.setPreferences(Object.fromEntries(fields.map((field) => [field, prefs.value[field]])))
 }
 
 async function reloadSources() {
@@ -252,6 +207,11 @@ function setNav(list: ListId, rows: RowModel[]) {
   navLists[list] = rows.map((row) => ({ id: row.item.id, title: row.item.title, openMode: row.item.openMode }))
 }
 
+// Signing in sends what waited for it. Signing out sends what it can, then
+// leaves nothing behind.
+export const sendChanges = () => changes.flushed()
+export const clearChanges = () => changes.clear()
+
 // The Undo bar's state, without loading the library: the app shell uses it
 // before sign-in.
 export function useTrashNotice() {
@@ -273,7 +233,11 @@ export function useLibrary() {
     listCache,
     navLists,
     setNav,
-    rememberStates,
+    remember,
+    rememberItem,
+    rememberFeed,
+    rowsIn,
+    highlightGroups,
     stateFor,
     perform,
     markRead,
@@ -286,10 +250,10 @@ export function useLibrary() {
     lastTrashed,
     dismissTrashed,
     setProgress,
-    hydrateHighlights,
     addHighlight,
     updateHighlight,
     deleteHighlight,
+    restoreHighlight,
     setPrefs,
     reloadSources,
     toggleSource,

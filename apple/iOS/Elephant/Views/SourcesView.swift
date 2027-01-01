@@ -1,16 +1,19 @@
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// The sources the feed is built from: pause, sync, delete or add one.
 /// The web's Sources page, minus import and export.
 struct SourcesView: View {
     @Environment(Library.self) private var library
+    @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
-    @State private var folder = Self.all
-    @State private var query = ""
     @State private var adding = false
     @State private var busy: String?
     @State private var deleting: Source?
+
+    private var folder: String { router.place.sourceFormat ?? Self.all }
+    private var query: String { router.place.sourceQuery }
 
     private var visible: [Source] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -36,17 +39,19 @@ struct SourcesView: View {
     }
 
     var body: some View {
+        @Bindable var router = router
         List {
             // A row rather than a pinned inset: on iPad (iOS 26) the search
             // field's bar covers an inset completely.
             if query.isEmpty {
-                FilterChips(options: formats.map { ($0, $0) }, selection: $folder)
+                FilterChips(options: formats.map { ($0, $0) }, selection: Binding(get: { folder }, set: { router.place.sourceFormat = $0 }))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(palette.bg)
                     .listRowSeparator(.hidden, edges: .top)
             }
             ForEach(visible) { source in
                 row(source)
+                    .scrollMark(source.id)
                     .swipeActions(edge: .leading) {
                         Button { Task { await sync(source) } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
                             .tint(palette.accent)
@@ -71,7 +76,8 @@ struct SourcesView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
-        .searchable(text: $query)
+        .keepsPlace(in: query.isEmpty ? "sources|\(folder)" : nil, ids: visible.map(\.id), keeper: router)
+        .searchable(text: $router.place.sourceQuery)
         .navigationTitle("Sources")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

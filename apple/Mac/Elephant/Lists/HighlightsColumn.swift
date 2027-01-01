@@ -1,5 +1,6 @@
 import AppKit
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// The middle column for Highlights: every highlight, grouped by article,
@@ -21,6 +22,7 @@ struct HighlightsColumn: View {
                     Section {
                         ForEach(group.highlights) { highlight in
                             HighlightListRow(highlight: highlight)
+                                .scrollMark(highlight.id)
                                 .tag(highlight.id)
                                 .draggable(group.markdown([highlight]))
                         }
@@ -47,11 +49,12 @@ struct HighlightsColumn: View {
                 navigator.step(press.characters == "j" ? 1 : -1)
                 return .handled
             }
-            .onChange(of: navigator.selectedID) { _, id in
-                guard let id else { return }
+            .onChange(of: navigator.reveal) { _, reveal in
+                guard let id = reveal?.id else { return }
                 DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
             }
         }
+        .keepsPlace(in: navigator.listKey, revision: navigator.revision, ids: navigator.allHighlights.map(\.id), keeper: navigator)
         .overlay { emptyState(groups.isEmpty) }
         .toolbar { toolbar }
         .modifier(SearchModifier(enabled: true))

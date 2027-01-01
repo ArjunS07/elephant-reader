@@ -170,25 +170,13 @@ public enum Shelf {
         return nil
     }
 
-    /// The optimistic state after an action, with timestamps.
+    /// The state after an action, with timestamps.
     public static func next(_ state: ItemState, _ action: Action, now: String) -> ItemState {
-        if state.isTrashed && action != .restore && action != .later { return state }
-        var s = state
-        switch action {
-        case .read: s.readAt = now; s.inLater = false; s.savedAt = nil
-        case .unread: s.readAt = nil
-        case .later: s.inLater = true; s.savedAt = s.savedAt ?? now; s.readAt = nil; s.trashedAt = nil
-        case .unlater: s.inLater = false; s.savedAt = nil
-        case .favorite: s.favoritedAt = s.favoritedAt ?? now
-        case .unfavorite: s.favoritedAt = nil
-        case .trash: s.trashedAt = s.trashedAt ?? now
-        case .restore: s.trashedAt = nil
-        }
-        return s
+        patch(action, now: now).applied(to: state, at: now)
     }
 
     /// What the server is sent for an action.
-    public static func patch(_ action: Action, now: String) -> APIClient.StatePatch {
+    public static func patch(_ action: Action, now: String) -> StatePatch {
         switch action {
         case .read: return .init(readAt: .some(now))
         case .unread: return .init(readAt: .some(nil))

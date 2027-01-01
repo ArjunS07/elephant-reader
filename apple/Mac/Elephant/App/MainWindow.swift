@@ -7,7 +7,14 @@ struct MainWindow: View {
     @Environment(Library.self) private var library
     @State private var navigator = Navigator(library: Library.shared)
     @State private var columns: NavigationSplitViewVisibility = .all
-    @SceneStorage("sidebar") private var storedSidebar: Data?
+    /// Where this window was, when macOS reopens it.
+    @SceneStorage("place") private var storedPlace: Data?
+    /// A link opened this window, and chose where it is.
+    @State private var opened = false
+    /// Where the last used window was, for the first one of a launch: macOS
+    /// by default closes windows when you quit, and their storage with them.
+    private static let lastPlace = "place"
+    private static var launched = false
 
     var body: some View {
         Group {
@@ -54,23 +61,29 @@ struct MainWindow: View {
         .navigationSubtitle(navigator.subtitle)
         .task { await library.refreshAccount() }
         .task(id: library.refreshGeneration) { await navigator.load() }
-        .onChange(of: library.highlightRevision) {
-            if navigator.sidebar == .highlights { Task { await navigator.load() } }
-        }
         .onChange(of: navigator.focusMode) { _, focus in
             withAnimation { columns = focus ? .detailOnly : .all }
         }
         .onChange(of: columns) { _, visibility in
             if visibility != .detailOnly, navigator.focusMode { navigator.focusMode = false }
         }
-        .onChange(of: navigator.sidebar) { _, item in
-            storedSidebar = try? JSONEncoder().encode(item)
+        .onChange(of: navigator.place) { navigator.setNeedsSave() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in navigator.saveNow() }
+        // After the sidebar table's first layout, not during it.
+        .onAppear { DispatchQueue.main.async { restore() } }
+    }
+
+    private func restore() {
+        guard navigator.save == nil else { return }
+        let last = Self.launched ? nil : UserDefaults.standard.data(forKey: Self.lastPlace)
+        Self.launched = true
+        if let saved = (storedPlace ?? last).flatMap({ try? JSONDecoder().decode(SavedPlace.self, from: $0) }) {
+            navigator.restore(saved, staying: opened)
         }
-        .onAppear {
-            // After the sidebar table's first layout, not during it.
-            if let storedSidebar, let item = try? JSONDecoder().decode(SidebarItem.self, from: storedSidebar) {
-                DispatchQueue.main.async { navigator.sidebar = item }
-            }
+        navigator.save = { saved in
+            guard let data = try? JSONEncoder().encode(saved) else { return }
+            storedPlace = data
+            UserDefaults.standard.set(data, forKey: Self.lastPlace)
         }
     }
 
@@ -78,6 +91,7 @@ struct MainWindow: View {
     /// links the iOS app opens.
     private func open(_ url: URL) {
         guard url.scheme == "elephant" else { return }
+        opened = true
         switch url.host() {
         case "item":
             let id = url.pathComponents.dropFirst().first ?? ""

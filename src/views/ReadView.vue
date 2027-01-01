@@ -34,9 +34,7 @@
     <HighlightGroups
       v-if="scope === 'highlights'"
       :groups="groups"
-      :color="color"
       :loading="loading"
-      @restored="onRestored"
     />
     <ItemList
       v-else
@@ -53,9 +51,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { highlights, read, type SearchScope } from '../api.ts'
 import HighlightGroups from '../components/HighlightGroups.vue'
 import ItemList from '../components/ItemList.vue'
-import { inList, type ListId } from '../lib/shelf.ts'
+import type { ListId } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
-import type { Highlight, HighlightColor, HighlightGroup, RowModel } from '../types.ts'
+import type { HighlightColor, HighlightGroup, RowModel } from '../types.ts'
 
 type Scope = SearchScope | 'highlights'
 const COLORS: HighlightColor[] = ['amber', 'coral', 'sage', 'lavender', 'plum']
@@ -63,16 +61,16 @@ const SCOPES: Scope[] = ['all', 'favorites', 'trash', 'highlights']
 
 const route = useRoute()
 const router = useRouter()
-const { listCache, stateFor, rememberStates } = useLibrary()
+const { listCache, rowsIn, highlightGroups, remember } = useLibrary()
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const scope = ref<Scope>(SCOPES.find((value) => value === route.query.scope) ?? 'read')
 const color = ref<HighlightColor | null>(COLORS.find((value) => value === route.query.color) ?? null)
 const key = () => `read:${scope.value}:${query.value}`
 const loaded = ref<RowModel[]>(listCache.get(key()) ?? [])
-const groups = ref<HighlightGroup[]>([])
+const loadedGroups = ref<HighlightGroup[]>([])
 const loading = ref(true)
 const error = ref('')
-const hasLoaded = computed(() => scope.value === 'highlights' ? groups.value.length > 0 : loaded.value.length > 0)
+const hasLoaded = computed(() => scope.value === 'highlights' ? loadedGroups.value.length > 0 : loaded.value.length > 0)
 let timer = 0
 let requestId = 0
 // The list the scope shows. Searching everything only exists with a query.
@@ -80,10 +78,9 @@ const list = computed<ListId>(() => {
   if (scope.value === 'all') return query.value.trim() ? 'search' : 'read'
   return scope.value
 })
-// Rows leave the list once they no longer belong to it.
-const rows = computed(() => loaded.value
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList(list.value, row.state)))
+// Rows leave and join the list as they change.
+const rows = computed(() => rowsIn(list.value, loaded.value, !query.value.trim()))
+const groups = computed(() => highlightGroups(loadedGroups.value, color.value, !query.value.trim()))
 
 async function load() {
   const id = ++requestId
@@ -94,28 +91,20 @@ async function load() {
       // The server filters by color too, so a color's articles page fully.
       const result = await highlights(query.value, color.value)
       if (id !== requestId) return
-      groups.value = result
-      rememberStates(result.map((group) => [group.item.id, group.state]))
+      loadedGroups.value = result
+      remember(result)
       return
     }
     const result = await read(query.value, scope.value)
     if (id !== requestId) return
     loaded.value = result
     listCache.set(key(), result)
-    rememberStates(result.map((row) => [row.item.id, row.state]))
+    remember(result)
   } catch (reason) {
     if (id === requestId) error.value = reason instanceof Error ? reason.message : 'Could not search'
   } finally {
     if (id === requestId) loading.value = false
   }
-}
-
-// Undo put a removed highlight back under a new id.
-function onRestored(oldId: string, highlight: Highlight) {
-  groups.value = groups.value.map((group) => ({
-    ...group,
-    highlights: group.highlights.map((entry) => entry.id === oldId ? highlight : entry),
-  }))
 }
 
 // "Search everything" only makes sense with a query.

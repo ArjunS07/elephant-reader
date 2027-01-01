@@ -74,7 +74,7 @@
         rows="5"
         :value="liveHighlight.note"
         placeholder="Note"
-        @input="library.updateHighlight(liveHighlight.id, { note: ($event.target as HTMLTextAreaElement).value })"
+        @input="library.updateHighlight(liveHighlight, { note: ($event.target as HTMLTextAreaElement).value })"
       />
       <div class="highlight-palette" aria-label="Highlight color">
         <button
@@ -86,7 +86,7 @@
           :data-color="color"
           :aria-label="color"
           :aria-pressed="liveHighlight.color === color"
-          @click="library.updateHighlight(liveHighlight.id, { color })"
+          @click="library.updateHighlight(liveHighlight, { color })"
         />
       </div>
       <button type="button" class="remove-note" @click="removeCurrentHighlight">Remove highlight</button>
@@ -207,8 +207,7 @@ async function load() {
   try {
     const next = await getItem(id.value)
     if (current !== loadId) return
-    library.rememberStates([[next.item.id, next.state]])
-    library.hydrateHighlights(next.item.id, next.highlights)
+    library.rememberItem(next)
     detail.value = next
     // Show the article now. The list for next and previous loads behind it.
     loading.value = false
@@ -238,7 +237,7 @@ async function loadNav(next: ItemDetail, current: number) {
           ? (await feed({ day: next.item.publishedDay })).items
           : null
     if (!rows) return
-    if (current === loadId) library.setNav(list, rows)
+    if (current === loadId) library.setNav(list, library.rowsIn(list, rows))
   } catch {
     // Next and previous stay off; the article is unaffected.
   }
@@ -296,11 +295,12 @@ function wait(ms: number) {
 async function restoreProgress() {
   if (!detail.value) return
   const itemId = detail.value.item.id
-  const target = detail.value.state.readProgress
+  const saved = library.stateFor(itemId, detail.value.state)
+  const target = saved.readProgress
   latestProgress = target
   armed = false
   place = null
-  autoRead = !detail.value.state.readAt
+  autoRead = !saved.readAt
   // Web fonts change line breaks, so measure after them (but not for long).
   await Promise.race([document.fonts?.ready, wait(700)])
   await new Promise(requestAnimationFrame)
@@ -564,7 +564,7 @@ function onProseLoad(event: Event) {
 
 function removeCurrentHighlight() {
   if (!liveHighlight.value) return
-  library.deleteHighlight(liveHighlight.value.id)
+  library.deleteHighlight(liveHighlight.value)
   editor.value = null
 }
 

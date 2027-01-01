@@ -3,7 +3,7 @@
 // connection, and clears the cache on sign-out.
 import type { RowModel } from '../types.ts'
 
-const API_CACHE = 'elephant-api-v1'
+const API_CACHE = 'elephant-api-v2'
 // Enough for a long queue without filling a phone's storage.
 const WARM_LIMIT = 60
 
