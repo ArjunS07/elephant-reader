@@ -75,6 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Pages saved to Later elsewhere download without its list being open.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { @MainActor in await Library.shared.downloads.refresh(every: 300) }
+    }
+
     /// Reading apps stay open with no windows, like Mail; clicking the Dock
     /// icon brings the main window back.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

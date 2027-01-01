@@ -180,6 +180,7 @@ extension Library {
         do {
             let item = try await client.ingest(PageSaver.body(for: page, mode: mode))
             setNeedsRefresh()
+            if mode == .later || item.opensInReader { downloads.saved(item.id) }
             return item
         } catch {
             report(error)

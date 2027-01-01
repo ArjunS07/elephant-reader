@@ -14,11 +14,7 @@ struct LaterView: View {
         rows.filter { Shelf.List.later.contains(library.state(for: $0)) && (!downloadedOnly || library.downloads.contains($0.id)) }
     }
 
-    /// Rows mark their downloads only where they can differ: not when the
-    /// filter or the setting has made them all the same.
-    private var marksDownloads: Bool {
-        !downloadedOnly && (!library.downloadsLater || visible.contains { $0.item.readsInApp && !library.downloads.contains($0.id) })
-    }
+    private var marksDownloads: Bool { !downloadedOnly && library.downloads.marks(visible) }
 
     var body: some View {
         List {
@@ -83,7 +79,7 @@ struct LaterView: View {
 
     /// The system can clear the saved list, but not the downloads.
     private var downloadedRows: [ItemRow]? {
-        library.downloads.isEmpty ? nil : DownloadStore.shared.rows()
+        library.downloads.ids.isEmpty ? nil : DownloadStore.shared.rows()
     }
 
     private func load() async {
@@ -102,7 +98,7 @@ struct LaterView: View {
             rows = next
             router.setQueue(.later, visible)
             loaded = true
-            library.syncDownloads(next, asked: asked)
+            library.downloads.sync(next, asked: asked)
         } catch {
             loaded = true
             library.report(error)

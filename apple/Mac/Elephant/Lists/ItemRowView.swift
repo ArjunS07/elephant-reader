@@ -10,6 +10,8 @@ struct ItemRowView: View {
     let row: ItemRow
     let state: ItemState
     let list: Shelf.List
+    var marksDownload = false
+    @Environment(Library.self) private var library
 
     private var showsReadState: Bool { list.showsMark(.read) }
 
@@ -41,6 +43,7 @@ struct ItemRowView: View {
                 HStack(spacing: 6) {
                     if !meta.isEmpty { Text(meta) }
                     Spacer(minLength: 0)
+                    if let downloadSymbol { Image(systemName: downloadSymbol).accessibilityLabel(downloadSymbol.hasSuffix("fill") ? "Downloaded" : "Downloading") }
                     if state.isFavorite, list.showsMark(.favorite) { Image(systemName: "star.fill") }
                     if state.inLater, list.showsMark(.later) { Image(systemName: "bookmark.fill") }
                 }
@@ -56,8 +59,15 @@ struct ItemRowView: View {
         .accessibilityValue(showsReadState ? (state.isRead ? "Read" : "Unread") : "")
     }
 
+    /// Filled once downloaded, an outline while it waits.
+    private var downloadSymbol: String? {
+        guard marksDownload else { return nil }
+        if library.downloads.contains(row.id) { return "arrow.down.circle.fill" }
+        return library.downloads.isWaiting(row.id) ? "arrow.down.circle.dotted" : nil
+    }
+
     private var marks: Bool {
-        (state.isFavorite && list.showsMark(.favorite)) || (state.inLater && list.showsMark(.later))
+        downloadSymbol != nil || (state.isFavorite && list.showsMark(.favorite)) || (state.inLater && list.showsMark(.later))
     }
 
     private var byline: String {
@@ -100,6 +110,25 @@ struct ItemRowView: View {
     }
 }
 
+/// Download or Remove Download, for the articles among rows in Later. Once
+/// downloaded there's nothing to offer while the setting keeps all of Later
+/// downloaded: they would come straight back.
+struct DownloadCommand: View {
+    let rows: [ItemRow]
+    let library: Library
+
+    var body: some View {
+        let articles = rows.filter { Shelf.List.later.contains(library.state(for: $0)) && $0.item.readsInApp }
+        let missing = articles.filter { !library.downloads.contains($0.id) }
+        if !missing.isEmpty {
+            // Each goes to the front of the queue, so the last one first.
+            Button("Download") { for row in missing.reversed() { library.downloads.download(row.id) } }
+        } else if !articles.isEmpty, !library.downloads.everything {
+            Button("Remove Download") { for row in articles { library.downloads.remove(row.id) } }
+        }
+    }
+}
+
 /// Right-click menu for one or more rows.
 struct ItemMenu: View {
     let rows: [ItemRow]
@@ -133,6 +162,7 @@ struct ItemMenu: View {
                     Button(Library.actionName(command.action)) { command.run(library, undo) }
                 }
             }
+            DownloadCommand(rows: rows, library: library)
             Divider()
             if let single, let url = single.item.originalURL {
                 Button("Copy Link") {

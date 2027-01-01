@@ -51,6 +51,9 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     public var isVideo: Bool { kind == "youtube" }
     public var isPaper: Bool { kind == "paper" }
     public var opensInReader: Bool { openMode == "reader" && !isPodcast }
+    /// Podcasts open their show notes in the reader, including rows saved
+    /// with the retired "deeplink" mode.
+    public var readsInApp: Bool { opensInReader || isPodcast }
 
     public var durationMinutes: Int? {
         guard let minutes = metadata["durationMin"]?.number, minutes > 0 else { return nil }

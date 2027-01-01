@@ -48,6 +48,8 @@ struct DownloadStoreTests {
         let image = try #require(store.image("rss:a/1", url: "http://a.example/1.png"))
         #expect(String(decoding: image.data, as: UTF8.self) == "https://a.example/1.png")
         #expect(image.type == "image/png")
+        #expect(store.image("rss:a/1", loading: URL(string: "https://a.example/1.png")!) == image.data)
+        #expect(store.image("rss:a/1", loading: URL(string: "https://a.example/gone.png")!) == nil)
         store.remove("rss:a/1")
         #expect(store.ids().isEmpty)
     }

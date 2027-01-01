@@ -11,12 +11,28 @@ struct SettingsView: View {
                     .padding(20)
                     .frame(width: 380)
             }
+            Tab("Downloads", systemImage: "arrow.down.circle") {
+                DownloadSettings()
+                    .frame(width: 420)
+            }
             Tab("Account", systemImage: "person.crop.circle") {
                 AccountSettings()
                     .frame(width: 420)
             }
         }
         .scenePadding()
+    }
+}
+
+private struct DownloadSettings: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        @Bindable var downloads = library.downloads
+        Form {
+            Toggle("Everything in Later", isOn: $downloads.everything)
+        }
+        .formStyle(.grouped)
     }
 }
 

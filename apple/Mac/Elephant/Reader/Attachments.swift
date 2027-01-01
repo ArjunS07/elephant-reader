@@ -1,4 +1,5 @@
 import AppKit
+import ElephantKit
 import SwiftUI
 
 // MARK: Images
@@ -21,10 +22,13 @@ final class ImageStore {
 
     func cached(_ url: URL) -> NSImage? { cache.object(forKey: url as NSURL) }
 
-    func image(_ url: URL) async -> NSImage? {
+    /// The article's downloaded copy if it has one, else from the web.
+    func image(_ url: URL, in itemID: String) async -> NSImage? {
         if let image = cached(url) { return image }
         if let task = inFlight[url] { return await task.value }
         let task = Task<NSImage?, Never> {
+            let stored = await Task.detached { DownloadStore.shared.image(itemID, loading: url) }.value
+            if let stored, let image = NSImage(data: stored) { return image }
             guard let (data, response) = try? await Self.session.data(from: url),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
                   let image = NSImage(data: data) else { return nil }
@@ -42,12 +46,14 @@ final class ImageStore {
 /// set by internal/content) so the text below doesn't jump while it loads;
 /// it never grows past its own size or the column.
 final class RemoteImageAttachment: NSTextAttachment {
+    let itemID: String
     let url: URL
     var naturalSize: CGSize?
     let alt: String
     let placeholder: NSColor
 
-    init(url: URL, size: CGSize?, alt: String, placeholder: NSColor) {
+    init(itemID: String, url: URL, size: CGSize?, alt: String, placeholder: NSColor) {
+        self.itemID = itemID
         self.url = url
         self.naturalSize = size
         self.alt = alt
@@ -134,7 +140,7 @@ final class RemoteImageView: NSView {
         }
         task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let image = await ImageStore.shared.image(attachment.url)
+            let image = await ImageStore.shared.image(attachment.url, in: attachment.itemID)
             if let image { show(image, animated: true) }
         }
     }

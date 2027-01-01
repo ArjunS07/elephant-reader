@@ -28,7 +28,7 @@ struct ElephantApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     openPending()
-                    Task { await library.refreshDownloads() }
+                    Task { await library.downloads.refresh() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .elephantOpenPending)) { _ in openPending() }
                 .onReceive(NotificationCenter.default.publisher(for: .elephantOpenTab)) { note in

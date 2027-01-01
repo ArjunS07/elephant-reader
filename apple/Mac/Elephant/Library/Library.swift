@@ -25,6 +25,9 @@ final class Library {
     var folders: [Folder] = []
     var signedIn = AccountStore.isConfigured
     var lastError: String?
+    let downloads = Downloads()
+
+    init() { downloads.host = self }
 
     /// Bumped when something changed on the server (a sync finished, a
     /// source was added), so open lists fetch again.
@@ -55,11 +58,13 @@ final class Library {
         AccountStore.token = token
         signedIn = true
         await refreshAccount()
+        await downloads.refresh()
     }
 
     func signOut() {
         AccountStore.token = nil
         ResponseCache.clear()
+        downloads.clear()
         states = [:]
         sources = []
         folders = []
@@ -147,6 +152,8 @@ final class Library {
         guard patch.hasChanges else { return }
         withAnimation(.snappy(duration: 0.2)) { states[id] = target }
         pending[id, default: 0] += 1
+        // Undo and Restore put items back in Later too.
+        if Shelf.List.later.contains(target), !Shelf.List.later.contains(previous) { downloads.saved(id) }
         if let undo {
             undo.registerUndo(withTarget: self) { library in
                 library.transition(id, from: target, to: previous, action: action, undo: undo)
@@ -291,27 +298,6 @@ final class Library {
         }
     }
 
-    // MARK: Offline
-
-    private var prefetching = false
-
-    /// Downloads the Later queue's articles this Mac doesn't have yet, so
-    /// they open without a connection. The reader saves every article it
-    /// opens the same way.
-    func prefetch(_ rows: [ItemRow]) {
-        guard !prefetching, let client else { return }
-        let ids = rows.filter { $0.item.opensInReader }.prefix(80).map(\.id).filter { !ResponseCache.has(key: ResponseCache.detailKey($0)) }
-        guard !ids.isEmpty else { return }
-        prefetching = true
-        Task(priority: .utility) {
-            defer { prefetching = false }
-            for id in ids {
-                guard let detail = try? await client.item(id) else { continue }
-                ResponseCache.save(detail, key: ResponseCache.detailKey(id))
-            }
-        }
-    }
-
     // MARK: Errors
 
     func report(_ error: Error) {
@@ -319,4 +305,9 @@ final class Library {
         if let api = error as? APIError, api.status == 401 { signedIn = false }
         lastError = error.localizedDescription
     }
+}
+
+extension Library: DownloadsHost {
+    func inLater(_ id: String) -> Bool? { states[id]?.inLater }
+    func isPending(_ id: String) -> Bool { pending[id] != nil }
 }

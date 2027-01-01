@@ -91,6 +91,9 @@ final class Navigator {
     var search = ""
     var readScope: APIClient.ReadScope = .read
 
+    // Later
+    var downloadedOnly = false
+
     // Highlights. The list's selection holds highlight ids, not item ids.
     private(set) var highlightGroups: [HighlightGroup] = []
     /// Only highlights of this color, or all of them.
@@ -148,8 +151,11 @@ final class Navigator {
     /// (trashed, read from Later, unread in Read) drop out at once.
     var visibleRows: [ItemRow] {
         guard let list else { return [] }
-        return rows.filter { list.contains(library.state(for: $0)) }
+        let filtered = list == .later && downloadedOnly
+        return rows.filter { list.contains(library.state(for: $0)) && (!filtered || library.downloads.contains($0.id)) }
     }
+
+    var marksDownloads: Bool { list == .later && !downloadedOnly && library.downloads.marks(visibleRows) }
 
     /// Mark All as Read is the feed's: elsewhere it does nothing or empties
     /// a list. Only while something visible is unread.
@@ -368,6 +374,8 @@ final class Navigator {
                 }
             default:
                 if rows.isEmpty, let cached = ResponseCache.load([ItemRow].self, key: key) { rows = cached }
+                // The system can clear the saved list, but not the downloads.
+                if rows.isEmpty, sidebar == .later { rows = DownloadStore.shared.rows() }
             }
         }
         loading = true
@@ -383,11 +391,12 @@ final class Navigator {
                 library.remember(next.items)
                 if let key { ResponseCache.save(next, key: key) }
             case .later:
+                let asked = Date.now
                 let next = try await client.later()
                 guard id == requestID else { return }
                 rows = next
                 library.remember(next)
-                library.prefetch(next)
+                library.downloads.sync(next, asked: asked)
                 if let key { ResponseCache.save(next, key: key) }
             case .read, .favorites, .trash:
                 let scope: APIClient.ReadScope = sidebar == .read ? readScope : (sidebar.readScope ?? .read)

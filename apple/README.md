@@ -133,6 +133,10 @@ shared `ElephantKit` package.
   removes (⌘Z puts it back), ⌘C copies as Markdown, and quotes drag out as
   Markdown. The toolbar filters by color and searches quotes, notes and
   titles. `elephant://highlights` opens it.
+- **Downloads** work as on iOS: articles in Later download with their images
+  until they leave it (Settings > Downloads), Later's toolbar arrow shows only
+  what's downloaded, and with the setting off *Download* is in the Item menu
+  and a row's right-click menu. Both apps share `Downloads` in `ElephantKit`.
 - **Undo**: ⌘Z undoes Read, Later, Favorite, Trash, Mark All Read and removing
   a highlight.
 - **Saving links**: File > Save Link (⇧⌘L), or Services > Save Link to
