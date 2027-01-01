@@ -17,13 +17,8 @@ struct FeedView: View {
     private var folder: String { feed.folder }
     private var page: FeedPage? { feed.page }
 
-    /// The strip's size, and the margins that keep the page on screen clear
-    /// of the camera in landscape.
-    private struct StripLayout: Equatable {
-        var width: CGFloat
-        var margins: CGFloat
-    }
-    @State private var layout = StripLayout(width: 0, margins: 0)
+    /// The strip's width, and so a page's.
+    @State private var width: CGFloat = 0
 
     // In parts: as one expression, the compiler gives up on its type.
     var body: some View {
@@ -55,9 +50,7 @@ struct FeedView: View {
         @Bindable var feed = feed
         return ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                // Paging moves by the whole width, margins included, so the
-                // gap between pages makes up for them.
-                LazyHStack(spacing: layout.margins) {
+                LazyHStack(spacing: 0) {
                     ForEach(feed.days, id: \.self) { day in
                         dayList(day)
                             .containerRelativeFrame(.horizontal)
@@ -65,19 +58,22 @@ struct FeedView: View {
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            // Not .paging: its steps count the side margins in landscape, and
+            // each day would sit further off.
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
             .scrollPosition(id: $feed.visible)
             // The binding moves the strip when the day changes, not when the
             // strip is new or a new size around the same day.
             .onAppear { hold(proxy) }
-            .onChange(of: layout) { hold(proxy) }
+            .onChange(of: width) { hold(proxy) }
             .id(feed.strip)
         }
         .scrollIndicators(.hidden)
+        // Keeps the neighboring days out of the margins beside the camera in
+        // landscape, and from under the sidebar.
+        .mask { Rectangle().ignoresSafeArea(.container, edges: .vertical) }
         .background(palette.bg)
-        .onGeometryChange(for: StripLayout.self) { proxy in
-            StripLayout(width: proxy.size.width, margins: proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
-        } action: { layout = $0 }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         // Folders stay put under the title, outside the pages.
         .safeAreaInset(edge: .top, spacing: 0) { folderChips }
         .overlay { placeholder }
