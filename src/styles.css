@@ -228,7 +228,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .icon-action[aria-pressed="true"] path:first-child { fill: currentColor; }
 .icon-action[data-action="read"][aria-pressed="true"] path + path { stroke: var(--bg); }
 /* Where every row has it on, it's just the way out, not a mark. */
-.item-actions .icon-action[aria-pressed="true"][data-mark="false"] { color: inherit; }
+.item-actions .icon-action[aria-pressed="true"][data-mark="false"] { color: var(--muted); }
 a.icon-action:hover { color: var(--fg); background: var(--accent-soft); }
 
 .day-nav { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 1.2rem .55rem; color: var(--muted); font-size: 12px; }
