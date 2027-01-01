@@ -153,8 +153,11 @@ private struct GroupHeader: View {
         .textCase(nil)
         .padding(.top, 10)
         .padding(.bottom, 2)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+        // Padding rather than row insets, so the background reaches the
+        // edges: a pinned header's insets show the system's white.
+        .listRowInsets(EdgeInsets())
         .background(palette.bg)
         .overlay(alignment: .top) { palette.border.frame(height: 0.5) }
     }
