@@ -1,4 +1,5 @@
 import ElephantKit
+import ElephantUI
 import Observation
 import SwiftUI
 
@@ -50,6 +51,28 @@ enum SidebarItem: Hashable, Codable {
     }
 }
 
+/// Where a window is: what should be as you left it when you come back to a
+/// section, or reopen the app.
+struct Place: Codable, Equatable {
+    struct Section: Codable, Equatable {
+        /// nil follows the newest day.
+        var day: String?
+        var selection: Set<String> = []
+    }
+
+    var sidebar = SidebarItem.inbox
+    /// Sections other than the one on screen keep theirs here too.
+    var sections: [SidebarItem: Section] = [:]
+    var downloadedOnly = false
+    var highlightColor: String?
+}
+
+/// A place, and how far down each list is, on disk.
+struct SavedPlace: Codable {
+    var place: Place
+    var scroll: ScrollAnchors
+}
+
 /// One window's navigation: the sidebar selection, the list it shows, and
 /// the selected item. Each window has its own, so two windows can show two
 /// lists; reading state is shared through `Library`.
@@ -61,18 +84,30 @@ final class Navigator {
     var sidebar: SidebarItem = .inbox {
         didSet {
             guard sidebar != oldValue else { return }
-            selection = []
-            search = ""
-            day = nil
-            rows = []
-            highlightGroups = []
-            Task { await load() }
+            if !restoring { sections[oldValue] = section }
+            enter()
         }
     }
+    /// Where the sections not on screen were left.
+    private var sections: [SidebarItem: Place.Section] = [:]
+    /// How far down each list is. Not observed: it changes as you scroll,
+    /// and a list only reads it when it opens.
+    @ObservationIgnored private var scroll = ScrollAnchors()
+    @ObservationIgnored private var restoring = false
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// Writes the place down for the next launch. The window sets it once
+    /// it has put back the last one.
+    @ObservationIgnored var save: ((SavedPlace) -> Void)?
+
     /// Selected rows. One selected row shows in the reader; several allow
     /// batch actions from the menu.
     var selection: Set<String> = []
     private(set) var rows: [ItemRow] = []
+    /// Names the list the rows belong to, for its scroll position; nil until
+    /// they load, and for searches.
+    private(set) var listKey: String?
+    /// Changes each time rows are loaded.
+    private(set) var revision = 0
     private(set) var loading = false
     private(set) var error: String?
 
@@ -104,6 +139,10 @@ final class Navigator {
     /// the highlights list).
     var noteRequest: String?
 
+    /// A row to scroll to: one selected by stepping or a link rather than
+    /// by clicking it where it is.
+    private(set) var reveal: Reveal?
+
     /// The source selected in Sources.
     var sourceSelection: Set<String> = []
 
@@ -115,6 +154,56 @@ final class Navigator {
     init(library: Library) {
         self.library = library
     }
+
+    // MARK: Place
+
+    private var section: Place.Section {
+        // Kept by its date, the newest day would be an old one tomorrow.
+        let newest = page?.day == day && page?.nextDay == nil
+        return Place.Section(day: newest ? nil : day, selection: selection)
+    }
+
+    var place: Place {
+        var all = sections
+        all[sidebar] = section
+        return Place(sidebar: sidebar, sections: all, downloadedOnly: downloadedOnly, highlightColor: highlightColor)
+    }
+
+    /// Goes back to a saved place. Opened by a link, the window stays where
+    /// the link went and only the other sections return.
+    func restore(_ saved: SavedPlace, staying: Bool) {
+        sections = saved.place.sections
+        scroll = saved.scroll
+        guard !staying else { return }
+        restoring = true
+        defer { restoring = false }
+        downloadedOnly = saved.place.downloadedOnly
+        highlightColor = saved.place.highlightColor
+        if sidebar == saved.place.sidebar { enter() } else { sidebar = saved.place.sidebar }
+    }
+
+    /// Opens the section the sidebar moved to, where it was left.
+    private func enter() {
+        let section = sections[sidebar] ?? .init()
+        selection = section.selection
+        day = section.day
+        search = ""
+        rows = []
+        listKey = nil
+        highlightGroups = []
+        Task { await load() }
+    }
+
+    /// Once things settle, so nothing is written while a list scrolls.
+    func setNeedsSave() {
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { saveNow() }
+        }
+    }
+
+    func saveNow() { save?(SavedPlace(place: place, scroll: scroll)) }
 
     // MARK: Selection
 
@@ -182,16 +271,19 @@ final class Navigator {
             let ids = allHighlights.map(\.id)
             guard let first = ids.first else { return }
             guard let id = selectedID, let index = ids.firstIndex(of: id) else {
-                if offset > 0 { selection = [first] }
+                if offset > 0 { select(id: first) }
                 return
             }
-            if ids.indices.contains(index + offset) { selection = [ids[index + offset]] }
+            if ids.indices.contains(index + offset) { select(id: ids[index + offset]) }
             return
         }
-        if let row = neighbor(offset) { selection = [row.id] }
+        if let row = neighbor(offset) { select(id: row.id) }
     }
 
-    func select(id: String) { selection = [id] }
+    func select(id: String) {
+        selection = [id]
+        reveal = Reveal(id: id)
+    }
 
     // MARK: Highlights
 
@@ -223,7 +315,7 @@ final class Navigator {
         let list = allHighlights.map(\.id)
         let after = list.lastIndex { ids.contains($0) }.flatMap { index in list[(index + 1)...].first { !ids.contains($0) } }
         removeLocally(ids)
-        selection = after.map { [$0] } ?? []
+        if let after { select(id: after) } else { selection = [] }
         for highlight in highlights {
             Task {
                 do {
@@ -329,6 +421,7 @@ final class Navigator {
 
     func go(to day: String?) {
         guard case .feed = sidebar else {
+            sections[.inbox] = .init(day: day)
             sidebar = .inbox
             return
         }
@@ -351,6 +444,12 @@ final class Navigator {
         case .highlights: return search.isEmpty && highlightColor == nil ? "highlights" : nil
         case .sources: return nil
         }
+    }
+
+    /// The rows now belong to the list with this key.
+    private func loaded(_ key: String?) {
+        listKey = key
+        revision += 1
     }
 
     /// Fetches the current list. Shows the cached copy first, so the window
@@ -378,6 +477,7 @@ final class Navigator {
                 if rows.isEmpty, sidebar == .later { rows = DownloadStore.shared.rows() }
             }
         }
+        if !rows.isEmpty, listKey == nil { loaded(key) }
         loading = true
         error = nil
         defer { if id == requestID { loading = false } }
@@ -388,6 +488,7 @@ final class Navigator {
                 guard id == requestID else { return }
                 page = next
                 rows = next.items
+                loaded(key)
                 library.remember(next.items)
                 if let key { ResponseCache.save(next, key: key) }
             case .later:
@@ -395,6 +496,7 @@ final class Navigator {
                 let next = try await client.later()
                 guard id == requestID else { return }
                 rows = next
+                loaded(key)
                 library.remember(next)
                 library.downloads.sync(next, asked: asked)
                 if let key { ResponseCache.save(next, key: key) }
@@ -403,6 +505,7 @@ final class Navigator {
                 let next = try await client.read(query: search, scope: scope)
                 guard id == requestID else { return }
                 rows = next
+                loaded(key)
                 library.remember(next)
                 if let key { ResponseCache.save(next, key: key) }
             case .highlights:
@@ -410,6 +513,7 @@ final class Navigator {
                 guard id == requestID else { return }
                 highlightGroups = next
                 rows = next.map(\.row)
+                loaded(key)
                 library.remember(rows)
                 if let key { ResponseCache.save(next, key: key) }
                 let ids = Set(allHighlights.map(\.id))
@@ -425,5 +529,15 @@ final class Navigator {
             guard id == requestID else { return }
             if rows.isEmpty { self.error = error.localizedDescription } else { library.report(error) }
         }
+    }
+}
+
+extension Navigator: PlaceKeeper {
+    func anchor(for list: String) -> ScrollAnchor? { scroll[list] }
+
+    func remember(_ anchor: ScrollAnchor?, for list: String) {
+        guard scroll[list] != anchor else { return }
+        scroll[list] = anchor
+        setNeedsSave()
     }
 }

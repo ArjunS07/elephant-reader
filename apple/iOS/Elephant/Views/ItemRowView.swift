@@ -1,4 +1,5 @@
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// The list a row is in. Shelf decides what the row marks there.
@@ -359,6 +360,7 @@ struct ItemListRow: View {
                 .accessibilityLabel(count.map { "\($0) comments" } ?? "Comments")
             }
         }
+        .scrollMark(row.id)
         .itemActions(row, context: context)
         .rowBackground(row)
     }

@@ -1,5 +1,6 @@
 import AppKit
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// The middle column for Highlights: every highlight, grouped by article,
@@ -15,43 +16,39 @@ struct HighlightsColumn: View {
     var body: some View {
         @Bindable var navigator = navigator
         let groups = navigator.highlightGroups
-        ScrollViewReader { proxy in
-            List(selection: $navigator.selection) {
-                ForEach(groups) { group in
-                    Section {
-                        ForEach(group.highlights) { highlight in
-                            HighlightListRow(highlight: highlight)
-                                .tag(highlight.id)
-                                .draggable(group.markdown([highlight]))
-                        }
-                    } header: {
-                        GroupHeader(group: group)
+        List(selection: $navigator.selection) {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.highlights) { highlight in
+                        HighlightListRow(highlight: highlight)
+                            .scrollMark(highlight.id)
+                            .tag(highlight.id)
+                            .draggable(group.markdown([highlight]))
                     }
+                } header: {
+                    GroupHeader(group: group)
                 }
             }
-            .listStyle(.inset)
-            .alternatingRowBackgrounds(.disabled)
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: library.palette.list).ignoresSafeArea())
-            .contextMenu(forSelectionType: String.self) { ids in
-                menu(navigator.allHighlights.filter { ids.contains($0.id) })
-            } primaryAction: { ids in
-                if ids.count == 1, let id = ids.first { navigator.noteRequest = id }
-            }
-            .onDeleteCommand { navigator.delete(navigator.selectedHighlights, undo: undo) }
-            .onCopyCommand {
-                let text = navigator.markdown(navigator.selectedHighlights)
-                return text.isEmpty ? [] : [NSItemProvider(object: text as NSString)]
-            }
-            .onKeyPress(characters: .init(charactersIn: "jk")) { press in
-                navigator.step(press.characters == "j" ? 1 : -1)
-                return .handled
-            }
-            .onChange(of: navigator.selectedID) { _, id in
-                guard let id else { return }
-                DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
-            }
         }
+        .listStyle(.inset)
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.list).ignoresSafeArea())
+        .contextMenu(forSelectionType: String.self) { ids in
+            menu(navigator.allHighlights.filter { ids.contains($0.id) })
+        } primaryAction: { ids in
+            if ids.count == 1, let id = ids.first { navigator.noteRequest = id }
+        }
+        .onDeleteCommand { navigator.delete(navigator.selectedHighlights, undo: undo) }
+        .onCopyCommand {
+            let text = navigator.markdown(navigator.selectedHighlights)
+            return text.isEmpty ? [] : [NSItemProvider(object: text as NSString)]
+        }
+        .onKeyPress(characters: .init(charactersIn: "jk")) { press in
+            navigator.step(press.characters == "j" ? 1 : -1)
+            return .handled
+        }
+        .keepsPlace(in: navigator.listKey, revision: navigator.revision, ids: navigator.allHighlights.map(\.id), reveal: navigator.reveal, keeper: navigator)
         .overlay { emptyState(groups.isEmpty) }
         .toolbar { toolbar }
         .modifier(SearchModifier(enabled: true))
