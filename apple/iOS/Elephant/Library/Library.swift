@@ -134,7 +134,15 @@ final class Library {
         update(id, from: fallback, { $0 = Shelf.next($0, action, now: at) }, patch: Shelf.patch(action, now: at))
         switch action {
         case .trash: lastTrashed = TrashedNotice(id: id, title: title, fallback: fallback)
-        case .restore: if lastTrashed?.id == id { lastTrashed = nil }
+        case .restore:
+            if lastTrashed?.id == id { lastTrashed = nil }
+            savedHere[id] = .now
+        case .later:
+            savedHere[id] = .now
+            if downloadsLater, !downloads.contains(id), !isDownloading(id) {
+                downloadQueue.append(PendingDownload(id: id, asked: false))
+                startDownloading()
+            }
         default: break
         }
         return true
@@ -178,6 +186,9 @@ final class Library {
     /// Waiting to download, the one in flight first.
     private(set) var downloadQueue: [PendingDownload] = []
     private var downloader: Task<Void, Never>?
+    /// When this device last put an item in Later: a list requested before
+    /// then doesn't know about it yet.
+    private var savedHere: [String: Date] = [:]
 
     struct PendingDownload: Equatable {
         let id: String
@@ -218,18 +229,19 @@ final class Library {
     /// Catches up with Later without its tab being open: pages saved from
     /// the share sheet or the web since.
     func refreshDownloads() async {
+        let asked = Date.now
         guard downloadsLater, let client, let rows = try? await client.later() else { return }
         ResponseCache.save(rows, key: "later")
         remember(rows)
-        syncDownloads(rows)
+        syncDownloads(rows, asked: asked)
     }
 
     /// Matches the downloads to the server's Later list: what left it goes,
-    /// and with the setting on, what joined it downloads.
-    func syncDownloads(_ rows: [ItemRow]) {
+    /// and with the setting on, what joined it downloads. asked is when the
+    /// list was requested.
+    func syncDownloads(_ rows: [ItemRow], asked: Date) {
         let listed = Set(rows.map(\.id))
-        // An item saved a moment ago may not be in a list fetched before it.
-        for id in downloads where !listed.contains(id) && states[id]?.inLater != true { removeDownload(id) }
+        for id in downloads where !listed.contains(id) && !pending.contains(id) && (savedHere[id] ?? .distantPast) < asked { removeDownload(id) }
         guard downloadsLater else { return }
         let next = rows.filter { $0.item.readsInApp && !downloads.contains($0.id) && !isDownloading($0.id) }
         guard !next.isEmpty else { return }

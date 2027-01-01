@@ -95,13 +95,14 @@ struct LaterView: View {
             loaded = true
         }
         do {
+            let asked = Date.now
             let next = try await client.later()
             ResponseCache.save(next, key: "later")
             library.remember(next)
             rows = next
             router.setQueue(.later, visible)
             loaded = true
-            library.syncDownloads(next)
+            library.syncDownloads(next, asked: asked)
         } catch {
             loaded = true
             library.report(error)
