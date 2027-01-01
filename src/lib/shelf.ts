@@ -122,21 +122,8 @@ export function leaves(list: ListId, state: UserItemState, action: Action): bool
   return LISTS[list].member(f) && !LISTS[list].member(applyFacets(f, action))
 }
 
-// The optimistic state after an action, with timestamps.
-export function nextState(state: UserItemState, action: Action, now: string): UserItemState {
-  if (state.trashedAt && action !== 'restore' && action !== 'later') return state
-  switch (action) {
-    case 'read': return { ...state, readAt: now, inLater: false, savedAt: null }
-    case 'unread': return { ...state, readAt: null }
-    case 'later': return { ...state, inLater: true, savedAt: state.savedAt ?? now, readAt: null, trashedAt: null }
-    case 'unlater': return { ...state, inLater: false, savedAt: null }
-    case 'favorite': return { ...state, favoritedAt: state.favoritedAt ?? now }
-    case 'unfavorite': return { ...state, favoritedAt: null }
-    case 'trash': return { ...state, trashedAt: state.trashedAt ?? now }
-    case 'restore': return { ...state, trashedAt: null }
-  }
-}
-
+// A change to an item's state: only the fields set here change. readAt may
+// be null, which marks the item unread.
 export interface StatePatch {
   inLater?: boolean
   readAt?: string | null
@@ -145,7 +132,7 @@ export interface StatePatch {
   trash?: boolean
 }
 
-// What the server is sent for an action.
+// The patch that performs an action.
 export function patchFor(action: Action, now: string): StatePatch {
   switch (action) {
     case 'read': return { readAt: now }
@@ -157,6 +144,35 @@ export function patchFor(action: Action, now: string): StatePatch {
     case 'trash': return { trash: true }
     case 'restore': return { trash: false }
   }
+}
+
+// The state after a patch, by the server's rules (PatchState).
+export function applyPatch(state: UserItemState, patch: StatePatch, now: string): UserItemState {
+  const next = { ...state }
+  // A trashed item is frozen: only restoring it, or saving it to Later,
+  // which restores it, changes it. Its reading position still moves.
+  const frozen = state.trashedAt != null && patch.trash !== false && patch.inLater !== true
+  const { inLater, readAt, favorite } = frozen ? {} as StatePatch : patch
+  if (favorite !== undefined) next.favoritedAt = favorite ? state.favoritedAt ?? now : null
+  if (inLater !== undefined) {
+    next.inLater = inLater
+    next.savedAt = inLater ? state.savedAt ?? now : null
+    if (inLater) next.trashedAt = null
+  }
+  if (readAt !== undefined) next.readAt = readAt
+  if (patch.trash !== undefined) next.trashedAt = patch.trash ? state.trashedAt ?? now : null
+  if (patch.readProgress !== undefined) next.readProgress = patch.readProgress
+  // Read and Later exclude each other; the change decides.
+  if (next.inLater && next.readAt != null) {
+    if (inLater && readAt == null) next.readAt = null
+    else Object.assign(next, { inLater: false, savedAt: null })
+  }
+  return next
+}
+
+// The state after an action, with timestamps.
+export function nextState(state: UserItemState, action: Action, now: string): UserItemState {
+  return applyPatch(state, patchFor(action, now), now)
 }
 
 // The pair of actions a toggle (a key, a button) switches between.

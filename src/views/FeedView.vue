@@ -59,13 +59,12 @@ import { feed, markSeen, syncAllAndWait, type FeedOrder } from '../api.ts'
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import { isDayKey, relativeTime } from '../lib/format.ts'
-import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, reloadSources } = useLibrary()
+const { sources, folders, lastFolder, feedCache, rowsIn, rememberFeed, reloadSources } = useLibrary()
 const data = ref<FeedResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -94,9 +93,7 @@ function feedKey(dayKey: string, folder: string, source: string) {
   return JSON.stringify({ day: dayKey, folder, source, order: order.value })
 }
 const cacheKey = computed(() => feedKey(day.value, folderId.value, sourceId.value))
-const rows = computed(() => (data.value?.items ?? [])
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList('feed', row.state)))
+const rows = computed(() => rowsIn('feed', data.value?.items ?? []))
 const refreshing = ref(false)
 const clock = ref(Date.now())
 let clockTimer = 0
@@ -118,11 +115,9 @@ async function load() {
     const folder = folderId.value
     const next = await feed({ day: day.value || undefined, folder, sourceId: sourceId.value || undefined, order: order.value })
     if (id !== requestId) return
-    data.value = next
+    data.value = rememberFeed(key, next)
     lastFolder.value = folder
-    rememberStates(next.items.map((row) => [row.item.id, row.state]))
-    feedCache.set(key, next)
-    feedCache.set(feedKey(next.day, folder, sourceId.value), next)
+    rememberFeed(feedKey(next.day, folder, sourceId.value), next)
     if (!sourceId.value) {
       pinShown(folder, next)
       prefetchFolders()
@@ -167,8 +162,8 @@ function prefetchFolders() {
       if (entry.id === folderId.value || feedCache.has(key)) continue
       try {
         const next = await feed({ folder: entry.id, order: order.value })
-        feedCache.set(key, next)
-        feedCache.set(feedKey(next.day, entry.id, ''), next)
+        rememberFeed(key, next)
+        rememberFeed(feedKey(next.day, entry.id, ''), next)
       } catch {
         // A miss only means that folder loads when opened.
       }

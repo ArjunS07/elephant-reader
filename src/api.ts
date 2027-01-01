@@ -1,3 +1,5 @@
+import { toRaw } from 'vue'
+import type { ChangeResult, OutgoingChange } from './lib/changes.ts'
 import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, HighlightColor, HighlightGroup, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
@@ -21,10 +23,26 @@ interface SessionStatus {
   authRequired: boolean
 }
 
+// When each answer was asked for, by its body and the lists in it. An answer
+// can be old (the service worker keeps copies for offline), and lib/changes.ts
+// applies what you did since on top.
+const askedTimes = new WeakMap<object, number>()
+
+export function askedAt(answer: object): number {
+  return askedTimes.get(toRaw(answer)) ?? 0
+}
+
+// Marks a value made from an answer as just as old.
+export function dated<T extends object>(value: T, asked: number): T {
+  askedTimes.set(toRaw(value), asked)
+  return value
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const form = typeof FormData !== 'undefined' && init?.body instanceof FormData
   if (init?.body && !form && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const now = Date.now()
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
   if (response.status === 401 && !path.startsWith('/v1/session')) {
     window.dispatchEvent(new Event(UNAUTHORIZED))
@@ -33,6 +51,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const text = await response.text()
   const body = text ? (JSON.parse(text) as { error?: string }) : {}
   if (!response.ok) throw new ApiError(response.status, body.error || response.statusText)
+  // Set by public/sw.js on a copy it kept.
+  const asked = Number(response.headers.get('X-Elephant-Asked')) || now
+  for (const value of [body, ...Object.values(body)]) if (value && typeof value === 'object') dated(value, asked)
   return body as T
 }
 
@@ -128,22 +149,16 @@ export function item(id: string): Promise<ItemDetail> {
   return request(`/v1/items/${id}`)
 }
 
-export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean; trash?: boolean }
-
-export function patchState(id: string, patch: StatePatch): Promise<UserItemState> {
-  return request(`/v1/items/${id}/state`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function createHighlight(itemId: string, highlight: Omit<Highlight, 'createdAt' | 'updatedAt'>): Promise<Highlight> {
-  return request(`/v1/items/${itemId}/highlights`, { method: 'POST', body: JSON.stringify(highlight) })
-}
-
-export function patchHighlight(id: string, patch: Partial<Pick<Highlight, 'note' | 'color'>>): Promise<Highlight> {
-  return request(`/v1/highlights/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function deleteHighlight(id: string): Promise<void> {
-  return request(`/v1/highlights/${id}`, { method: 'DELETE' })
+// Sends what was done here, oldest first. Each change gets its own result.
+// keepalive lets a small batch finish after the page closes.
+export function sendChanges(changes: OutgoingChange[]): Promise<ChangeResult[]> {
+  const body = JSON.stringify({ changes })
+  return request<{ results: ChangeResult[] }>('/v1/changes', {
+    method: 'POST',
+    body,
+    keepalive: body.length < 20_000,
+    signal: AbortSignal.timeout(30_000),
+  }).then((answer) => answer.results)
 }
 
 export function sources(): Promise<Source[]> {
@@ -202,10 +217,6 @@ export function importSources(file: File): Promise<{ added: number; skipped: num
 
 export function preferences(): Promise<UserPreferences> {
   return request('/v1/preferences')
-}
-
-export function patchPreferences(patch: Partial<UserPreferences>): Promise<UserPreferences> {
-  return request('/v1/preferences', { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
 // Feed tuning: one-on-one picks between two unread items teach the Mixed
