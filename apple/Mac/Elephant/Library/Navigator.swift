@@ -466,10 +466,12 @@ final class Navigator {
                 if let key = request.key { ResponseCache.save(next, key: key, asked: asked) }
                 let ids = Set(allHighlights.map(\.id))
                 selection = selection.filter { ids.contains($0) }
+                library.catalog.catchUp(client)
                 return
             case .sources:
                 break
             }
+            library.catalog.catchUp(client)
             // Keep the selection only for rows still in the list.
             selection = selection.filter { row($0) != nil }
         } catch is CancellationError {

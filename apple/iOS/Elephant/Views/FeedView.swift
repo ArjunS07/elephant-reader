@@ -54,6 +54,7 @@ struct FeedView: View {
                 }
             }
             .scrollTargetLayout()
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minX } action: { _ in feed.moved() }
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $feed.visible)

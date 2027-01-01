@@ -13,6 +13,9 @@ public final class Catalog {
     private var loaded = Loaded<String, [Source]>()
     /// Inbox first, then the user's folders in their order.
     public private(set) var folders: [Folder]
+    /// Whether the server has answered with both since launch.
+    private var current = false
+    private var refreshing = 0
 
     public init() {
         folders = ResponseCache.load([Folder].self, key: Self.foldersKey) ?? []
@@ -28,12 +31,22 @@ public final class Catalog {
 
     public var status: ListStatus { loaded.status(for: Self.key, isEmpty: sources.isEmpty) }
 
+    /// Something else just reached the server: ask for these again if they
+    /// failed when the app opened, which nothing else would.
+    public func catchUp(_ client: APIClient) {
+        guard !current, refreshing == 0 else { return }
+        Task { try? await refresh(client) }
+    }
+
     public func refresh(_ client: APIClient) async throws {
+        refreshing += 1
+        defer { refreshing -= 1 }
         async let list = client.folders()
         try await refreshSources(client)
         let next = try await list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) }
         folders = next
         ResponseCache.save(next, key: Self.foldersKey, asked: .now)
+        current = true
     }
 
     public func refreshSources(_ client: APIClient) async throws {
@@ -52,5 +65,6 @@ public final class Catalog {
     public func clear() {
         loaded = Loaded()
         folders = []
+        current = false
     }
 }

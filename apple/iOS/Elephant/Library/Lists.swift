@@ -65,6 +65,8 @@ final class FeedList {
     /// The days laid out so far, oldest first. Grows by one at either end
     /// as you reach it, so the next swipe always has a page to show.
     private(set) var days: [String] = []
+    @ObservationIgnored private var extending: Task<Void, Never>?
+    @ObservationIgnored private var requests: [String: Task<FeedPage?, Never>] = [:]
     /// The day on screen, kept in step with the scroll view.
     var visible: String?
 
@@ -124,13 +126,27 @@ final class FeedList {
         router.setQueue(.feed, page.items)
         router.place.feedDay = page.nextDay == nil ? nil : page.day
         if page.nextDay != nil, let asked = pages[key(day)]?.page.asked { ResponseCache.save(page, key: diskKey(newest: false), asked: asked) }
-        // Adding a page before the visible one keeps the visible one in
-        // place: the scroll view holds its position by id.
-        if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
-        if let newer = page.nextDay, !days.contains(newer) { days.append(newer) }
+        moved()
         for neighbor in [page.prevDay, page.nextDay].compactMap({ $0 }) {
             _ = await fetch(neighbor)
         }
+    }
+
+    /// The strip scrolled. Its next days are laid out once it's still: a page
+    /// added before the visible one in the middle of a swipe carries the
+    /// swipe a day too far, while at rest the scroll view holds its place.
+    func moved() {
+        extending?.cancel()
+        extending = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { extend() }
+        }
+    }
+
+    private func extend() {
+        guard let page, days.contains(page.day) else { return }
+        if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
+        if let newer = page.nextDay, !days.contains(newer) { days.append(newer) }
     }
 
     /// Starts a new strip at a far away day.
@@ -159,12 +175,25 @@ final class FeedList {
     /// Asks the server for a day (nil for the newest). byUser: you asked for
     /// it, so a failure is worth interrupting for.
     private func request(_ day: String?, byUser: Bool = false) async -> FeedPage? {
-        guard let client = library.client else { return nil }
-        let folder = folder, order = order, key = key(day ?? "")
+        let key = key(day ?? "")
+        // The strip and a day's own page both ask for the days around you.
+        if !byUser, let going = requests[key] { return await going.value }
+        let folder = folder, order = order
+        let task = Task { await ask(day, folder: folder, order: order, byUser: byUser) }
+        requests[key] = task
+        let answer = await task.value
+        if requests[key] == task { requests[key] = nil }
+        return answer
+    }
+
+    private func ask(_ day: String?, folder: String, order: APIClient.FeedOrder, byUser: Bool) async -> FeedPage? {
+        guard let client = library.client, folder == self.folder, order == self.order else { return nil }
+        let key = key(day ?? "")
         pages[key, default: Day()].page.start(key)
         do {
             let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
+            library.catalog.catchUp(client)
             // Another folder was picked meanwhile: this page isn't its.
             guard folder == self.folder, order == self.order else { return nil }
             if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
@@ -221,6 +250,8 @@ final class FeedList {
     }
 
     func reset() {
+        extending?.cancel()
+        requests = [:]
         pages = [:]
         days = []
         visible = nil
@@ -280,6 +311,7 @@ final class LaterList {
         do {
             let asked = Date.now
             let next = try await client.later()
+            library.catalog.catchUp(client)
             ResponseCache.save(next, key: Self.name, asked: asked)
             show(next, asked: asked)
             library.downloads.sync(next, asked: asked)
@@ -431,6 +463,7 @@ final class ReadList {
                 if let key = current.key { ResponseCache.save(next, key: key, asked: asked) }
                 if current == request { show(next, for: current, asked: asked) }
             }
+            library.catalog.catchUp(client)
         } catch is CancellationError {
         } catch {
             guard current == request else { return }

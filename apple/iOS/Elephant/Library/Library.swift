@@ -61,8 +61,8 @@ final class Library {
         AccountStore.server = server
         AccountStore.token = token
         signedIn = true
+        // The signed-in screen asks for everything else as it appears.
         changes.flush()
-        await refreshPreferences()
         await downloads.refresh()
     }
 
