@@ -6,7 +6,6 @@
       :data-item-id="row.item.id"
       :data-active="activeId === row.item.id"
       :data-read="marksRead && row.state.readAt != null"
-      :data-actions="textActions(row).length"
       class="item-row"
     >
       <component
@@ -34,41 +33,7 @@
 
       <div class="item-side">
         <time :datetime="eventTime(row)" :title="timeTitle(row)" class="item-time">{{ timeLabel(row) }}</time>
-        <div class="item-actions">
-          <button
-            v-for="entry in textActions(row)"
-            :key="entry.action"
-            type="button"
-            :class="{ strong: entry.strong }"
-            @click="act(row, entry.action)"
-          >{{ entry.label }}</button>
-          <button
-            v-if="can(row.state, 'favorite') || can(row.state, 'unfavorite')"
-            type="button"
-            class="favorite-toggle"
-            :data-on="row.state.favoritedAt != null"
-            :data-mark="marksFavorite"
-            :aria-pressed="row.state.favoritedAt != null"
-            :aria-label="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
-            :title="row.state.favoritedAt ? 'Remove from favorites' : 'Favorite'"
-            @click="act(row, row.state.favoritedAt ? 'unfavorite' : 'favorite')"
-          >
-            <svg viewBox="0 0 16 16"><path d="m8 2.6 1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.7l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" /></svg>
-          </button>
-          <a v-if="row.item.discussionUrl" :href="row.item.discussionUrl" target="_blank" rel="noopener noreferrer" aria-label="Discussion" title="Discussion" class="discussion-link">
-            <svg viewBox="0 0 16 16"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
-          </a>
-          <button
-            v-if="can(row.state, 'trash')"
-            type="button"
-            class="trash-button"
-            aria-label="Move to Trash"
-            title="Move to Trash (#)"
-            @click="act(row, 'trash')"
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4" /></svg>
-          </button>
-        </div>
+        <ItemActions :state="row.state" :discussion-url="row.item.discussionUrl" :list="list" @act="act(row, $event)" />
       </div>
     </li>
   </ul>
@@ -80,9 +45,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { auxiliaryParts, formatDate, openAction, readPercent } from '../lib/format.ts'
 import { labLine } from '../lib/quotes.ts'
-import { can, fixed, leaves, showsExcerpt, showsMark, sortTime, toggle, type Action, type ListId } from '../lib/shelf.ts'
+import { can, leaves, showsExcerpt, showsMark, sortTime, toggle, type Action, type ListId } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
+import ItemActions from './ItemActions.vue'
 
 const props = withDefaults(defineProps<{
   rows: RowModel[]
@@ -98,31 +64,10 @@ const activeId = ref<string | null>(null)
 
 // A row marks only what can differ from the rows around it.
 const marksRead = computed(() => showsMark(props.list, 'read'))
-const marksFavorite = computed(() => showsMark(props.list, 'favorite'))
 const excerpts = computed(() => showsExcerpt(props.list))
 
 // The reader's next and previous follow this list as you see it.
 watch(() => props.rows, (rows) => setNav(props.list, rows), { immediate: true })
-
-interface TextAction { action: Action; label: string; strong: boolean }
-
-// Read and Later are exclusive, so a row offers the way into one or back
-// out of it. In a list every row is in, leaving it is the main action.
-function textActions(row: RowModel): TextAction[] {
-  const state = row.state
-  const out: TextAction[] = []
-  if (can(state, 'restore')) return [{ action: 'restore', label: 'Restore', strong: true }]
-  if (state.readAt) {
-    out.push({ action: 'later', label: 'Move to Later', strong: true })
-    out.push({ action: 'unread', label: 'Mark unread', strong: false })
-  } else if (state.inLater) {
-    if (fixed(props.list).later) out.push({ action: 'read', label: 'Mark read', strong: true })
-    out.push({ action: 'unlater', label: leaves(props.list, state, 'unlater') ? 'Remove' : 'Remove from Later', strong: false })
-  } else {
-    out.push({ action: 'later', label: 'Read later', strong: true })
-  }
-  return out.filter((entry) => can(state, entry.action))
-}
 
 function act(row: RowModel, action: Action) {
   if (action === 'trash') trashItem(row.item.id, row.item.title)

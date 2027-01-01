@@ -203,7 +203,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   transition: background-color 45ms ease;
 }
 .item-row:hover, .item-row[data-active="true"] { background: var(--surface); }
-.item-copy { display: block; min-width: 0; padding: .9rem 9rem .95rem .65rem; }
+.item-copy { display: block; min-width: 0; padding: .9rem 10.5rem .95rem .65rem; }
 .item-title { display: block; color: var(--fg); font-size: 16px; font-weight: 500; line-height: 1.35; text-wrap: pretty; }
 .item-row[data-read="true"] .item-title { color: var(--secondary); font-weight: 400; }
 .external-icon { display: inline; width: 13px; height: 13px; margin-left: .25rem; fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; vertical-align: -1px; }
@@ -214,8 +214,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .item-meta { color: var(--muted); font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; }
 .item-excerpt { display: -webkit-box; margin-top: .35rem; overflow: hidden; color: var(--secondary); font-size: 13.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .item-row[data-read="true"] .item-excerpt { color: var(--muted); }
-/* Two text actions reach past the copy's padding; the excerpt beside them stops short. */
-.item-row[data-actions="2"] .item-excerpt { margin-right: 6rem; }
 .item-side { position: absolute; inset: .85rem .45rem .6rem auto; display: flex; min-width: 8rem; flex-direction: column; align-items: flex-end; justify-content: space-between; pointer-events: none; }
 .item-time { color: var(--muted); font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
 .item-actions { display: flex; align-items: center; justify-content: flex-end; gap: .1rem; opacity: .72; pointer-events: auto; transition: opacity 45ms ease; }
@@ -223,16 +221,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .item-actions button, .source-actions button { padding: .35rem .42rem; border-radius: 2px; color: var(--muted); background: transparent; cursor: pointer; font-size: 12px; white-space: nowrap; transition: color 45ms ease, background-color 45ms ease; }
 .item-actions button:hover, .source-actions button:hover { color: var(--fg); background: var(--accent-soft); }
 .item-actions button.strong { color: var(--accent); }
-.discussion-link { display: inline-grid; width: 30px; height: 30px; place-items: center; border-radius: 2px; color: var(--muted); }
-.discussion-link:hover { color: var(--fg); background: var(--accent-soft); }
-.item-actions .favorite-toggle, .item-actions .trash-button { display: inline-grid; width: 30px; height: 30px; padding: 0; place-items: center; }
-.trash-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
-.favorite-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-.item-actions .favorite-toggle[data-on="true"] { color: var(--accent); }
-/* In Favorites every row is one: the star is just the way out, not a mark. */
-.item-actions .favorite-toggle[data-on="true"][data-mark="false"] { color: inherit; }
-.favorite-toggle[data-on="true"] svg { fill: currentColor; }
-.discussion-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.icon-action { display: inline-grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: 2px; color: var(--muted); }
+.item-actions .icon-action { padding: 0; }
+.icon-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.icon-action[aria-pressed="true"] { color: var(--accent); }
+.icon-action[aria-pressed="true"] path:first-child { fill: currentColor; }
+.icon-action[data-action="read"][aria-pressed="true"] path + path { stroke: var(--bg); }
+/* Where every row has it on, it's just the way out, not a mark. */
+.item-actions .icon-action[aria-pressed="true"][data-mark="false"] { color: var(--muted); }
+a.icon-action:hover { color: var(--fg); background: var(--accent-soft); }
 
 .day-nav { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 1.2rem .55rem; color: var(--muted); font-size: 12px; }
 .day-nav > button { width: 28px; height: 28px; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; }
@@ -304,7 +301,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .article-header { margin-bottom: 1.3rem; }
 .reader-kicker { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .back-link { margin: 0 0 0 -.4rem; padding: .3rem .4rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-family: Inter, system-ui, sans-serif; font-size: 13px; }
-.kicker-tools { display: flex; align-items: center; gap: .15rem; }
 .back-link:hover { color: var(--fg); background: var(--surface); }
 .notes-link { display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .35rem; color: var(--muted); background: transparent; cursor: pointer; font: 11px/1 "Geist Mono", monospace; }
 .notes-link:hover { color: var(--fg); background: var(--surface); }
@@ -314,10 +310,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .article h1:focus { outline: 0; }
 .article h2 { margin: 1.9rem 0 .5rem; font-size: clamp(1.2rem, calc(var(--reading-size) * 1.25), 1.4rem); }
 .article h3 { margin: 1.5rem 0 .4rem; font-size: clamp(1.05rem, calc(var(--reading-size) * 1.1), 1.2rem); }
-.original-link { display: inline-grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 2px; color: var(--secondary); }
-.original-link:hover { color: var(--fg); background: var(--surface); }
-.original-link svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.original-link.discussion svg { width: 16px; height: 16px; stroke-width: 1.25; }
 .article-prose { position: relative; overflow-anchor: none; }
 /* The reader keeps your paragraph in place itself when the layout shifts
    (ItemView keepPlace); the browser's own scroll anchoring would fight it. */
@@ -458,11 +450,12 @@ html[data-theme="dark"] .quote-mark:hover, html[data-theme="dark"] .quote-mark:f
 .remove-note { margin-top: .5rem; }
 .remove-note:hover { color: var(--danger); }
 .reader-actions { position: fixed; z-index: 25; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: .35rem; padding: .45rem max(.75rem, env(safe-area-inset-right)) calc(.45rem + env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); border-top: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(12px); }
-.reader-actions-main { display: flex; min-width: 0; justify-content: center; gap: .35rem; }
-.reader-actions-main button { white-space: nowrap; }
+.reader-actions .item-actions { min-width: 0; gap: .35rem; opacity: 1; }
+.reader-actions .icon-action { width: 38px; height: 34px; color: var(--secondary); }
+.reader-actions .icon-action[aria-pressed="true"] { color: var(--accent); }
+.reader-actions .icon-action svg { width: 19px; height: 19px; stroke-width: 1.15; }
 .reader-actions button { padding: .48rem .7rem; border-radius: 2px; color: var(--secondary); background: transparent; cursor: pointer; font-size: 13px; transition: color 45ms ease, background-color 45ms ease; }
 .reader-actions button:hover:not(:disabled) { color: var(--fg); background: var(--surface); }
-.reader-actions .primary-action { color: var(--accent); background: var(--accent-soft); }
 .reader-actions .step-button { display: grid; width: 38px; height: 34px; padding: 0; place-items: center; }
 .reader-actions .step-button:disabled { opacity: .3; cursor: default; }
 .step-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -510,7 +503,7 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
 
   /* The action bar lines up with the column it acts on. */
   html[data-align="left"] .reader-actions { justify-content: flex-start; padding-left: calc(var(--page-gutter) - 38px - .35rem); }
-  html[data-align="left"] .reader-actions-main { width: min(var(--column), calc(100vw - var(--page-gutter) - 6rem)); justify-content: flex-start; }
+  html[data-align="left"] .reader-actions .item-actions { width: min(var(--column), calc(100vw - var(--page-gutter) - 6rem)); justify-content: flex-start; }
 }
 
 @media (max-width: 979px) {
@@ -534,7 +527,7 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
   .item-copy { padding-right: .65rem; padding-bottom: 3.1rem; }
   .item-side { inset: auto .45rem .45rem .65rem; min-width: 0; flex-direction: row; align-items: center; justify-content: space-between; }
   .item-actions { opacity: 1; }
-  .item-actions button:first-child { margin-left: -.4rem; }
+  .item-row .icon-action { width: 38px; height: 38px; }
   .day-nav { padding-right: .2rem; padding-left: .2rem; }
   .toolbar-actions { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }
@@ -545,19 +538,16 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
   .article h1 { font-size: clamp(1.45rem, calc(var(--reading-size) * 1.4), 1.75rem); }
 }
 
-/* On a phone the action bar keeps to one row: Favorite becomes its star. */
+/* On a phone the action bar spreads over one row. */
 @media (max-width: 480px) {
-  .reader-actions { gap: .1rem; padding-right: max(.4rem, env(safe-area-inset-right)); padding-left: max(.4rem, env(safe-area-inset-left)); }
-  .reader-actions-main { gap: .2rem; }
-  .reader-actions-main button { padding-right: .55rem; padding-left: .55rem; }
-  .favorite-action .action-label { display: none; }
-  .favorite-action { font-size: 17px !important; }
+  .reader-actions { justify-content: space-between; padding-right: max(.4rem, env(safe-area-inset-right)); padding-left: max(.4rem, env(safe-area-inset-left)); }
+  .reader-actions .item-actions { gap: .1rem; }
 }
 
 /* Fingers need bigger targets than a mouse pointer. */
 @media (pointer: coarse) {
   .back-link, .notes-link, .reader-actions button { min-height: 44px; }
-  .original-link, .reader-actions .step-button { width: 44px; height: 44px; }
+  .reader-actions .icon-action, .reader-actions .step-button { width: 44px; height: 44px; }
   .selection-menu button:not(.color-swatch) { min-height: 44px; }
   .selection-menu .color-swatch { width: 34px; height: 34px; margin: .3rem .1rem; }
 }
@@ -657,3 +647,30 @@ html.reading-bars-hidden .reader-actions { transform: translateY(100%); }
 
 /* Names the page for screen readers; the active tab already names it on screen. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Feed tuning */
+.tune-page { width: min(1100px, calc(100% - 2rem)); }
+.tune-head { display: flex; align-items: baseline; gap: .75rem; margin-bottom: .75rem; font-size: 13px; }
+.tune-head strong { color: var(--fg); font-weight: 500; }
+.tune-meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tune-keys { margin-left: auto; color: var(--muted); font-size: 11px; }
+.tune-keys kbd { padding: 0 .3rem; border: 1px solid var(--border); border-radius: 2px; font: 11px/1.5 "Geist Mono", monospace; }
+.tune-link { padding: 0; color: var(--accent); background: transparent; cursor: pointer; font-size: 12px; }
+.tune-link:disabled { color: var(--muted); cursor: default; }
+.tune-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.tune-card { display: flex; flex-direction: column; gap: .4rem; padding: .9rem 1rem; border: 1px solid var(--border); border-radius: 2px; color: var(--fg); background: var(--surface); cursor: pointer; text-align: left; font: inherit; }
+.tune-card:hover, .tune-card.picked { border-color: var(--accent); }
+.tune-card strong { font-size: 16px; font-weight: 500; line-height: 1.3; }
+.tune-excerpt { color: var(--secondary); font-size: 13px; line-height: 1.45; }
+.tune-card.t-hn .tune-src { color: #c2621b; }
+.tune-src { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.tune-result table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tune-result th, .tune-result td { padding: .25rem 1.25rem .25rem 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 400; }
+.tune-result td { color: var(--secondary); }
+.tune-result td.up { color: var(--accent); }
+@media (max-width: 720px) {
+  .tune-keys { display: none; }
+}
+.source-actions .rank-mark { display: inline-grid; width: 26px; height: 26px; padding: 0; place-items: center; }
+.rank-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.source-actions .rank-mark[data-on="true"] { color: var(--accent); }

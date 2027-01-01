@@ -160,15 +160,10 @@ struct ItemRowActions: ViewModifier {
                 } else if Shelf.can(state, .restore) {
                     Button { library.restore(row.id, from: row.state) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
                         .tint(palette.accent)
-                } else if context.fixed[.later] == true {
-                    // Leaving Later is this list's own action, so it comes first.
-                    laterSwipe
-                    favoriteSwipe
-                    trashSwipe
                 } else {
+                    laterSwipe
                     favoriteSwipe
                     trashSwipe
-                    laterSwipe
                 }
             }
             .sensoryFeedback(.success, trigger: state.inLater) { old, new in !old && new }
@@ -200,29 +195,29 @@ struct ItemRowActions: ViewModifier {
     @ViewBuilder private var menu: some View {
         if state.isTrashed {
             Button { library.restore(row.id, from: row.state) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
-        } else if state.isRead {
-            Button { library.saveLater(row.id, from: row.state) } label: { Label("Move to Later", systemImage: "bookmark") }
-            Button { library.markUnread(row.id, from: row.state) } label: { Label("Mark Unread", systemImage: "circle") }
-        } else if state.inLater {
-            Button { library.markRead(row.id, from: row.state) } label: { Label("Mark Read", systemImage: "checkmark") }
-            Button { library.removeLater(row.id, from: row.state) } label: { Label("Remove from Later", systemImage: "bookmark.slash") }
         } else {
-            Button { library.saveLater(row.id, from: row.state) } label: { Label("Read Later", systemImage: "bookmark") }
-            Button { library.markRead(row.id, from: row.state) } label: { Label("Mark Read", systemImage: "checkmark") }
-        }
-        if !state.isTrashed {
+            if let action = Shelf.toggle(state, .later, .unlater) {
+                Button { library.perform(row.id, action, from: row.state) } label: {
+                    action == .later ? Label("Read Later", systemImage: "bookmark") : Label("Remove from Later", systemImage: "bookmark.slash")
+                }
+            }
             Button { library.toggleFavorite(row.id, from: row.state) } label: {
-                Label(state.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+                Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
+            }
+            if let action = Shelf.toggle(state, .read, .unread) {
+                Button { library.perform(row.id, action, from: row.state) } label: {
+                    action == .read ? Label("Mark Read", systemImage: "checkmark.circle") : Label("Mark Unread", systemImage: "circle")
+                }
             }
         }
         DownloadButton(item: row.item, state: state)
         Divider()
+        if let url = row.item.discussionURL {
+            Button { ExternalOpener.openWeb(url) } label: { Label("Comments", systemImage: "bubble.left") }
+        }
         if let url = URL(string: row.item.canonicalUrl) {
             Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
             ShareLink(item: url, subject: Text(row.item.title)) { Label("Share", systemImage: "square.and.arrow.up") }
-        }
-        if let raw = row.item.discussionUrl, let url = URL(string: raw) {
-            Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
         }
         if !state.isTrashed {
             Divider()

@@ -124,27 +124,13 @@ struct ReaderScreen: View {
                     .animation(.snappy, value: minutesLeft)
             }
         }
+        // The app's own controls, then the article's buttons in the order
+        // every screen uses ("Order" in docs/library-model.md).
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let detail, let state {
                 let id = detail.item.id
-                if Shelf.can(state, .restore) {
-                    // A trashed article only restores.
-                    Button { library.restore(id, from: detail.state) } label: { Image(systemName: "arrow.uturn.backward") }
-                        .accessibilityLabel("Restore")
-                } else {
-                    Button {
-                        if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
-                    } label: {
-                        Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
-                    }
-                    .accessibilityLabel(state.inLater ? "Remove from Later" : "Read later")
-                    if router.split {
-                        Button { library.toggleFavorite(id, from: detail.state) } label: {
-                            Image(systemName: state.isFavorite ? "star.fill" : "star")
-                        }
-                        .accessibilityLabel(state.isFavorite ? "Remove from favorites" : "Favorite")
-                    }
-                }
+                let original = originalURL(detail.item)
+                let comments = detail.item.discussionURL
                 AppearanceButton()
                 if router.split {
                     // iPad: give the article the whole window, or put the
@@ -159,34 +145,43 @@ struct ReaderScreen: View {
                     .accessibilityLabel(router.readerFullScreen ? "Exit Full Screen" : "Full Screen")
                     .keyboardShortcut("f", modifiers: [.command, .control])
                 }
-                if router.split, let url = originalURL(detail.item) {
-                    // As on the web: the original page, one tap away.
-                    Button { ExternalOpener.openWeb(url) } label: { Image(systemName: "arrow.up.right") }
-                        .accessibilityLabel("Open Original")
+                if Shelf.can(state, .restore) {
+                    // A trashed article only restores.
+                    Button { library.restore(id, from: detail.state) } label: { Image(systemName: "arrow.uturn.backward") }
+                        .accessibilityLabel("Restore")
+                } else {
+                    Button {
+                        if state.inLater { library.removeLater(id, from: detail.state) } else { library.saveLater(id, from: detail.state) }
+                    } label: {
+                        Image(systemName: state.inLater ? "bookmark.fill" : "bookmark")
+                    }
+                    .accessibilityLabel(state.inLater ? "Remove from Later" : "Read Later")
+                    if router.split {
+                        Button { library.toggleFavorite(id, from: detail.state) } label: {
+                            Image(systemName: state.isFavorite ? "star.fill" : "star")
+                        }
+                        .accessibilityLabel(state.isFavorite ? "Unfavorite" : "Favorite")
+                    }
+                }
+                if router.split {
+                    if let comments {
+                        Button { ExternalOpener.openWeb(comments) } label: { Image(systemName: "bubble.left") }
+                            .accessibilityLabel("Comments")
+                    }
+                    if let original {
+                        Button { ExternalOpener.openWeb(original) } label: { Image(systemName: "safari") }
+                            .accessibilityLabel("Open Original")
+                    }
                 }
                 Menu {
-                    // iPhone: Later, Aa and this menu fit beside the time
-                    // left; the rest of the iPad's buttons start the menu.
-                    if !router.split {
-                        if !Shelf.can(state, .restore) {
-                            Button { library.toggleFavorite(id, from: detail.state) } label: {
-                                Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
-                            }
+                    // iPhone: Aa, Later and this menu fit beside the time
+                    // left; the menu goes on from Later in the same order,
+                    // starting with Download, which goes right after Later.
+                    DownloadButton(item: detail.item, state: state)
+                    if !router.split, !Shelf.can(state, .restore) {
+                        Button { library.toggleFavorite(id, from: detail.state) } label: {
+                            Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
                         }
-                        if let url = originalURL(detail.item) {
-                            Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "arrow.up.right") }
-                        }
-                        DownloadButton(item: detail.item, state: state)
-                        Divider()
-                    } else {
-                        DownloadButton(item: detail.item, state: state)
-                    }
-                    if router.neighbor(-1) != nil || router.neighbor(1) != nil {
-                        Button { router.step(1) } label: { Label("Next Article", systemImage: "chevron.down") }
-                            .disabled(router.neighbor(1) == nil)
-                        Button { router.step(-1) } label: { Label("Previous Article", systemImage: "chevron.up") }
-                            .disabled(router.neighbor(-1) == nil)
-                        Divider()
                     }
                     if let action = Shelf.toggle(state, .read, .unread) {
                         if action == .unread {
@@ -197,13 +192,25 @@ struct ReaderScreen: View {
                                 router.closeReader()
                             } label: { Label("Mark Read", systemImage: "checkmark.circle") }
                         }
-                        Divider()
                     }
-                    if let url = originalURL(detail.item) {
-                        ShareLink(item: url, subject: Text(detail.item.title)) { Label("Share Link", systemImage: "square.and.arrow.up") }
+                    Divider()
+                    if !router.split {
+                        if let comments {
+                            Button { ExternalOpener.openWeb(comments) } label: { Label("Comments", systemImage: "bubble.left") }
+                        }
+                        if let original {
+                            Button { ExternalOpener.openWeb(original) } label: { Label("Open Original", systemImage: "safari") }
+                        }
                     }
-                    if let raw = detail.item.discussionUrl, let url = URL(string: raw) {
-                        Button { ExternalOpener.openWeb(url) } label: { Label("Discussion", systemImage: "bubble.left") }
+                    if let original {
+                        ShareLink(item: original, subject: Text(detail.item.title)) { Label("Share", systemImage: "square.and.arrow.up") }
+                    }
+                    Divider()
+                    if router.neighbor(-1) != nil || router.neighbor(1) != nil {
+                        Button { router.step(1) } label: { Label("Next Article", systemImage: "chevron.down") }
+                            .disabled(router.neighbor(1) == nil)
+                        Button { router.step(-1) } label: { Label("Previous Article", systemImage: "chevron.up") }
+                            .disabled(router.neighbor(-1) == nil)
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")

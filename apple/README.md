@@ -73,8 +73,8 @@ apps. iOS 17 or later.
 
 - **Feed, Later, Read** tabs. Feed shows one Pacific day at a time; step days
   with the bar at the bottom or jump with the calendar.
-- **Rows** swipe right for Later and left for Read or Favorite. Long-press for
-  the full menu and a preview.
+- **Rows** outside the feed swipe right for Read and left for Later, Favorite
+  or Trash. Long-press for the full menu and a preview.
 - **Reader** renders the stored Markdown with the web app's own code and CSS
   (`iOS/ReaderPage/reader.ts` bundles `src/lib/markdown.ts`, `article.ts` and
   `highlight.ts`), so articles and highlights look the same. Select text and

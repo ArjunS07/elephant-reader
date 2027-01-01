@@ -115,11 +115,11 @@ struct ItemMenu: View {
             let single = rows.count == 1 ? rows.first : nil
             if let single {
                 Button("Open in New Window") { openWindow(id: "reader", value: single.id) }
-                if let url = single.item.originalURL {
-                    Button("Open Original in Browser") { openURL(url) }
-                }
                 if let url = single.item.discussionURL {
-                    Button("Open Discussion") { openURL(url) }
+                    Button("Open Comments") { openURL(url) }
+                }
+                if let url = single.item.originalURL {
+                    Button("Open Original") { openURL(url) }
                 }
                 if single.item.isPodcast, let url = single.overcastURL {
                     Button("Open in Overcast") { openURL(url) }
@@ -127,7 +127,7 @@ struct ItemMenu: View {
                 Divider()
             }
             // Only what the items take: a trashed item offers Restore alone.
-            ForEach([(Shelf.Action.read, Shelf.Action.unread), (.later, .unlater), (.favorite, .unfavorite)], id: \.0) { on, off in
+            ForEach([(Shelf.Action.later, Shelf.Action.unlater), (.favorite, .unfavorite), (.read, .unread)], id: \.0) { on, off in
                 let command = ItemCommand.pick(rows, library, on, off)
                 if !command.rows.isEmpty {
                     Button(Library.actionName(command.action)) { command.run(library, undo) }

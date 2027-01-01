@@ -71,12 +71,14 @@ struct ItemListColumn: View {
     // Swipes offer only what the row takes (Shelf.available): a trashed
     // row swipes to Restore and nothing else.
 
+    // The same sides as on iOS: Read leading, Later and Trash trailing.
+
     @ViewBuilder private func leadingSwipe(_ row: ItemRow) -> some View {
-        if let action = Shelf.toggle(library.state(for: row), .later, .unlater) {
+        if let action = Shelf.toggle(library.state(for: row), .read, .unread) {
             Button { library.perform(row, action, undo: undo) } label: {
-                Label(action == .later ? "Later" : "Remove", systemImage: action == .later ? "bookmark" : "bookmark.slash")
+                Label(action == .read ? "Read" : "Unread", systemImage: action == .read ? "checkmark.circle" : "circle")
             }
-            .tint(.orange)
+            .tint(.accentColor)
         }
     }
 
@@ -86,13 +88,13 @@ struct ItemListColumn: View {
             Button { library.restore(row, undo: undo) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
                 .tint(.blue)
         } else {
-            Button(role: .destructive) { library.trash(row, undo: undo) } label: { Label("Trash", systemImage: "trash") }
-            if let action = Shelf.toggle(state, .read, .unread) {
+            if let action = Shelf.toggle(state, .later, .unlater) {
                 Button { library.perform(row, action, undo: undo) } label: {
-                    Label(action == .read ? "Read" : "Unread", systemImage: action == .read ? "checkmark.circle" : "circle")
+                    Label(action == .later ? "Later" : "Remove", systemImage: action == .later ? "bookmark" : "bookmark.slash")
                 }
-                .tint(.accentColor)
+                .tint(.orange)
             }
+            Button(role: .destructive) { library.trash(row, undo: undo) } label: { Label("Trash", systemImage: "trash") }
         }
     }
 
