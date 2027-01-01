@@ -3,7 +3,8 @@
 //
 // - Pages: network first, falling back to the cached app shell.
 // - Built assets and fonts: cache first (their names change when they do).
-// - Reading API (items, Later, Read, feed, preferences, sources): network
+// - Reading API (items, Later, Read, highlights, feed, folders, preferences,
+//   sources): network
 //   first, falling back to the last good response, so an article you opened
 //   or that Later pre-fetched opens without a connection.
 // Nothing else is cached, and nothing that isn't a GET.
@@ -20,7 +21,7 @@ self.addEventListener('activate', (event) => {
   })())
 })
 
-const READING_API = /^\/v1\/(items\/[^/]+|later|read|feed|preferences|sources)$/
+const READING_API = /^\/v1\/(items\/[^/]+|later|read|highlights|feed|folders|preferences|sources)$/
 
 self.addEventListener('fetch', (event) => {
   const request = event.request

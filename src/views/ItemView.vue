@@ -231,9 +231,9 @@ async function loadNav(next: ItemDetail, current: number) {
   if (library.navLists[list]?.some((entry) => entry.id === next.item.id)) return
   try {
     const rows = list === 'later'
-      ? (library.listCache.get('later') ?? await later())
+      ? (library.listCache.get('later')?.value ?? await later())
       : list === 'read' || list === 'favorites' || list === 'trash'
-        ? (library.listCache.get(`read:${list}:`) ?? await read('', list))
+        ? (library.listCache.get(`read:${list}:`)?.value ?? await read('', list))
         : list === 'feed'
           ? (await feed({ day: next.item.publishedDay })).items
           : null

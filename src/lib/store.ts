@@ -1,6 +1,7 @@
 import { reactive, ref } from 'vue'
 import * as api from '../api.ts'
-import type { Folder, FeedResponse, Highlight, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import type { Folder, FeedResponse, Highlight, HighlightGroup, OpenMode, RowModel, Source, UserItemState, UserPreferences } from '../types.ts'
+import type { Answer } from './loaded.ts'
 import { applyPrefs, defaultPrefs, PREFS_KEY, sanitizePrefs } from './preferences.ts'
 import { can, nextState, patchFor, toggle, type Action, type ListId } from './shelf.ts'
 
@@ -12,12 +13,14 @@ const folders = ref<Folder[]>([])
 // The folder the feed showed last, so Back from an article opened by link returns to it.
 const lastFolder = ref('')
 const ready = ref(false)
+const sourcesError = ref('')
 const states = reactive<Record<string, UserItemState>>({})
 const highlights = reactive<Record<string, Highlight[]>>({})
-const feedCache = reactive(new Map<string, FeedResponse>())
+const feedCache = new Map<string, Answer<FeedResponse>>()
 // Later and Read keep their last result across visits, like feedCache, so
 // coming back from an article shows the list at once and at your place.
-const listCache = reactive(new Map<string, RowModel[]>())
+const listCache = new Map<string, Answer<RowModel[]>>()
+const highlightCache = new Map<string, Answer<HighlightGroup[]>>()
 // The list you opened an article from, in the order you saw it, for the
 // reader's next and previous.
 export interface NavEntry { id: string; title: string; openMode: OpenMode }
@@ -60,6 +63,7 @@ async function initialize() {
     applyPrefs(prefs.value)
   }
   if (sourceResult.status === 'fulfilled') sources.value = sourceResult.value
+  else sourcesError.value = String((sourceResult.reason as Error)?.message ?? '')
   ready.value = true
 }
 
@@ -223,6 +227,7 @@ function setPrefs(patch: Partial<UserPreferences>) {
 
 async function reloadSources() {
   sources.value = await api.sources()
+  sourcesError.value = ''
 }
 
 async function reloadFolders() {
@@ -267,10 +272,12 @@ export function useLibrary() {
     lastFolder,
     reloadFolders,
     ready,
+    sourcesError,
     states,
     highlights,
     feedCache,
     listCache,
+    highlightCache,
     navLists,
     setNav,
     rememberStates,

@@ -8,7 +8,7 @@
       <button type="button" class="tune-link" @click="toggleLearned">{{ learned ? 'Back' : 'Learned' }}</button>
     </header>
 
-    <p v-if="error" class="status-line error">{{ error }}</p>
+    <p v-if="error && pair" class="status-line error">{{ error }}</p>
 
     <section v-if="learned" class="tune-result">
       <table v-if="learned.length">
@@ -28,12 +28,13 @@
         <span v-if="pair[side].excerpt" class="tune-excerpt">{{ pair[side].excerpt }}</span>
       </button>
     </div>
-    <p v-else-if="!error" class="status-line">Loading…</p>
+    <ListStatus v-else :status="error ? 'failed' : 'loading'" :error="error" @retry="advance(null)" />
   </main>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import ListStatus from '../components/ListStatus.vue'
 import { tuneItemPair, tunePick, tuneStatus, type ItemPair, type TuneStatus } from '../api.ts'
 
 const sides = ['a', 'b'] as const

@@ -187,7 +187,23 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .status-line { margin: 2rem 0; color: var(--muted); font-size: 13px; }
 .status-line.error { color: var(--danger); }
 .status-line.success { color: var(--secondary); }
-.error-state, .empty-state { padding: 3rem 1rem; color: var(--secondary); text-align: center; }
+.error-state { padding: 3rem 1rem; color: var(--secondary); text-align: center; }
+
+/* What a list shows in place of rows (ListStatus.vue). */
+.list-status { display: flex; margin: 0 auto; padding: 3rem 1rem; flex-direction: column; align-items: center; gap: .6rem; color: var(--secondary); }
+button.list-status { border: 0; background: transparent; cursor: pointer; font-size: 13px; }
+button.list-status:hover { color: var(--fg); }
+.list-status svg, .list-symbol { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.retry svg { width: 22px; height: 22px; }
+.list-symbol { box-sizing: content-box; width: 32px; height: 32px; opacity: .4; }
+/* Only for waits long enough to notice; any sooner is a flicker. */
+.waiting { opacity: 0; animation: wait-appear 200ms ease-in 400ms forwards; }
+@keyframes wait-appear { to { opacity: 1; } }
+.spinner, [aria-busy="true"]::after { width: 18px; height: 18px; border: 1.5px solid var(--border); border-top-color: var(--secondary); border-radius: 50%; animation: spin 900ms linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+/* A busy button keeps its size, with the spinner where its words were. */
+[aria-busy="true"] { position: relative; color: transparent !important; }
+[aria-busy="true"]::after { position: absolute; inset: 0; width: 12px; height: 12px; margin: auto; content: ""; }
 .error-state p { margin: 0 0 1rem; }
 .button { padding: .48rem .7rem; border-radius: 2px; cursor: pointer; transition: color 45ms ease, border-color 45ms ease, background-color 45ms ease; }
 .button.primary { color: #fff; background: var(--accent); }

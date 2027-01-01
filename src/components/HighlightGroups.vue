@@ -68,7 +68,6 @@
       </ul>
     </section>
   </div>
-  <p v-else-if="!loading" class="empty-state">Empty</p>
   <div v-if="removed" class="undo-bar" role="status">
     <span class="undo-text">Highlight removed</span>
     <button type="button" @click="undoRemove">Undo</button>
@@ -83,7 +82,7 @@ import { item as fetchItem } from '../api.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { Highlight, HighlightColor, HighlightGroup } from '../types.ts'
 
-const props = defineProps<{ groups: HighlightGroup[]; color: HighlightColor | null; loading: boolean }>()
+const props = defineProps<{ groups: HighlightGroup[]; color: HighlightColor | null }>()
 
 const COLORS: HighlightColor[] = ['amber', 'coral', 'sage', 'lavender', 'plum']
 const library = useLibrary()

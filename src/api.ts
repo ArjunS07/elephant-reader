@@ -1,3 +1,4 @@
+import type { ListRequest } from './lib/loaded.ts'
 import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, HighlightColor, HighlightGroup, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
@@ -50,14 +51,20 @@ export function createSession(passphrase: string): Promise<SessionStatus> {
 
 export type FeedOrder = 'mixed' | 'newest'
 
-export function feed(query: { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }): Promise<FeedResponse> {
+export interface FeedQuery { day?: string; folder?: string; sourceId?: string; order?: FeedOrder }
+
+export function feed(query: FeedQuery): Promise<FeedResponse> {
+  return feedRequest(query).fetch()
+}
+
+export function feedRequest(query: FeedQuery) {
   const params = new URLSearchParams()
   if (query.day) params.set('day', query.day)
   if (query.order === 'mixed') params.set('order', 'mixed')
   if (query.folder && query.folder !== 'All') params.set('folder', query.folder)
   if (query.sourceId) params.set('sourceId', query.sourceId)
   const suffix = params.size ? `?${params}` : ''
-  return request(`/v1/feed${suffix}`)
+  return listRequest(`/v1/feed${suffix}`, (body: FeedResponse) => body)
 }
 
 export function folders(): Promise<Folder[]> {
@@ -93,28 +100,53 @@ export function markSeen(id: string, ids: string[]): Promise<void> {
   return request(`/v1/folders/${encodeURIComponent(id)}/seen`, { method: 'POST', body: JSON.stringify({ ids }) })
 }
 
+// A GET whose last answer the service worker keeps, so it can show before
+// the server replies.
+function listRequest<B, V>(path: string, pick: (body: B) => V): ListRequest<V> {
+  return {
+    fetch: () => request<B>(path).then(pick),
+    async saved() {
+      if (!('caches' in window)) return undefined
+      const response = await caches.match(path, { cacheName: 'elephant-api-v1' })
+      if (!response) return undefined
+      const asked = Date.parse(response.headers.get('Date') ?? '') || 0
+      return { value: pick(await response.json() as B), asked }
+    },
+  }
+}
+
+const pickItems = (body: { items: RowModel[] }) => body.items
+
+export function laterRequest() {
+  return listRequest('/v1/later', pickItems)
+}
+
 export function later(): Promise<RowModel[]> {
-  return request<{ items: RowModel[] }>('/v1/later').then((body) => body.items)
+  return laterRequest().fetch()
 }
 
 // favorites lists favorited items, read or not, and searches within them.
 export type SearchScope = 'read' | 'all' | 'favorites' | 'trash'
 
-export function read(q = '', scope: SearchScope = 'read', limit = 80): Promise<RowModel[]> {
+export function readRequest(q = '', scope: SearchScope = 'read', limit = 80) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
   if (scope === 'favorites' || scope === 'trash') params.set('scope', scope)
   else if (q.trim() && scope === 'all') params.set('scope', 'all')
-  return request<{ items: RowModel[] }>(`/v1/read?${params}`).then((body) => body.items)
+  return listRequest(`/v1/read?${params}`, pickItems)
+}
+
+export function read(q = '', scope: SearchScope = 'read'): Promise<RowModel[]> {
+  return readRequest(q, scope).fetch()
 }
 
 // Highlighted articles, the most recently highlighted first, each with its
 // highlights in reading order. q searches titles, authors, quotes and notes.
-export function highlights(q = '', color: HighlightColor | null = null, limit = 120): Promise<HighlightGroup[]> {
+export function highlightsRequest(q = '', color: HighlightColor | null = null, limit = 120) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (q.trim()) params.set('q', q.trim())
   if (color) params.set('color', color)
-  return request<{ groups: HighlightGroup[] }>(`/v1/highlights?${params}`).then((body) => body.groups)
+  return listRequest(`/v1/highlights?${params}`, (body: { groups: HighlightGroup[] }) => body.groups)
 }
 
 export interface ItemDetail {
