@@ -46,8 +46,9 @@ struct SignInView: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            Image(systemName: "book.pages")
-                .font(.system(size: 44, weight: .light))
+            Image("ElephantMark")
+                .resizable()
+                .frame(width: 72, height: 72)
                 .foregroundStyle(.tint)
             Text("elephant")
                 .font(Typography.display(30, weight: .bold))
