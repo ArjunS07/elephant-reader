@@ -4,11 +4,17 @@ import SwiftUI
 
 @main
 struct ElephantApp: App {
-    @State private var library = Library()
-    @State private var router = Router()
+    @State private var library: Library
+    @State private var router: Router
+    @State private var lists: Lists
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let library = Library()
+        let router = Router()
+        _library = State(initialValue: library)
+        _router = State(initialValue: router)
+        _lists = State(initialValue: Lists(library: library, router: router))
         Fonts.registerBundled()
         ReaderWarmup.start()
         LateSend.register(library.changes)
@@ -19,6 +25,7 @@ struct ElephantApp: App {
             RootView()
                 .environment(library)
                 .environment(router)
+                .environment(lists)
                 .onOpenURL { url in
                     // The share sheet's Read now leaves its item pending in
                     // case this open never happens; it did.
@@ -28,8 +35,11 @@ struct ElephantApp: App {
                     router.handle(url)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .background { LateSend.schedule(library.changes) }
-                    guard phase == .active else { return }
+                    guard phase == .active else {
+                        router.save()
+                        if phase == .background { LateSend.schedule(library.changes) }
+                        return
+                    }
                     library.changes.flush()
                     openPending()
                     Task { await library.downloads.refresh() }

@@ -1,4 +1,5 @@
 import ElephantKit
+import ElephantUI
 import SwiftUI
 import UIKit
 
@@ -17,6 +18,7 @@ struct HighlightSections: View {
             Section {
                 ForEach(group.highlights) { highlight in
                     QuoteRow(highlight: highlight)
+                        .scrollMark(highlight.id)
                         .contentShape(Rectangle())
                         .onTapGesture { open(group, highlight) }
                         .contextMenu { menu(group, highlight) } preview: {
