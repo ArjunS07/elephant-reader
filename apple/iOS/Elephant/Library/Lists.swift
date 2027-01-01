@@ -93,8 +93,11 @@ final class FeedList {
     /// so the app opens on them at once.
     private func diskKey(newest: Bool) -> String { "feed-\(folder)-\(order.rawValue)" + (newest ? "" : "-day") }
 
+    /// The day to open on; nil for the newest.
+    var opening: String? { visible ?? router.place.feedDay }
+
     /// Lays out the strip around the day you're on.
-    func start() async { await start(at: visible ?? router.place.feedDay) }
+    func start() async { await start(at: opening) }
 
     /// Lays out the strip around a day (nil for the newest).
     func start(at day: String?) async {
