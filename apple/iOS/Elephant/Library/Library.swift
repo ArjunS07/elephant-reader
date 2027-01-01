@@ -2,6 +2,7 @@ import ElephantKit
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 /// Shared reading state, like src/lib/store.ts. Lists keep the rows they
 /// fetched; this holds the newest state for each item so a change made in one
@@ -50,11 +51,16 @@ final class Library {
         AccountStore.token = token
         signedIn = true
         await refreshPreferences()
+        await refreshDownloads()
     }
 
     func signOut() {
         AccountStore.token = nil
         ResponseCache.clear()
+        downloader?.cancel()
+        downloadQueue = []
+        DownloadStore.shared.clear()
+        downloads = []
         states = [:]
         lastTrashed = nil
         signedIn = false
@@ -165,25 +171,108 @@ final class Library {
         update(id, from: fallback, quiet: true, { $0.readProgress = progress }, patch: .init(readProgress: progress))
     }
 
-    // MARK: Offline
+    // MARK: Downloads
 
-    private var prefetching = false
+    /// The Later articles on this device, images included.
+    private(set) var downloads = DownloadStore.shared.ids()
+    /// Waiting to download, the one in flight first.
+    private(set) var downloadQueue: [PendingDownload] = []
+    private var downloader: Task<Void, Never>?
 
-    /// Downloads the Later queue's articles the device doesn't have yet, one
-    /// at a time, so they open without a connection (on a plane, in the
-    /// subway). The reader saves every article it opens the same way.
-    func prefetch(_ rows: [ItemRow]) {
-        guard !prefetching, let client else { return }
-        let ids = rows.filter { $0.item.readsInApp }.prefix(60).map(\.id).filter { !ResponseCache.has(key: ResponseCache.detailKey($0)) }
-        guard !ids.isEmpty else { return }
-        prefetching = true
-        Task {
-            defer { prefetching = false }
-            for id in ids {
-                guard let detail = try? await client.item(id) else { continue }
-                ResponseCache.save(detail, key: ResponseCache.detailKey(id))
+    struct PendingDownload: Equatable {
+        let id: String
+        /// Asked for by name, rather than by the setting below: it may use
+        /// Low Data Mode's connection, and says so if it fails.
+        let asked: Bool
+    }
+
+    /// Download everything in Later as it arrives. On by default: Later is
+    /// what you meant to read, often somewhere without a connection.
+    var downloadsLater = AccountStore.defaults.object(forKey: "downloadsLater") as? Bool ?? true {
+        didSet {
+            AccountStore.defaults.set(downloadsLater, forKey: "downloadsLater")
+            if downloadsLater {
+                Task { await refreshDownloads() }
+            } else {
+                // Stop after the article in flight.
+                downloadQueue = downloadQueue.enumerated().filter { $0.offset == 0 || $0.element.asked }.map(\.element)
             }
         }
+    }
+
+    func isDownloading(_ id: String) -> Bool { downloadQueue.contains { $0.id == id } }
+
+    func download(_ id: String) {
+        guard !downloads.contains(id), downloadQueue.first?.id != id else { return }
+        downloadQueue.removeAll { $0.id == id }
+        // Next, after the one in flight.
+        downloadQueue.insert(PendingDownload(id: id, asked: true), at: min(1, downloadQueue.count))
+        startDownloading()
+    }
+
+    func removeDownload(_ id: String) {
+        DownloadStore.shared.remove(id)
+        downloads.remove(id)
+    }
+
+    /// Catches up with Later without its tab being open: pages saved from
+    /// the share sheet or the web since.
+    func refreshDownloads() async {
+        guard downloadsLater, let client, let rows = try? await client.later() else { return }
+        ResponseCache.save(rows, key: "later")
+        remember(rows)
+        syncDownloads(rows)
+    }
+
+    /// Matches the downloads to the server's Later list: what left it goes,
+    /// and with the setting on, what joined it downloads.
+    func syncDownloads(_ rows: [ItemRow]) {
+        let listed = Set(rows.map(\.id))
+        // An item saved a moment ago may not be in a list fetched before it.
+        for id in downloads where !listed.contains(id) && states[id]?.inLater != true { removeDownload(id) }
+        guard downloadsLater else { return }
+        let next = rows.filter { $0.item.readsInApp && !downloads.contains($0.id) && !isDownloading($0.id) }
+        guard !next.isEmpty else { return }
+        downloadQueue += next.map { PendingDownload(id: $0.id, asked: false) }
+        startDownloading()
+    }
+
+    /// One article at a time, so it never competes with what you're reading.
+    private func startDownloading() {
+        guard downloader == nil else { return }
+        downloader = Task {
+            // Save something, lock the phone: iOS gives it time to finish.
+            let background = UIApplication.shared.beginBackgroundTask { [weak self] in self?.downloader?.cancel() }
+            defer {
+                downloader = nil
+                UIApplication.shared.endBackgroundTask(background)
+            }
+            while let next = downloadQueue.first {
+                do {
+                    guard let client else { throw APIError.unauthorized }
+                    try await fetchDownload(next, client)
+                    if downloadQueue.first == next { downloadQueue.removeFirst() }
+                } catch {
+                    // Offline or out of time: the next sync starts over. Any
+                    // other failure is this article's own.
+                    let stop = error is URLError || error is CancellationError || (error as? APIError)?.isOffline == true || client == nil
+                    if stop { downloadQueue = [] } else if downloadQueue.first == next { downloadQueue.removeFirst() }
+                    if next.asked { report(error) }
+                }
+            }
+        }
+    }
+
+    private func fetchDownload(_ next: PendingDownload, _ client: APIClient) async throws {
+        // Read or removed while it waited.
+        guard states[next.id]?.inLater != false else { return }
+        let detail = try await client.item(next.id)
+        // A Hacker News link whose page has no article opens on the web.
+        guard detail.item.readsInApp, detail.item.kind != "hn" || detail.item.contentMarkdown?.isEmpty == false else { return }
+        try await DownloadStore.shared.save(detail) { try await ImageFetcher.fetch($0, sparing: !next.asked) }
+        // Signed out meanwhile.
+        guard signedIn else { return DownloadStore.shared.clear() }
+        downloads.insert(next.id)
     }
 
     func report(_ error: Error) {

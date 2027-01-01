@@ -11,6 +11,7 @@ typealias ListContext = Shelf.List
 struct ItemRowView: View {
     let row: ItemRow
     let context: ListContext
+    var marksDownload = false
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
 
@@ -97,11 +98,23 @@ struct ItemRowView: View {
         if context == .later, state.readProgress > 0.01 {
             parts.append("\(Int((state.readProgress * 100).rounded()))%")
         }
-        return Text(parts.filter { !$0.isEmpty }.joined(separator: "   "))
+        return (Text(parts.filter { !$0.isEmpty }.joined(separator: "   ")) + downloadGlyph)
             .font(Typography.mono())
             .foregroundStyle(palette.muted)
             .lineLimit(1)
             .padding(.trailing, hasDiscussion ? 64 : 0)
+    }
+
+    /// Filled once downloaded, an outline while it waits.
+    private var downloadGlyph: Text {
+        guard marksDownload else { return Text("") }
+        if library.downloads.contains(row.id) {
+            return Text("   ") + Text(Image(systemName: "arrow.down.circle.fill")).accessibilityLabel("Downloaded")
+        }
+        if library.isDownloading(row.id) {
+            return Text("   ") + Text(Image(systemName: "arrow.down.circle.dotted")).accessibilityLabel("Downloading")
+        }
+        return Text("")
     }
 
     /// The time the list sorts by. The feed shows one day, so the time of day.
@@ -202,6 +215,7 @@ struct ItemRowActions: ViewModifier {
                 Label(state.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
             }
         }
+        DownloadButton(item: row.item, state: state)
         Divider()
         if let url = URL(string: row.item.canonicalUrl) {
             Button { ExternalOpener.openWeb(url) } label: { Label("Open Original", systemImage: "safari") }
@@ -214,6 +228,25 @@ struct ItemRowActions: ViewModifier {
             Divider()
             Button(role: .destructive) { library.trash(row.id, title: row.item.title, from: row.state) } label: {
                 Label("Move to Trash", systemImage: "trash")
+            }
+        }
+    }
+}
+
+/// Download or Remove Download, for an article in Later. A downloaded one
+/// offers nothing while the setting keeps all of Later downloaded: it would
+/// come straight back.
+struct DownloadButton: View {
+    let item: Item
+    let state: ItemState
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if state.inLater, !state.isTrashed, item.readsInApp {
+            if !library.downloads.contains(item.id) {
+                Button { library.download(item.id) } label: { Label("Download", systemImage: "arrow.down.circle") }
+            } else if !library.downloadsLater {
+                Button { library.removeDownload(item.id) } label: { Label("Remove Download", systemImage: "xmark.circle") }
             }
         }
     }
@@ -305,13 +338,14 @@ extension View {
 struct ItemListRow: View {
     let row: ItemRow
     let context: ListContext
+    var marksDownload = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         // On the meta line's end, where there's room, so titles keep the
         // full width.
         ZStack(alignment: .bottomTrailing) {
-            OpenItemButton(row: row) { ItemRowView(row: row, context: context) }
+            OpenItemButton(row: row) { ItemRowView(row: row, context: context, marksDownload: marksDownload) }
             if let url = row.item.discussionURL {
                 let count = row.item.metadata["commentCount"]?.number.map { Int($0) }
                 Button { ExternalOpener.openWeb(url) } label: {

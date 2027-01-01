@@ -52,7 +52,7 @@ npm run build:apple
 ## Layout
 
 - `ElephantKit/` is the Swift package both apps link: the models, API
-  client, account storage, response cache and highlight anchoring.
+  client, account storage, response cache, downloads and highlight anchoring.
 - `Shared/` holds resources every target bundles: `Preprocess.js` (the
   Chrome extension's extractor) and the UI fonts, Bitter and Geist Mono (SIL
   Open Font License; `scripts/fetch-fonts.sh` downloads fresh copies).
@@ -88,8 +88,12 @@ apps. iOS 17 or later.
   notes and titles. Tap a quote to open the article at that passage;
   long-press to recolor, edit the note, copy or share it as Markdown, or
   delete it (also a swipe left).
-- **Offline**: Later's articles download in the background, and every
-  article you open is kept, so they open without a connection.
+- **Downloads**: articles in Later download with their images and stay until
+  they leave Later. Settings > Downloads turns that off; then *Download* in an
+  article's menu or a row's long-press menu picks them one by one. The arrow
+  in Later's bar shows only what's downloaded. The text of every article you
+  open is also kept, until iOS needs the space. Podcasts download their show
+  notes, not the audio.
 - **Theme, font and size** come from the same preferences as the web app's
   Aa menu, so changing them on one changes both. *Auto* follows dark mode.
   The article text also scales with the system text size (Dynamic Type).
