@@ -35,7 +35,7 @@ final class Lists {
     }
 }
 
-/// The feed's days: a strip of them around the one on screen, and the pages
+/// The feed's days: a strip of them all, the one on screen, and the pages
 /// fetched this session.
 @MainActor
 @Observable
@@ -55,9 +55,10 @@ final class FeedList {
 
     /// Pages fetched this session, by "day|folder|order".
     private var pages: [String: FeedPage] = [:]
-    /// The days laid out so far, oldest first. Grows by one at either end
-    /// as you reach it, so the next swipe always has a page to show.
+    /// Every day with items, oldest first.
     private(set) var days: [String] = []
+    /// The strip's identity: changes when it has to open at its day afresh.
+    private(set) var strip = 0
     /// The day on screen, kept in step with the scroll view.
     var visible: String?
 
@@ -76,44 +77,49 @@ final class FeedList {
     /// so the app opens on them at once.
     private func diskKey(newest: Bool) -> String { "feed-\(folder)-\(order.rawValue)" + (newest ? "" : "-day") }
 
-    /// Lays out the strip around the day you're on.
+    /// Opens the day you're on.
     func start() async { await start(at: visible ?? router.place.feedDay) }
 
-    /// Lays out the strip around a day (nil for the newest).
+    /// Opens a day (nil for the newest).
     func start(at day: String?) async {
         loading = true
         defer { loading = false }
         guard let first = await fetch(day) else { return }
-        days = [first.day]
+        layOut(first)
         visible = first.day
         await settle(on: first.day)
     }
 
-    /// Just the day on screen. A strip that comes back on screen with days
-    /// before this one would open on the oldest.
-    func recenter() {
-        if let visible, days.count > 1 { days = [visible] }
+    /// Every day is in the strip from the start, loaded or not, so the ones
+    /// before the day on screen never arrive later and push it along: the
+    /// scroll view keeps its distance, not its page. When the days do change
+    /// other than at the end (another folder), the strip is made anew.
+    private func layOut(_ page: FeedPage) {
+        let next = Set(page.counts.keys).union([page.day, visible ?? page.day]).sorted()
+        guard next != days else { return }
+        if days.isEmpty || !next.starts(with: days) { strip += 1 }
+        days = next
     }
 
-    /// A day came on screen: make it the reader's queue and lay out its
+    /// A day came on screen: make it the reader's queue and load its
     /// neighbors, so the next swipe in either direction lands on a page.
     func settle(on day: String) async {
         guard let page = await fetch(day), visible == day else { return }
         router.setQueue(.feed, page.items)
         router.place.feedDay = page.nextDay == nil ? nil : page.day
         if page.nextDay != nil { ResponseCache.save(page, key: diskKey(newest: false)) }
-        // Adding a page before the visible one keeps the visible one in
-        // place: the scroll view holds its position by id.
-        if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
-        if let newer = page.nextDay, !days.contains(newer) { days.append(newer) }
+        layOut(page)
         for neighbor in [page.prevDay, page.nextDay].compactMap({ $0 }) {
             _ = await fetch(neighbor)
         }
     }
 
-    /// Starts a new strip at a far away day.
+    /// Goes straight to a far away day, which may have no items.
     func jump(to day: String) {
-        days = [day]
+        if !days.contains(day) {
+            days = (days + [day]).sorted()
+            strip += 1
+        }
         visible = day
     }
 
@@ -156,7 +162,7 @@ final class FeedList {
             let next = try await client.feed(day: day, folder: folder, order: order)
             if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true)) }
             store(next)
-            if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
+            layOut(next)
         } catch is CancellationError {
         } catch {
             library.report(error)
