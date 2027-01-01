@@ -37,15 +37,15 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut(.return, modifiers: [.command])
             .disabled(single == nil)
-            Button("Open Original in Browser") {
+            Button("Open Comments") {
+                if let url = single?.item.discussionURL { openURL(url) }
+            }
+            .disabled(single?.item.discussionURL == nil)
+            Button("Open Original") {
                 if let url = single?.item.originalURL { openURL(url) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(single?.item.originalURL == nil)
-            Button("Open Discussion") {
-                if let url = single?.item.discussionURL { openURL(url) }
-            }
-            .disabled(single?.item.discussionURL == nil)
             Divider()
             Button("Copy Link") {
                 guard let url = single?.item.originalURL else { return }
@@ -58,11 +58,6 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Item") {
-            let read = ItemCommand.pick(targets, library, .read, .unread)
-            Button(Library.actionName(read.action)) { read.run(library, undo) }
-                .keyboardShortcut("u", modifiers: [.command, .shift])
-                .disabled(read.rows.isEmpty)
-
             let later = ItemCommand.pick(targets, library, .later, .unlater)
             Button(Library.actionName(later.action)) { later.run(library, undo) }
                 .keyboardShortcut("l", modifiers: [.command])
@@ -72,6 +67,11 @@ struct AppCommands: Commands {
             Button(Library.actionName(favorite.action)) { favorite.run(library, undo) }
                 .keyboardShortcut("d", modifiers: [.command])
                 .disabled(favorite.rows.isEmpty)
+
+            let read = ItemCommand.pick(targets, library, .read, .unread)
+            Button(Library.actionName(read.action)) { read.run(library, undo) }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(read.rows.isEmpty)
 
             Divider()
             Button("Highlight Selection") {

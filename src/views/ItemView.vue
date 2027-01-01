@@ -15,18 +15,10 @@
       <header class="article-header">
         <div class="reader-kicker">
           <button type="button" class="back-link" @click="goBack">← {{ LISTS[from].title }}</button>
-          <div class="kicker-tools">
-            <button v-if="noteCount" type="button" class="notes-link" :aria-label="`Show notes (${noteCount})`" @click="focusFirstNote">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
-              <span>{{ noteCount }}</span>
-            </button>
-            <a v-if="discussion" :href="discussion" class="original-link discussion" title="Discussion" aria-label="Discussion" target="_blank" rel="noopener noreferrer">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
-            </a>
-            <a v-if="original" :href="original" class="original-link" title="Open original" aria-label="Open original" v-bind="externalAttrs(original)">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5H4.5v10.5H15V13M10 4.5h5.5V10M15.5 4.5 8.5 11.5" /></svg>
-            </a>
-          </div>
+          <button v-if="noteCount" type="button" class="notes-link" :aria-label="`Show notes (${noteCount})`" @click="focusFirstNote">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 3.75h9.5v6.25H6.4L3.25 12.4V3.75z" /></svg>
+            <span>{{ noteCount }}</span>
+          </button>
         </div>
         <h1 ref="heading" tabindex="-1">{{ detail.item.title }}</h1>
       </header>
@@ -108,22 +100,7 @@
       <button type="button" class="step-button" :disabled="!neighbors.previous" aria-label="Previous article" title="Previous (k)" @click="go(-1)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
       </button>
-      <div class="reader-actions-main">
-        <button v-if="can(state, 'restore')" type="button" class="primary-action" @click="library.restoreItem(detail.item.id)">Restore</button>
-        <template v-else>
-        <button type="button" class="favorite-action" :aria-pressed="state.favoritedAt != null" :aria-label="state.favoritedAt ? 'Favorited' : 'Favorite'" @click="library.toggleFavorite(detail.item.id)">
-          <span aria-hidden="true">{{ state.favoritedAt ? '★' : '☆' }}</span><span class="action-label" aria-hidden="true">{{ state.favoritedAt ? ' Favorited' : ' Favorite' }}</span>
-        </button>
-        <template v-if="state.readAt">
-          <button type="button" class="primary-action" @click="library.saveLater(detail.item.id)">Move to Later</button>
-          <button type="button" @click="markUnread">Mark unread</button>
-        </template>
-        <template v-else>
-          <button type="button" @click="toggleLater">{{ state.inLater ? 'Remove from Later' : 'Read later' }}</button>
-          <button type="button" class="primary-action" @click="library.markRead(detail.item.id)">Mark read</button>
-        </template>
-        </template>
-      </div>
+      <ItemActions :state="state" :discussion-url="detail.item.discussionUrl" :original="original" @act="act" />
       <button type="button" class="step-button" :disabled="!neighbors.next" aria-label="Next article" title="Next (j)" @click="go(1)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
       </button>
@@ -135,12 +112,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, feed, item as getItem, later, read, type ItemDetail } from '../api.ts'
+import ItemActions from '../components/ItemActions.vue'
 import { articleHtml } from '../lib/article.ts'
-import { hostname, isHttpUrl, openAction, originalUrl, safeUrl } from '../lib/format.ts'
+import { externalAttrs, hostname, openAction, originalUrl, safeUrl } from '../lib/format.ts'
 import { anchorFromRoot, applyHighlights, layoutNotes, revealHighlight } from '../lib/highlight.ts'
 import { quotesOf, tractionOf } from '../lib/quotes.ts'
 import { followFootnote, placeAt, placeDrift, type Place } from '../lib/reader-dom.ts'
-import { can, isListId, LISTS, toggle, type ListId } from '../lib/shelf.ts'
+import { isListId, LISTS, toggle, type Action, type ListId } from '../lib/shelf.ts'
 import { useLibrary, type NavEntry } from '../lib/store.ts'
 import type { HighlightColor } from '../types.ts'
 
@@ -186,7 +164,6 @@ const liveHighlight = computed(() => highlights.value.find((entry) => entry.id =
 const noteCount = computed(() => highlights.value.filter((entry) => entry.note.trim()).length)
 const articleContent = computed(() => detail.value ? articleHtml(detail.value.item, detail.value.source) : '')
 const original = computed(() => detail.value ? originalUrl(detail.value.item.actionUrl) : null)
-const discussion = computed(() => safeUrl(detail.value?.item.discussionUrl))
 // A feed that sends only a summary leaves the reader with a line or two:
 // point at the full article instead of looking broken.
 const thin = computed(() => {
@@ -360,12 +337,6 @@ function finishReading() {
   if (!autoRead || !detail.value || state.value?.readAt) return
   autoRead = false
   library.markRead(detail.value.item.id)
-}
-
-function markUnread() {
-  if (!detail.value) return
-  autoRead = false
-  library.markUnread(detail.value.item.id)
 }
 
 function saveProgressNow() {
@@ -599,16 +570,11 @@ function removeCurrentHighlight() {
 
 // ---- Actions and navigation -----------------------------------------------
 
-function toggleRead() {
-  if (!detail.value || !state.value) return
-  const action = toggle(state.value, 'read', 'unread')
-  if (action === 'unread') markUnread()
-  else if (action) library.perform(detail.value.item.id, action)
-}
-function toggleLater() {
-  if (!detail.value || !state.value) return
-  const action = toggle(state.value, 'later', 'unlater')
-  if (action) library.perform(detail.value.item.id, action)
+function act(action: Action | null) {
+  if (!detail.value || !action) return
+  // Marked unread by hand, it stays unread for the rest of this visit.
+  if (action === 'unread') autoRead = false
+  library.perform(detail.value.item.id, action)
 }
 
 // Next and previous replace this page in history, so Back always returns to
@@ -636,10 +602,6 @@ function goBack() {
   if (typeof back === 'string' && !back.startsWith('/item/')) router.back()
   else void router.push(listRoute())
 }
-function externalAttrs(url: string) {
-  return isHttpUrl(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {}
-}
-
 function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (zoomed.value) zoomed.value = null
@@ -652,9 +614,9 @@ function onKey(event: KeyboardEvent) {
   if (target instanceof HTMLElement && target.closest('input, textarea, button, a, [contenteditable="true"]')) return
   if (event.key === 'j') { event.preventDefault(); go(1) }
   else if (event.key === 'k') { event.preventDefault(); go(-1) }
-  else if (event.key === 's') { event.preventDefault(); toggleLater() }
-  else if (event.key === 'r') { event.preventDefault(); toggleRead() }
-  else if (event.key === 'f') { event.preventDefault(); library.toggleFavorite(detail.value.item.id) }
+  else if (event.key === 's') { event.preventDefault(); act(toggle(state.value, 'later', 'unlater')) }
+  else if (event.key === 'r') { event.preventDefault(); act(toggle(state.value, 'read', 'unread')) }
+  else if (event.key === 'f') { event.preventDefault(); act(toggle(state.value, 'favorite', 'unfavorite')) }
   else if (event.key === 'o') { event.preventDefault(); openAction(detail.value.item.actionUrl) }
 }
 

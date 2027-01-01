@@ -90,6 +90,31 @@ shortcuts, the reader toolbar, drag-and-drop, and the reader's
 "reached the end" auto-read. A no-op action can't be shown, and an action
 on a trashed item can't be performed.
 
+### Order
+
+Every surface puts an item's buttons in one order, left to right or top to
+bottom, and leaves out what it doesn't offer:
+
+1. What you do with the item: **Later, Favorite, Read**. A download button
+   goes right after Later.
+2. Where else it lives: **Comments, Original, Share**.
+3. **Trash**, last.
+
+The reader keeps its own controls (Aa, highlights, full screen) before these.
+On iPhone only Later fits beside them, and the ••• menu goes on from there.
+Mac context menus keep the Open commands first, as the Finder does. Row
+swipes put Read on the leading edge and, from the edge inward, Later, Favorite
+and Trash on the trailing edge. A card for an item that opens elsewhere leads
+with its main button.
+
+| | Web | iOS and Mac |
+|---|---|---|
+| Later | bookmark | `bookmark` |
+| Favorite | star | `star` |
+| Read | circled check | `checkmark.circle` |
+| Comments | speech bubble | `bubble.left` |
+| Original | arrow leaving a box | `safari` |
+
 ### Bulk actions
 
 Only `feed` offers Mark All as Read, and only while some visible row has
