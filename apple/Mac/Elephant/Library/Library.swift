@@ -4,16 +4,15 @@ import Observation
 import SwiftUI
 
 /// App-wide reading state, shared by every window, like src/lib/store.ts.
-/// Lists keep the rows they fetched; this holds the newest state for each
-/// item so a change made in one place (a list, the reader, another window)
-/// shows everywhere at once. Changes are optimistic, roll back if the server
-/// refuses them, and register with the window's undo manager so ⌘Z puts
+/// Lists keep the rows they fetched; `changes` holds the newest state of each
+/// item, so a change made in one place (a list, the reader, another window)
+/// shows everywhere at once, and sends it to the server now or when there is
+/// a connection. Changes register with the window's undo manager, so ⌘Z puts
 /// them back.
 @MainActor
 @Observable
 final class Library {
-    private(set) var states: [String: ItemState] = [:]
-    private var pending: [String: Int] = [:]
+    let changes = Changes()
 
     var preferences: Preferences = {
         var prefs = Preferences.standard
@@ -27,14 +26,14 @@ final class Library {
     var lastError: String?
     let downloads = Downloads()
 
-    init() { downloads.host = self }
+    init() {
+        downloads.host = self
+        changes.refused = { [weak self] in self?.report($0) }
+    }
 
     /// Bumped when something changed on the server (a sync finished, a
     /// source was added), so open lists fetch again.
     private(set) var refreshGeneration = 0
-    /// Bumped when a highlight is made, changed or removed anywhere, so the
-    /// highlights list and open readers fetch again.
-    private(set) var highlightRevision = 0
     private(set) var sync: SyncStatus?
     var isSyncing: Bool { sync?.running == true }
 
@@ -54,9 +53,13 @@ final class Library {
         let client = APIClient(server: server, token: token)
         let status = try await client.checkConnection()
         if status.authRequired && !status.authenticated { throw APIError.unauthorized }
+        // Changes that waited while signed out belong to the server they
+        // were made on.
+        if server != AccountStore.server { changes.clear() }
         AccountStore.server = server
         AccountStore.token = token
         signedIn = true
+        changes.flush()
         await refreshAccount()
         await downloads.refresh()
     }
@@ -65,7 +68,7 @@ final class Library {
         AccountStore.token = nil
         ResponseCache.clear()
         downloads.clear()
-        states = [:]
+        changes.clear()
         sources = []
         folders = []
         signedIn = false
@@ -74,10 +77,11 @@ final class Library {
     /// Preferences, sources and folders: what every window needs.
     func refreshAccount() async {
         guard let client else { return }
+        let asked = Date.now
         async let prefs = try? client.preferences()
         async let sourceList = try? client.sources()
         async let folderList = try? client.folders()
-        if let prefs = await prefs { apply(prefs) }
+        if let prefs = await prefs { apply(changes.preferences(prefs, asked: asked)) }
         if let list = await sourceList { sources = list }
         if let list = await folderList { folders = list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) } }
     }
@@ -88,7 +92,6 @@ final class Library {
     }
 
     func setNeedsRefresh() { refreshGeneration += 1 }
-    func highlightsChanged() { highlightRevision += 1 }
 
     // MARK: Preferences
 
@@ -97,10 +100,7 @@ final class Library {
     func setPreference<Value>(_ key: WritableKeyPath<Preferences, Value>, _ value: Value, server name: String, json: JSONValue) {
         preferences[keyPath: key] = value
         persistLocally()
-        guard let client else { return }
-        Task {
-            do { apply(try await client.patchPreferences([name: json])) } catch { report(error) }
-        }
+        changes.setPreferences([name: json])
     }
 
     func setTheme(_ theme: String) { setPreference(\.theme, theme, server: "theme", json: .string(theme)) }
@@ -131,76 +131,37 @@ final class Library {
 
     // MARK: Item state
 
-    func state(for row: ItemRow) -> ItemState { states[row.id] ?? row.state }
-    func state(id: String, fallback: ItemState) -> ItemState { states[id] ?? fallback }
+    func state(for row: ItemRow) -> ItemState { changes.states[row.id] ?? row.state }
+    func state(id: String, fallback: ItemState) -> ItemState { changes.states[id] ?? fallback }
+    func remember(_ rows: [ItemRow], asked: Date) { changes.remember(rows, asked: asked) }
 
-    /// Takes server state from a fresh list, except for items with a change
-    /// still in flight.
-    func remember(_ rows: [ItemRow]) {
-        for row in rows where pending[row.id] == nil { states[row.id] = row.state }
-    }
-
-    func remember(id: String, state: ItemState) {
-        if pending[id] == nil { states[id] = state }
-    }
-
-    /// Moves an item to `target`, sending only the fields that differ. Undo
-    /// moves it back the same way, and redo forward again.
-    func transition(_ id: String, from fallback: ItemState, to target: ItemState, action: String, undo: UndoManager?, quiet: Bool = false) {
-        let previous = states[id] ?? fallback
-        let patch = Self.patch(from: previous, to: target)
-        guard patch.hasChanges else { return }
-        withAnimation(.snappy(duration: 0.2)) { states[id] = target }
-        pending[id, default: 0] += 1
-        // Undo and Restore put items back in Later too.
-        if Shelf.List.later.contains(target), !Shelf.List.later.contains(previous) { downloads.saved(id) }
-        if let undo {
-            undo.registerUndo(withTarget: self) { library in
-                library.transition(id, from: target, to: previous, action: action, undo: undo)
-            }
-            undo.setActionName(action)
-        }
-        Task {
-            defer {
-                pending[id, default: 1] -= 1
-                if pending[id] == 0 { pending[id] = nil }
-            }
-            do {
-                guard let client else { throw APIError.unauthorized }
-                let stored = try await client.patchState(id, patch.body)
-                if pending[id] == 1 { states[id] = stored }
-            } catch {
-                states[id] = previous
-                if !quiet { report(error) }
+    /// Changes items as one step. Undo sends what puts each back, touching
+    /// only what this changed, and redo does it again.
+    private func apply(_ patches: [(row: ItemRow, patch: StatePatch)], name: String, undo: UndoManager?) {
+        var back: [(row: ItemRow, patch: StatePatch)] = []
+        withAnimation(.snappy(duration: 0.2)) {
+            for (row, patch) in patches {
+                let wasInLater = Shelf.List.later.contains(state(for: row))
+                guard let inverse = changes.change(row.id, patch, from: row.state) else { continue }
+                back.append((row, inverse))
+                // Undo and Restore put items back in Later too.
+                if !wasInLater, Shelf.List.later.contains(state(for: row)) { downloads.saved(row.id) }
             }
         }
+        guard let undo, !back.isEmpty else { return }
+        undo.registerUndo(withTarget: self) { [back] library in
+            library.apply(back, name: name, undo: undo)
+        }
+        undo.setActionName(name)
     }
-
-    private struct Patch {
-        var body = APIClient.StatePatch()
-        var hasChanges = false
-    }
-
-    private static func patch(from old: ItemState, to new: ItemState) -> Patch {
-        var patch = Patch()
-        if old.inLater != new.inLater { patch.body.inLater = new.inLater; patch.hasChanges = true }
-        if old.readAt != new.readAt { patch.body.readAt = .some(new.readAt); patch.hasChanges = true }
-        if old.isFavorite != new.isFavorite { patch.body.favorite = new.isFavorite; patch.hasChanges = true }
-        if old.isTrashed != new.isTrashed { patch.body.trash = new.isTrashed; patch.hasChanges = true }
-        if abs(old.readProgress - new.readProgress) >= 0.004 { patch.body.readProgress = new.readProgress; patch.hasChanges = true }
-        return patch
-    }
-
-    private func current(_ id: String, _ fallback: ItemState) -> ItemState { states[id] ?? fallback }
 
     /// Every state change goes through here, so no surface can offer or
     /// perform an action the item doesn't take (a trashed item only
     /// restores). Shelf defines what each action does.
     @discardableResult
     func perform(_ row: ItemRow, _ action: Shelf.Action, undo: UndoManager?) -> Bool {
-        let current = state(for: row)
-        guard Shelf.can(current, action) else { return false }
-        transition(row.id, from: row.state, to: Shelf.next(current, action, now: Formatting.timestamp()), action: Self.actionName(action), undo: undo)
+        guard Shelf.can(state(for: row), action) else { return false }
+        apply([(row, Shelf.patch(action, now: Formatting.timestamp()))], name: Self.actionName(action), undo: undo)
         return true
     }
 
@@ -235,46 +196,28 @@ final class Library {
     func trash(_ row: ItemRow, undo: UndoManager?) { perform(row, .trash, undo: undo) }
     func restore(_ row: ItemRow, undo: UndoManager?) { perform(row, .restore, undo: undo) }
 
-    /// Reading position, saved quietly: offline, each save would otherwise
-    /// show an error.
-    func setProgress(_ id: String, _ value: Double, from fallback: ItemState) {
-        let progress = min(1, max(0, value))
-        var next = current(id, fallback)
-        guard abs(next.readProgress - progress) >= 0.004 else { return }
-        next.readProgress = progress
-        transition(id, from: fallback, to: next, action: "", undo: nil, quiet: true)
+    /// Marks every unread row read, undoable as one step.
+    func markAllRead(_ rows: [ItemRow], undo: UndoManager?) {
+        let patch = Shelf.patch(.read, now: Formatting.timestamp())
+        apply(rows.filter { Shelf.can(state(for: $0), .read) }.map { ($0, patch) }, name: "Mark All as Read", undo: undo)
     }
 
-    /// Mark every unread row read in one request, undoable as one step.
-    func markAllRead(_ rows: [ItemRow], undo: UndoManager?) {
-        let targets = rows.filter { Shelf.can(state(for: $0), .read) }
-        guard !targets.isEmpty, let client else { return }
-        let before = Dictionary(uniqueKeysWithValues: targets.map { ($0.id, state(for: $0)) })
-        let at = Formatting.timestamp()
-        withAnimation(.snappy(duration: 0.2)) {
-            for row in targets {
-                states[row.id] = Shelf.next(before[row.id]!, .read, now: at)
-            }
+    // MARK: Highlights
+
+    /// Removes highlights, undoable as one step.
+    func remove(_ highlights: [Highlight], undo: UndoManager?) {
+        setHighlights(highlights, removed: true, undo: undo)
+    }
+
+    private func setHighlights(_ highlights: [Highlight], removed: Bool, undo: UndoManager?) {
+        guard !highlights.isEmpty else { return }
+        for highlight in highlights {
+            if removed { changes.remove(highlight) } else { changes.add(highlight) }
         }
-        if let undo {
-            undo.registerUndo(withTarget: self) { library in
-                for row in targets {
-                    if let previous = before[row.id] {
-                        library.transition(row.id, from: library.state(for: row), to: previous, action: "Mark All as Read", undo: nil)
-                    }
-                }
-            }
-            undo.setActionName("Mark All as Read")
+        undo?.registerUndo(withTarget: self) { library in
+            library.setHighlights(highlights, removed: !removed, undo: undo)
         }
-        Task {
-            do {
-                let stored = try await client.markRead(targets.map(\.id))
-                for (id, state) in stored where pending[id] == nil { states[id] = state }
-            } catch {
-                for (id, state) in before { states[id] = state }
-                report(error)
-            }
-        }
+        undo?.setActionName(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights")
     }
 
     // MARK: Sync
@@ -308,6 +251,6 @@ final class Library {
 }
 
 extension Library: DownloadsHost {
-    func inLater(_ id: String) -> Bool? { states[id]?.inLater }
-    func isPending(_ id: String) -> Bool { pending[id] != nil }
+    func inLater(_ id: String) -> Bool? { changes.states[id]?.inLater }
+    func movedHere(_ id: String, since asked: Date) -> Bool { changes.movedHere(id, since: asked) }
 }

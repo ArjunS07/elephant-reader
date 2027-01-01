@@ -6,7 +6,7 @@ import UIKit
 /// highlighted first, with its quotes in reading order. Rows for ReadView's
 /// List, so the chips and search stay shared with the other scopes.
 struct HighlightSections: View {
-    @Binding var groups: [HighlightGroup]
+    let groups: [HighlightGroup]
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
@@ -84,46 +84,12 @@ struct HighlightSections: View {
         }
     }
 
-    /// Saves a new note or color, and puts the old one back if the server
-    /// refuses.
     private func save(_ highlight: Highlight) {
-        guard let previous = find(highlight.id), previous != highlight else { return }
-        replace(highlight)
-        Task {
-            do { _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color) } catch {
-                replace(previous)
-                library.report(error)
-            }
-        }
+        guard !groups.contains(where: { $0.highlights.contains(highlight) }) else { return }
+        library.changes.edit(highlight, note: highlight.note, color: highlight.color)
     }
 
-    /// Removes a highlight, and brings it back if the server refuses.
-    private func delete(_ highlight: Highlight) {
-        let before = groups
-        groups = groups.compactMap { group in
-            var group = group
-            group.highlights.removeAll { $0.id == highlight.id }
-            return group.highlights.isEmpty ? nil : group
-        }
-        Task {
-            do { try await library.client?.deleteHighlight(highlight.id) } catch {
-                groups = before
-                library.report(error)
-            }
-        }
-    }
-
-    private func find(_ id: String) -> Highlight? {
-        groups.lazy.flatMap(\.highlights).first { $0.id == id }
-    }
-
-    private func replace(_ highlight: Highlight) {
-        for g in groups.indices {
-            if let h = groups[g].highlights.firstIndex(where: { $0.id == highlight.id }) {
-                groups[g].highlights[h] = highlight
-            }
-        }
-    }
+    private func delete(_ highlight: Highlight) { library.changes.remove(highlight) }
 }
 
 /// An article's title, byline and the day of its newest highlight.

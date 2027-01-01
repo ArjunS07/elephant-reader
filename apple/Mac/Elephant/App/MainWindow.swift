@@ -54,9 +54,6 @@ struct MainWindow: View {
         .navigationSubtitle(navigator.subtitle)
         .task { await library.refreshAccount() }
         .task(id: library.refreshGeneration) { await navigator.load() }
-        .onChange(of: library.highlightRevision) {
-            if navigator.sidebar == .highlights { Task { await navigator.load() } }
-        }
         .onChange(of: navigator.focusMode) { _, focus in
             withAnimation { columns = focus ? .detailOnly : .all }
         }

@@ -146,45 +146,13 @@ public struct APIClient: Sendable {
         try await get("v1/items/\(id)")
     }
 
-    /// Mirrors src/api.ts StatePatch. readAt uses a double optional so the
-    /// patch can send an explicit null (mark unread).
-    public struct StatePatch: Encodable, Sendable {
-        public var inLater: Bool?
-        public var readAt: String??
-        public var readProgress: Double?
-        public var favorite: Bool?
-        public var trash: Bool?
-
-        public init(inLater: Bool? = nil, readAt: String?? = nil, readProgress: Double? = nil, favorite: Bool? = nil, trash: Bool? = nil) {
-            self.inLater = inLater
-            self.readAt = readAt
-            self.readProgress = readProgress
-            self.favorite = favorite
-            self.trash = trash
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encodeIfPresent(inLater, forKey: .inLater)
-            if let readAt { try container.encode(readAt, forKey: .readAt) }
-            try container.encodeIfPresent(readProgress, forKey: .readProgress)
-            try container.encodeIfPresent(favorite, forKey: .favorite)
-            try container.encodeIfPresent(trash, forKey: .trash)
-        }
-
-        enum CodingKeys: String, CodingKey { case inLater, readAt, readProgress, favorite, trash }
-    }
-
-    public func patchState(_ id: String, _ patch: StatePatch) async throws -> ItemState {
-        try await call("PATCH", "v1/items/\(id)/state", body: patch)
-    }
-
-    /// Marks many items read at once (Mark All Read).
-    public func markRead(_ ids: [String]) async throws -> [String: ItemState] {
-        struct Body: Encodable { var ids: [String] }
-        struct Result: Decodable { var states: [String: ItemState]? }
-        let result: Result = try await call("POST", "v1/items/read", body: Body(ids: ids))
-        return result.states ?? [:]
+    /// Sends changes in order and returns a result for each. Fewer results
+    /// than changes means the rest should be sent again.
+    public func send(_ changes: [OutgoingChange]) async throws -> [ChangeResult] {
+        struct Body: Encodable { var changes: [OutgoingChange] }
+        struct Results: Decodable { var results: [ChangeResult] }
+        let body: Results = try await call("POST", "v1/changes", body: Body(changes: changes))
+        return body.results
     }
 
     // MARK: Highlights
@@ -199,19 +167,6 @@ public struct APIClient: Sendable {
         if let color { query.append(URLQueryItem(name: "color", value: color)) }
         let body: Body = try await get("v1/highlights", query: query)
         return body.groups
-    }
-
-    public func createHighlight(_ highlight: Highlight) async throws -> Highlight {
-        try await call("POST", "v1/items/\(highlight.itemId)/highlights", body: highlight)
-    }
-
-    public func patchHighlight(_ id: String, note: String? = nil, color: String? = nil) async throws -> Highlight {
-        struct Body: Encodable { var note: String?; var color: String? }
-        return try await call("PATCH", "v1/highlights/\(id)", body: Body(note: note, color: color))
-    }
-
-    public func deleteHighlight(_ id: String) async throws {
-        _ = try await send("DELETE", "v1/highlights/\(id)")
     }
 
     // MARK: Sources
@@ -269,10 +224,6 @@ public struct APIClient: Sendable {
 
     public func preferences() async throws -> Preferences {
         try await get("v1/preferences")
-    }
-
-    public func patchPreferences(_ patch: [String: JSONValue]) async throws -> Preferences {
-        try await call("PATCH", "v1/preferences", body: patch)
     }
 
     // MARK: Saving pages

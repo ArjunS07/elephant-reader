@@ -15,7 +15,8 @@ struct ReaderScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var detail: ItemDetail?
-    @State private var highlights: [Highlight] = []
+    /// When the detail on screen was requested.
+    @State private var asked = Date.distantPast
     /// Addresses of the images this device has.
     @State private var images: [String] = []
     @State private var error: String?
@@ -31,6 +32,10 @@ struct ReaderScreen: View {
 
     private var state: ItemState? {
         detail.map { library.state(id: $0.item.id, fallback: $0.state) }
+    }
+
+    private var highlights: [Highlight] {
+        detail.map { library.changes.highlights($0.item.id, from: $0.highlights, asked: asked) } ?? []
     }
 
     var body: some View {
@@ -226,11 +231,9 @@ struct ReaderScreen: View {
         }
         // An article downloaded, or opened before, opens at once and
         // offline; the server's copy replaces it when it arrives.
-        let key = ResponseCache.detailKey(route.id)
-        if detail == nil, let cached = DownloadStore.shared.detail(route.id) ?? ResponseCache.load(ItemDetail.self, key: key) {
-            show(cached)
-        }
+        if detail == nil, let cached = ResponseCache.detail(route.id) { show(cached.detail, asked: cached.asked) }
         do {
+            let asked = Date.now
             let next = try await client.item(route.id)
             // A Hacker News link whose page has no article opens on the web.
             if next.item.kind == "hn", next.item.contentMarkdown?.isEmpty != false, let url = originalURL(next.item) {
@@ -238,12 +241,14 @@ struct ReaderScreen: View {
                 ExternalOpener.openWeb(url)
                 return
             }
-            ResponseCache.save(next, key: key)
-            DownloadStore.shared.update(next)
+            ResponseCache.save(next, asked: asked)
             // Don't re-render an article you're already reading for a copy
             // that only differs in state the library already tracks.
-            if detail?.item != next.item || detail?.highlights != next.highlights { show(next) }
-            library.remember(id: next.item.id, state: next.state)
+            if detail?.item != next.item || detail?.highlights != next.highlights {
+                show(next, asked: asked)
+            } else {
+                library.remember([next.row], asked: asked)
+            }
             error = nil
         } catch is CancellationError {
         } catch {
@@ -252,14 +257,13 @@ struct ReaderScreen: View {
         }
     }
 
-    private func show(_ next: ItemDetail) {
-        // A saved copy's state is from when it was saved; the lists know better.
-        if library.states[next.item.id] == nil { library.remember(id: next.item.id, state: next.state) }
+    private func show(_ next: ItemDetail, asked: Date) {
+        library.remember([next.row], asked: asked)
         let progress = library.state(id: next.item.id, fallback: next.state).readProgress
         images = DownloadStore.shared.images(next.item.id)
         scroll.words = next.item.wordCount
         minutesLeft = Formatting.minutesLeft(words: scroll.words, progress: progress)
-        highlights = next.highlights
+        self.asked = asked
         if detail == nil { scroll.saved = progress }
         detail = next
         error = nil
@@ -277,7 +281,7 @@ struct ReaderScreen: View {
             // survives the app being closed mid-article.
             if abs(value - scroll.saved) >= 0.05 {
                 scroll.saved = value
-                library.saveProgressQuietly(detail.item.id, value)
+                library.changes.setProgress(detail.item.id, value, from: detail.state, show: false)
             }
         case .scrolled(let up):
             // Hide the bar while reading down; any scroll up brings it back.
@@ -287,14 +291,7 @@ struct ReaderScreen: View {
             // in Trash: Shelf leaves a trashed item as it is.
             library.markRead(detail.item.id, from: detail.state)
         case .highlight(let quote, let prefix, let suffix):
-            let highlight = Highlight(id: UUID().uuidString.lowercased(), itemId: detail.item.id, quote: quote, prefix: prefix, suffix: suffix, note: "", color: "amber")
-            highlights.append(highlight)
-            Task {
-                do { _ = try await library.client?.createHighlight(highlight) } catch {
-                    highlights.removeAll { $0.id == highlight.id }
-                    library.report(error)
-                }
-            }
+            library.changes.add(Highlight(itemId: detail.item.id, quote: quote, prefix: prefix, suffix: suffix))
         case .tapHighlight(let id):
             editing = highlights.first { $0.id == id }
         case .tap:
@@ -304,30 +301,15 @@ struct ReaderScreen: View {
 
     private func saveProgress() {
         guard let detail, let progress = scroll.progress else { return }
-        library.setProgress(detail.item.id, progress, from: detail.state)
+        library.changes.setProgress(detail.item.id, progress, from: detail.state, show: true)
     }
 
     private func saveHighlight(_ highlight: Highlight) {
-        guard let index = highlights.firstIndex(where: { $0.id == highlight.id }) else { return }
-        let previous = highlights[index]
-        highlights[index] = highlight
-        Task {
-            do { _ = try await library.client?.patchHighlight(highlight.id, note: highlight.note, color: highlight.color) } catch {
-                if let at = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[at] = previous }
-                library.report(error)
-            }
-        }
+        guard !highlights.contains(highlight) else { return }
+        library.changes.edit(highlight, note: highlight.note, color: highlight.color)
     }
 
-    private func deleteHighlight(_ highlight: Highlight) {
-        highlights.removeAll { $0.id == highlight.id }
-        Task {
-            do { try await library.client?.deleteHighlight(highlight.id) } catch {
-                highlights.append(highlight)
-                library.report(error)
-            }
-        }
-    }
+    private func deleteHighlight(_ highlight: Highlight) { library.changes.remove(highlight) }
 }
 
 /// Edit a highlight's note and color, or remove it.
@@ -439,7 +421,7 @@ struct ReaderAppearanceSheet: View {
             HStack(spacing: 10) {
                 ForEach(["light", "warm", "dark", "auto"], id: \.self) { name in
                     let option = Palette.named(name, systemDark: library.systemDark)
-                    Button { Task { await library.setPreference("theme", .string(name)) } } label: {
+                    Button { library.setPreference("theme", .string(name)) } label: {
                         Text(name.capitalized)
                             .font(.footnote)
                             .foregroundStyle(option.fg)
@@ -454,7 +436,7 @@ struct ReaderAppearanceSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(fonts, id: \.self) { id in
                     let on = prefs.fontFamily == id
-                    Button { Task { await library.setPreference("fontFamily", .string(id)) } } label: {
+                    Button { library.setPreference("fontFamily", .string(id)) } label: {
                         Text(Self.label(id))
                             .font(Self.sample(id))
                             .lineLimit(1)
@@ -474,7 +456,7 @@ struct ReaderAppearanceSheet: View {
                     get: { prefs.fontSize },
                     set: { value in library.preferences.fontSize = value }
                 ), in: 15...26, step: 1, onEditingChanged: { editing in
-                    if !editing { Task { await library.setPreference("fontSize", .number(library.preferences.fontSize)) } }
+                    if !editing { library.setPreference("fontSize", .number(library.preferences.fontSize)) }
                 })
                 Image(systemName: "textformat.size.larger")
             }
@@ -485,7 +467,7 @@ struct ReaderAppearanceSheet: View {
                     get: { prefs.lineHeight },
                     set: { value in library.preferences.lineHeight = value }
                 ), in: 1.5...1.85, step: 0.05, onEditingChanged: { editing in
-                    if !editing { Task { await library.setPreference("lineHeight", .number(library.preferences.lineHeight)) } }
+                    if !editing { library.setPreference("lineHeight", .number(library.preferences.lineHeight)) }
                 })
                 Text(String(format: "%.2f", prefs.lineHeight)).font(Typography.mono(11))
             }
@@ -497,7 +479,7 @@ struct ReaderAppearanceSheet: View {
                     get: { prefs.letterSpacing ?? 0 },
                     set: { value in library.preferences.letterSpacing = value }
                 ), in: -0.02...0.08, step: 0.01, onEditingChanged: { editing in
-                    if !editing { Task { await library.setPreference("letterSpacing", .number(library.preferences.letterSpacing ?? 0)) } }
+                    if !editing { library.setPreference("letterSpacing", .number(library.preferences.letterSpacing ?? 0)) }
                 })
                 Text(String(format: "%+.2f", prefs.letterSpacing ?? 0)).font(Typography.mono(11))
             }

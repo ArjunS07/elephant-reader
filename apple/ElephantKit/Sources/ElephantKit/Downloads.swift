@@ -6,9 +6,10 @@ import Observation
 public protocol DownloadsHost: AnyObject {
     /// Whether the item is in Later, as far as this device knows.
     func inLater(_ id: String) -> Bool?
-    /// A change to the item is still on its way to the server.
-    func isPending(_ id: String) -> Bool
-    func remember(_ rows: [ItemRow])
+    /// Whether the item changed here since a list was requested, which
+    /// that list may not know yet.
+    func movedHere(_ id: String, since asked: Date) -> Bool
+    func remember(_ rows: [ItemRow], asked: Date)
     func report(_ error: Error)
     /// Downloading started: asks the system for time to finish. Calls
     /// expired if it runs out; the returned closure gives the time back.
@@ -52,8 +53,9 @@ public final class Downloads {
     @ObservationIgnored public weak var host: DownloadsHost?
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var refreshedAt = Date.distantPast
-    /// When this device last put an item in Later: a list requested before
-    /// then doesn't know about it yet.
+    /// When this device last saved something to Later, including a new page,
+    /// which isn't a change to an item: a list requested before then doesn't
+    /// know about it yet.
     @ObservationIgnored private var savedHere: [String: Date] = [:]
 
     public init() {}
@@ -104,8 +106,8 @@ public final class Downloads {
         let asked = Date.now
         guard everything, asked.timeIntervalSince(refreshedAt) >= interval,
               let client = APIClient.current, let rows = try? await client.later() else { return }
-        ResponseCache.save(rows, key: "later")
-        host?.remember(rows)
+        ResponseCache.save(rows, key: "later", asked: asked)
+        host?.remember(rows, asked: asked)
         sync(rows, asked: asked)
     }
 
@@ -115,7 +117,7 @@ public final class Downloads {
     public func sync(_ rows: [ItemRow], asked: Date) {
         refreshedAt = asked
         let listed = Set(rows.map(\.id))
-        for id in ids where !listed.contains(id) && host?.isPending(id) != true && (savedHere[id] ?? .distantPast) < asked { remove(id) }
+        for id in ids where !listed.contains(id) && host?.movedHere(id, since: asked) != true && (savedHere[id] ?? .distantPast) < asked { remove(id) }
         guard everything else { return }
         let next = rows.filter { $0.item.readsInApp && !ids.contains($0.id) && !isWaiting($0.id) }
         guard !next.isEmpty else { return }
@@ -153,10 +155,11 @@ public final class Downloads {
     private func fetch(_ next: Pending, _ client: APIClient) async throws {
         // Read or removed while it waited.
         guard host?.inLater(next.id) != false else { return }
+        let asked = Date.now
         let detail = try await client.item(next.id)
         // A Hacker News link whose page has no article opens on the web.
         guard detail.item.readsInApp, detail.item.kind != "hn" || detail.item.contentMarkdown?.isEmpty == false else { return }
-        try await DownloadStore.shared.save(detail) { try await ImageFetcher.fetch($0, sparing: !next.asked) }
+        try await DownloadStore.shared.save(detail, asked: asked) { try await ImageFetcher.fetch($0, sparing: !next.asked) }
         // Signed out meanwhile.
         guard AccountStore.isConfigured else { return DownloadStore.shared.clear() }
         ids.insert(next.id)

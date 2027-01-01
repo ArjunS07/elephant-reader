@@ -6,12 +6,14 @@ struct LaterView: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @State private var rows: [ItemRow] = []
+    /// When the rows were requested. Changes made since show on top.
+    @State private var asked = Date.distantPast
     @State private var loaded = false
     @State private var downloadedOnly = false
 
-    /// Items leave the list as soon as they no longer belong in it.
+    /// Items leave and join the list as soon as they change.
     private var visible: [ItemRow] {
-        rows.filter { Shelf.List.later.contains(library.state(for: $0)) && (!downloadedOnly || library.downloads.contains($0.id)) }
+        library.changes.rows(rows, in: .later, asked: asked).filter { !downloadedOnly || library.downloads.contains($0.id) }
     }
 
     private var marksDownloads: Bool { !downloadedOnly && library.downloads.marks(visible) }
@@ -85,7 +87,8 @@ struct LaterView: View {
     private func load() async {
         guard let client = library.client else { return }
         if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") ?? downloadedRows {
-            library.remember(cached)
+            asked = ResponseCache.asked(key: "later")
+            library.remember(cached, asked: asked)
             rows = cached
             router.setQueue(.later, visible)
             loaded = true
@@ -93,9 +96,10 @@ struct LaterView: View {
         do {
             let asked = Date.now
             let next = try await client.later()
-            ResponseCache.save(next, key: "later")
-            library.remember(next)
+            ResponseCache.save(next, key: "later", asked: asked)
+            library.remember(next, asked: asked)
             rows = next
+            self.asked = asked
             router.setQueue(.later, visible)
             loaded = true
             library.downloads.sync(next, asked: asked)
@@ -111,10 +115,12 @@ struct ReadView: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @State private var rows: [ItemRow] = []
+    @State private var asked = Date.distantPast
+    @State private var fetchedGroups: [HighlightGroup] = []
+    @State private var groupsAsked = Date.distantPast
     @State private var query = ""
     @State private var scope: ReadScope = .read
     @State private var loaded = false
-    @State private var groups: [HighlightGroup] = []
     @State private var color: String?
 
     /// The server's read scopes, plus Highlights, which lists quotes rather
@@ -135,10 +141,14 @@ struct ReadView: View {
         }
     }
 
-    /// Rows leave the list as soon as they no longer belong in it: marked
-    /// unread in Read, unfavorited in Favorites, restored from Trash.
+    /// Rows leave and join the list as soon as they change: marked unread in
+    /// Read, unfavorited in Favorites, restored from Trash.
     private var visible: [ItemRow] {
-        rows.filter { list.contains(library.state(for: $0)) }
+        library.changes.rows(rows, in: list, asked: asked, whole: query.isEmpty)
+    }
+
+    private var groups: [HighlightGroup] {
+        library.changes.groups(fetchedGroups, color: color, asked: groupsAsked, whole: query.isEmpty)
     }
 
     private var isEmpty: Bool { scope == .highlights ? groups.isEmpty : visible.isEmpty }
@@ -166,7 +176,7 @@ struct ReadView: View {
                 .listRowSeparator(.hidden, edges: .top)
             }
             if scope == .highlights {
-                HighlightSections(groups: $groups)
+                HighlightSections(groups: groups)
             } else {
                 ForEach(visible) { row in
                     ItemListRow(row: row, context: list)
@@ -223,15 +233,19 @@ struct ReadView: View {
     private func load() async {
         guard let client = library.client else { return }
         do {
+            let asked = Date.now
             if scope == .highlights {
-                groups = try await client.highlights(query: query, color: color)
+                fetchedGroups = try await client.highlights(query: query, color: color)
+                library.remember(fetchedGroups.map(\.row), asked: asked)
+                groupsAsked = asked
                 router.setQueue(.read, groups.map(\.row))
                 loaded = true
                 return
             }
             let next = try await client.read(query: query, scope: scope.server)
-            library.remember(next)
+            library.remember(next, asked: asked)
             rows = next
+            self.asked = asked
             router.setQueue(.read, next)
             loaded = true
         } catch {

@@ -160,14 +160,15 @@ struct FeedView: View {
         if let day, let cached = pages[key(day)] { return cached }
         guard let client = library.client else { return nil }
         if day == nil, pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey) {
-            store(cached)
+            store(cached, asked: ResponseCache.asked(key: diskKey))
             Task { await refresh(nil) }
             return cached
         }
         do {
+            let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil { ResponseCache.save(next, key: diskKey) }
-            store(next)
+            if day == nil { ResponseCache.save(next, key: diskKey, asked: asked) }
+            store(next, asked: asked)
             error = nil
             return next
         } catch is CancellationError {
@@ -179,8 +180,10 @@ struct FeedView: View {
         }
     }
 
-    private func store(_ page: FeedPage) {
-        library.remember(page.items)
+    private func store(_ page: FeedPage, asked: Date) {
+        library.remember(page.items, asked: asked)
+        var page = page
+        page.items = library.changes.keeping(pages[key(page.day)]?.items ?? [], in: page.items, asked: asked)
         pages[key(page.day)] = page
         if visible == page.day { router.setQueue(.feed, page.items) }
     }
@@ -189,9 +192,10 @@ struct FeedView: View {
     private func refresh(_ day: String?) async {
         guard let client = library.client else { return }
         do {
+            let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey) }
-            store(next)
+            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey, asked: asked) }
+            store(next, asked: asked)
             if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
         } catch is CancellationError {
         } catch {
