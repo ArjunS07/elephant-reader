@@ -33,7 +33,7 @@ struct ChangesTests {
 
     func open() -> Changes {
         let server = server
-        return Changes(file: file, send: { try server.apply($0) })
+        return Changes(file: file, watchesNetwork: false, send: { try server.apply($0) })
     }
 
     func row(_ id: String, _ state: ItemState = ItemState()) throws -> ItemRow {

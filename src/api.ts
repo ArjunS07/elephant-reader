@@ -1,4 +1,7 @@
+import { dated } from './lib/asked.ts'
+import type { ChangeResult, OutgoingChange } from './lib/changes.ts'
 import type { ListRequest } from './lib/loaded.ts'
+import { API_CACHE } from './lib/offline.ts'
 import type { FeedResponse, Folder, FolderPreview, FolderRule, Highlight, HighlightColor, HighlightGroup, Item, RowModel, Source, UserItemState, UserPreferences } from './types.ts'
 
 export class ApiError extends Error {
@@ -26,7 +29,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const form = typeof FormData !== 'undefined' && init?.body instanceof FormData
   if (init?.body && !form && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
+  const now = Date.now()
+  const response = await fetch(path, { ...init, headers, credentials: 'same-origin' }).catch((reason: unknown) => {
+    // The browser's own wording for no connection is "Failed to fetch".
+    throw reason instanceof TypeError ? new ApiError(0, 'Offline') : reason
+  })
   if (response.status === 401 && !path.startsWith('/v1/session')) {
     window.dispatchEvent(new Event(UNAUTHORIZED))
   }
@@ -34,7 +41,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const text = await response.text()
   const body = text ? (JSON.parse(text) as { error?: string }) : {}
   if (!response.ok) throw new ApiError(response.status, body.error || response.statusText)
-  return body as T
+  return datedBody(body as T, response, now)
+}
+
+// public/sw.js stamps the copies it keeps with when they were asked for.
+function datedBody<T>(body: T, response: Response, now: number): T {
+  const asked = Number(response.headers.get('X-Elephant-Asked')) || now
+  for (const value of [body, ...Object.values(body as object)]) if (value && typeof value === 'object') dated(value, asked)
+  return body
 }
 
 export function getSession(): Promise<SessionStatus> {
@@ -107,10 +121,9 @@ function listRequest<B, V>(path: string, pick: (body: B) => V): ListRequest<V> {
     fetch: () => request<B>(path).then(pick),
     async saved() {
       if (!('caches' in window)) return undefined
-      const response = await caches.match(path, { cacheName: 'elephant-api-v1' })
+      const response = await caches.match(path, { cacheName: API_CACHE })
       if (!response) return undefined
-      const asked = Date.parse(response.headers.get('Date') ?? '') || 0
-      return { value: pick(await response.json() as B), asked }
+      return pick(datedBody(await response.json() as B, response, 0))
     },
   }
 }
@@ -160,22 +173,16 @@ export function item(id: string): Promise<ItemDetail> {
   return request(`/v1/items/${id}`)
 }
 
-export type StatePatch = Partial<Pick<UserItemState, 'inLater' | 'readAt' | 'readProgress'>> & { favorite?: boolean; trash?: boolean }
-
-export function patchState(id: string, patch: StatePatch): Promise<UserItemState> {
-  return request(`/v1/items/${id}/state`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function createHighlight(itemId: string, highlight: Omit<Highlight, 'createdAt' | 'updatedAt'>): Promise<Highlight> {
-  return request(`/v1/items/${itemId}/highlights`, { method: 'POST', body: JSON.stringify(highlight) })
-}
-
-export function patchHighlight(id: string, patch: Partial<Pick<Highlight, 'note' | 'color'>>): Promise<Highlight> {
-  return request(`/v1/highlights/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-}
-
-export function deleteHighlight(id: string): Promise<void> {
-  return request(`/v1/highlights/${id}`, { method: 'DELETE' })
+// Sends what was done here, oldest first. Each change gets its own result.
+// keepalive lets a small batch finish after the page closes.
+export function sendChanges(changes: OutgoingChange[]): Promise<ChangeResult[]> {
+  const body = JSON.stringify({ changes })
+  return request<{ results: ChangeResult[] }>('/v1/changes', {
+    method: 'POST',
+    body,
+    keepalive: body.length < 20_000,
+    signal: AbortSignal.timeout(30_000),
+  }).then((answer) => answer.results)
 }
 
 export function sources(): Promise<Source[]> {
@@ -234,10 +241,6 @@ export function importSources(file: File): Promise<{ added: number; skipped: num
 
 export function preferences(): Promise<UserPreferences> {
   return request('/v1/preferences')
-}
-
-export function patchPreferences(patch: Partial<UserPreferences>): Promise<UserPreferences> {
-  return request('/v1/preferences', { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
 // Feed tuning: one-on-one picks between two unread items teach the Mixed

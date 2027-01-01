@@ -13,20 +13,17 @@ import ItemList from '../components/ItemList.vue'
 import ListStatus from '../components/ListStatus.vue'
 import { useLoaded } from '../lib/loaded.ts'
 import { warmOffline } from '../lib/offline.ts'
-import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { RowModel } from '../types.ts'
 
-const { listCache, stateFor, rememberStates } = useLibrary()
+const { listCache, rowsIn, remember } = useLibrary()
 const { value: loaded, error, status, load } = useLoaded<RowModel[]>({
   key: () => 'later',
   request: laterRequest,
   cache: listCache,
-  onAnswer: (next) => rememberStates(next.map((row) => [row.item.id, row.state])),
+  take: remember,
 })
-const rows = computed(() => (loaded.value ?? [])
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList('later', row.state)))
+const rows = computed(() => loaded.value ? rowsIn('later', loaded.value) : [])
 
 onMounted(async () => {
   const next = await load()

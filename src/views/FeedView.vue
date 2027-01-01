@@ -38,7 +38,7 @@
     </div>
     <ItemList v-if="value" :rows="rows" list="feed" :one-source="!!sourceId" />
     <ListStatus :status="status(!rows.length)" :error="error" @retry="load" />
-    <p v-if="refreshError || (error && rows.length)" class="status-line error">{{ refreshError || error }}</p>
+    <p v-if="refreshError" class="status-line error">{{ refreshError }}</p>
   </main>
 </template>
 
@@ -49,15 +49,15 @@ import { feed, feedRequest, markSeen, syncAllAndWait, type FeedOrder } from '../
 import DayNav from '../components/DayNav.vue'
 import ItemList from '../components/ItemList.vue'
 import ListStatus from '../components/ListStatus.vue'
+import { askedAt } from '../lib/asked.ts'
 import { useLoaded } from '../lib/loaded.ts'
 import { isDayKey, relativeTime } from '../lib/format.ts'
-import { inList } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { FeedResponse } from '../types.ts'
 
 const route = useRoute()
 const router = useRouter()
-const { sources, folders, lastFolder, feedCache, stateFor, rememberStates, reloadSources } = useLibrary()
+const { sources, folders, lastFolder, feedCache, rowsIn, rememberFeed, reloadSources } = useLibrary()
 // Mixed spreads topics and sources through the day; Newest is plain time
 // order. The choice is per browser.
 const ORDER_KEY = 'elephant.feedOrder'
@@ -86,13 +86,11 @@ const { held, value, error, status, load: loadPage } = useLoaded<FeedResponse>({
   key: () => cacheKey.value,
   request: () => feedRequest({ day: day.value || undefined, folder: folderId.value, sourceId: sourceId.value || undefined, order: order.value }),
   cache: feedCache,
-  onAnswer: (next) => rememberStates(next.items.map((row) => [row.item.id, row.state])),
+  take: (next, key) => rememberFeed(key, next),
 })
 // The day bar keeps the last page's days until the next one comes.
 const data = computed(() => held.value?.value ?? null)
-const rows = computed(() => (value.value?.items ?? [])
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList('feed', row.state)))
+const rows = computed(() => rowsIn('feed', value.value?.items ?? []))
 const refreshing = ref(false)
 const refreshError = ref('')
 const clock = ref(Date.now())
@@ -110,7 +108,8 @@ async function load() {
   const next = await loadPage()
   if (!next) return
   lastFolder.value = folder
-  feedCache.set(feedKey(next.day, folder, source), { value: next, asked: held.value?.asked ?? Date.now() })
+  const dated = feedKey(next.day, folder, source)
+  feedCache.set(dated, { value: rememberFeed(dated, next), saved: held.value?.saved })
   if (!source) {
     pinShown(folder, next)
     prefetchFolders()
@@ -151,9 +150,8 @@ function prefetchFolders() {
       try {
         const asked = Date.now()
         const next = await feed({ folder: entry.id, order: order.value })
-        const answer = { value: next, asked }
-        feedCache.set(key, answer)
-        feedCache.set(feedKey(next.day, entry.id, ''), answer)
+        const saved = askedAt(next) < asked
+        for (const name of [key, feedKey(next.day, entry.id, '')]) feedCache.set(name, { value: rememberFeed(name, next), saved })
       } catch {
         // A miss only means that folder loads when opened.
       }
@@ -178,6 +176,7 @@ async function refresh() {
     await syncAllAndWait()
     await reloadSources()
     await load()
+    if (rows.value.length) refreshError.value = error.value
   } catch (reason) {
     refreshError.value = reason instanceof Error ? reason.message : 'Could not refresh'
   } finally {

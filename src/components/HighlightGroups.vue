@@ -1,6 +1,6 @@
 <template>
-  <div v-if="visible.length" class="hl-groups">
-    <section v-for="group in visible" :key="group.item.id" class="hl-group">
+  <div v-if="groups.length" class="hl-groups">
+    <section v-for="group in groups" :key="group.item.id" class="hl-group">
       <header class="hl-head">
         <RouterLink v-if="group.item.openMode === 'reader'" :to="{ name: 'item', params: { id: group.item.id }, query: { from: 'highlights' } }" class="item-title">{{ group.item.title }}</RouterLink>
         <a v-else :href="group.item.actionUrl" target="_blank" rel="noopener noreferrer" class="item-title">{{ group.item.title }}</a>
@@ -32,7 +32,7 @@
             rows="2"
             aria-label="Note"
             :value="entry.note"
-            @input="library.updateHighlight(entry.id, { note: ($event.target as HTMLTextAreaElement).value })"
+            @input="library.updateHighlight(entry, { note: ($event.target as HTMLTextAreaElement).value })"
             @keydown.escape="editingId = ''"
             @blur="editingId = ''"
           />
@@ -76,13 +76,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { item as fetchItem } from '../api.ts'
 import { useLibrary } from '../lib/store.ts'
 import type { Highlight, HighlightColor, HighlightGroup } from '../types.ts'
 
-const props = defineProps<{ groups: HighlightGroup[]; color: HighlightColor | null }>()
+defineProps<{ groups: HighlightGroup[] }>()
 
 const COLORS: HighlightColor[] = ['amber', 'coral', 'sage', 'lavender', 'plum']
 const library = useLibrary()
@@ -92,20 +91,6 @@ const editingId = ref('')
 const noteInput = ref<HTMLTextAreaElement[]>([])
 const removed = ref<Highlight | null>(null)
 let removedTimer = 0
-
-// The store holds each article's live highlights (shared with the reader),
-// so edits here and there agree. Groups keep the server's order and drop
-// quotes that were removed or no longer match the color.
-const visible = computed(() => props.groups
-  .map((group) => {
-    const live = library.highlights[group.item.id]
-    const byId = new Map((live ?? group.highlights).map((entry) => [entry.id, entry]))
-    const highlights = group.highlights
-      .map((entry) => byId.get(entry.id))
-      .filter((entry): entry is Highlight => entry != null && (!props.color || entry.color === props.color))
-    return { ...group, highlights }
-  })
-  .filter((group) => group.highlights.length > 0))
 
 function quoteLink(group: HighlightGroup, entry: Highlight) {
   if (group.item.openMode === 'reader') return { to: { name: 'item', params: { id: group.item.id }, query: { from: 'read', h: entry.id } } }
@@ -117,27 +102,12 @@ function shortDate(value: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-// Edits go through the store, which needs the article's whole list. A
-// filtered group holds only some of it, so fetch the rest first.
-async function ensure(itemId: string) {
-  if (library.highlights[itemId]) return
-  const group = props.groups.find((entry) => entry.item.id === itemId)
-  if (group && group.highlights.length === group.highlightCount) {
-    library.hydrateHighlights(itemId, group.highlights)
-    return
-  }
-  const detail = await fetchItem(itemId)
-  library.hydrateHighlights(itemId, detail.highlights)
-}
-
-async function recolor(entry: Highlight, color: HighlightColor) {
+function recolor(entry: Highlight, color: HighlightColor) {
   paletteId.value = ''
-  await ensure(entry.itemId)
-  library.updateHighlight(entry.id, { color })
+  library.updateHighlight(entry, { color })
 }
 
 async function editNote(entry: Highlight) {
-  await ensure(entry.itemId)
   editingId.value = entry.id
   await nextTick()
   noteInput.value[0]?.focus()
@@ -155,25 +125,18 @@ function copy(group: HighlightGroup, entry: Highlight) {
   openId.value = ''
 }
 
-async function remove(entry: Highlight) {
-  await ensure(entry.itemId)
-  library.deleteHighlight(entry.id)
+function remove(entry: Highlight) {
+  library.deleteHighlight(entry)
   openId.value = ''
   removed.value = entry
   window.clearTimeout(removedTimer)
   removedTimer = window.setTimeout(() => { removed.value = null }, 6000)
 }
 
-// Puts it back as a new highlight with the same passage, note and color.
 function undoRemove() {
-  const entry = removed.value
-  if (!entry) return
+  if (removed.value) library.restoreHighlight(removed.value)
   removed.value = null
-  const added = library.addHighlight({ itemId: entry.itemId, quote: entry.quote, prefix: entry.prefix, suffix: entry.suffix, note: entry.note, color: entry.color })
-  emit('restored', entry.id, added)
 }
-
-const emit = defineEmits<{ restored: [oldId: string, highlight: Highlight] }>()
 
 onBeforeUnmount(() => window.clearTimeout(removedTimer))
 </script>

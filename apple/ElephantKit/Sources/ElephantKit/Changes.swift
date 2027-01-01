@@ -45,7 +45,8 @@ public final class Changes {
 
     public nonisolated static let defaultFile = URL.applicationSupportDirectory.appending(path: "changes.json")
 
-    public init(file: URL = Changes.defaultFile, send: @escaping Send = { changes in
+    /// watchesNetwork is off in tests, which say when the network is back.
+    public init(file: URL = Changes.defaultFile, watchesNetwork: Bool = true, send: @escaping Send = { changes in
         guard let client = APIClient.current else { throw APIError.unauthorized }
         return try await client.send(changes)
     }) {
@@ -59,6 +60,7 @@ public final class Changes {
         }
         moved = log.moved
         #if canImport(Network)
+        guard watchesNetwork else { return }
         // Back online: send what waited.
         network.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }

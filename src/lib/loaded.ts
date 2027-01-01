@@ -2,21 +2,21 @@
 // empty once the server has said so about that very list. The web's copy of
 // ElephantKit's Loaded.swift.
 import { computed, shallowRef, type ShallowRef } from 'vue'
+import { askedAt } from './asked.ts'
 
 export type ListStatus = 'rows' | 'loading' | 'failed' | 'empty'
 
 export interface Answer<V> {
   value: V
-  // When it was requested, in milliseconds.
-  asked: number
-  // A copy from disk, which shows but proves nothing.
+  // A copy the browser kept, which shows but proves nothing.
   saved?: boolean
 }
 
 export interface ListRequest<V> {
+  // Offline, the service worker answers this with its copy.
   fetch(): Promise<V>
   // The last answer to the same request, from the service worker's cache.
-  saved(): Promise<Answer<V> | undefined>
+  saved(): Promise<V | undefined>
 }
 
 interface Options<V> {
@@ -28,17 +28,16 @@ interface Options<V> {
   // Whether another list's answer may show until this one's comes, such as
   // a search's last results while you type.
   standIn?: (held: string, key: string) => boolean
-  // Called with each answer, before it shows.
-  onAnswer?: (value: V, asked: number) => void
+  // Takes in each answer, and returns what to keep of it.
+  take: (value: V, key: string) => V
 }
 
-export function useLoaded<V>(options: Options<V>) {
+export function useLoaded<V extends object>(options: Options<V>) {
   const held: ShallowRef<(Answer<V> & { key: string }) | null> = shallowRef(null)
   const failure = shallowRef<{ key: string; message: string } | null>(null)
   let latest = 0
 
   function show(key: string, answer: Answer<V>) {
-    options.onAnswer?.(answer.value, answer.asked)
     held.value = { ...answer, key }
   }
 
@@ -76,27 +75,25 @@ export function useLoaded<V>(options: Options<V>) {
       if (cached) show(key, cached)
       else void request.saved().then((copy) => {
         // Only while nothing newer is here.
-        if (copy && id === latest && held.value?.key !== key) show(key, { ...copy, saved: true })
+        if (copy && id === latest && held.value?.key !== key) show(key, { value: options.take(copy, key), saved: true })
       }).catch(() => undefined)
     }
     const asked = Date.now()
     try {
-      const next = await request.fetch()
-      options.cache.set(key, { value: next, asked })
+      const body = await request.fetch()
+      // Older than the question: nobody reached the server.
+      const saved = askedAt(body) < asked
+      const answer = { value: options.take(body, key), saved }
+      options.cache.set(key, answer)
       if (id !== latest) return null
-      failure.value = null
-      show(key, { value: next, asked })
-      return next
+      failure.value = saved ? { key, message: 'Offline' } : null
+      show(key, answer)
+      return answer.value
     } catch (reason) {
       if (id === latest) failure.value = { key, message: reason instanceof Error ? reason.message : String(reason) }
       return null
     }
   }
 
-  // Changes the value in place: an edit made here, not an answer.
-  function edit(change: (value: V) => V) {
-    if (held.value) held.value = { ...held.value, value: change(held.value.value) }
-  }
-
-  return { held, value, error, status, load, edit }
+  return { held, value, error, status, load }
 }

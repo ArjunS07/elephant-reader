@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
+import { dated } from './asked.ts'
 import { useLoaded, type Answer, type ListRequest } from './loaded.ts'
 
 function pending() {
@@ -10,16 +11,17 @@ function pending() {
   return { promise, resolve, reject }
 }
 
-function setup(saved?: number[]) {
+function setup(saved?: number[], asked?: number) {
   const key = ref('read')
   const calls: ReturnType<typeof pending>[] = []
   const list = useLoaded<number[]>({
     key: () => key.value,
     cache: new Map<string, Answer<number[]>>(),
     standIn: (held, next) => held.split(':')[0] === next.split(':')[0],
+    take: (value) => value,
     request: (): ListRequest<number[]> => ({
-      fetch: () => { const call = pending(); calls.push(call); return call.promise },
-      saved: async () => saved && { value: saved, asked: 0 },
+      fetch: () => { const call = pending(); calls.push(call); return call.promise.then((value) => dated(value, asked ?? Date.now())) },
+      saved: async () => saved && dated(saved, 0),
     }),
   })
   const status = () => list.status(!list.value.value?.length)
@@ -82,4 +84,13 @@ test('an old answer never replaces a newer list, and stands in only for its kind
   key.value = 'read'
   void list.load()
   assert.deepEqual(list.value.value, [1])
+})
+
+test('offline, an empty copy is not an empty list', async () => {
+  const { calls, list, status } = setup(undefined, 1)
+  const load = list.load()
+  calls[0]!.resolve([])
+  await load
+  assert.equal(status(), 'failed')
+  assert.equal(list.error.value, 'Offline')
 })

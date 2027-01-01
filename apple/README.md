@@ -145,8 +145,11 @@ shared `ElephantKit` package.
   until they leave it (Settings > Downloads), Later's toolbar arrow shows only
   what's downloaded, and with the setting off *Download* is in the Item menu
   and a row's right-click menu. Both apps share `Downloads` in `ElephantKit`.
+- **Offline**, everything you do is saved on the device and sent when the
+  connection returns: finishing an article, your place in it, favorites,
+  highlights. Both apps share `Changes` in `ElephantKit`.
 - **Undo**: ⌘Z undoes Read, Later, Favorite, Trash, Mark All Read and removing
-  a highlight.
+  a highlight, even after the list has refreshed.
 - **Saving links**: File > Save Link (⇧⌘L), or Services > Save Link to
   elephant Later from any app. Pages go through the Chrome extension's
   extractor, like the iOS share sheet.

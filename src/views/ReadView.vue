@@ -29,8 +29,6 @@
     <HighlightGroups
       v-if="scope === 'highlights'"
       :groups="groups"
-      :color="color"
-      @restored="onRestored"
     />
     <ItemList v-else :rows="rows" :list="list" />
     <ListStatus :status="current.status(isEmpty)" :error="current.error.value" :symbol="query.trim() ? 'search' : list" @retry="load" />
@@ -45,9 +43,9 @@ import HighlightGroups from '../components/HighlightGroups.vue'
 import ItemList from '../components/ItemList.vue'
 import ListStatus from '../components/ListStatus.vue'
 import { useLoaded } from '../lib/loaded.ts'
-import { inList, type ListId } from '../lib/shelf.ts'
+import type { ListId } from '../lib/shelf.ts'
 import { useLibrary } from '../lib/store.ts'
-import type { Highlight, HighlightColor, HighlightGroup, RowModel } from '../types.ts'
+import type { HighlightColor, HighlightGroup, RowModel } from '../types.ts'
 
 type Scope = SearchScope | 'highlights'
 const COLORS: HighlightColor[] = ['amber', 'coral', 'sage', 'lavender', 'plum']
@@ -55,7 +53,7 @@ const SCOPES: Scope[] = ['all', 'favorites', 'trash', 'highlights']
 
 const route = useRoute()
 const router = useRouter()
-const { listCache, highlightCache, highlights: liveHighlights, stateFor, rememberStates } = useLibrary()
+const { listCache, highlightCache, rowsIn, highlightGroups, remember } = useLibrary()
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const scope = ref<Scope>(SCOPES.find((value) => value === route.query.scope) ?? 'read')
 const color = ref<HighlightColor | null>(COLORS.find((value) => value === route.query.color) ?? null)
@@ -66,7 +64,7 @@ const items = useLoaded<RowModel[]>({
   cache: listCache,
   // Until a search answers, the last one's results stay.
   standIn: (held, key) => scopeQuery(held) === scopeQuery(key),
-  onAnswer: (next) => rememberStates(next.map((row) => [row.item.id, row.state])),
+  take: remember,
 })
 const quotes = useLoaded<HighlightGroup[]>({
   key: () => `${color.value ?? ''}:${query.value}`,
@@ -75,9 +73,9 @@ const quotes = useLoaded<HighlightGroup[]>({
   cache: highlightCache,
   // Until a color answers, the quotes here in that color.
   standIn: () => true,
-  onAnswer: (next) => rememberStates(next.map((group) => [group.item.id, group.state])),
+  take: remember,
 })
-const groups = computed(() => quotes.value.value ?? [])
+const groups = computed(() => quotes.value.value ? highlightGroups(quotes.value.value, color.value, !query.value.trim()) : [])
 const current = computed(() => scope.value === 'highlights' ? quotes : items)
 const load = () => current.value.load()
 let timer = 0
@@ -86,27 +84,10 @@ const list = computed<ListId>(() => {
   if (scope.value === 'all') return query.value.trim() ? 'search' : 'read'
   return scope.value
 })
-// Rows leave the list once they no longer belong to it.
-const rows = computed(() => (items.value.value ?? [])
-  .map((row) => ({ ...row, state: stateFor(row.item.id, row.state) }))
-  .filter((row) => inList(list.value, row.state)))
+// Rows leave and join the list as they change.
+const rows = computed(() => items.value.value ? rowsIn(list.value, items.value.value, !query.value.trim()) : [])
 
-// Quotes as shown: one removed here is gone, and the color filter applies.
-const isEmpty = computed(() => scope.value !== 'highlights'
-  ? !rows.value.length
-  : !groups.value.some((group) => {
-      const live = liveHighlights[group.item.id]
-      const ids = live && new Set(live.map((entry) => entry.id))
-      return group.highlights.some((entry) => (!ids || ids.has(entry.id)) && (!color.value || entry.color === color.value))
-    }))
-
-// Undo put a removed highlight back under a new id.
-function onRestored(oldId: string, highlight: Highlight) {
-  quotes.edit((held) => held.map((group) => ({
-    ...group,
-    highlights: group.highlights.map((entry) => entry.id === oldId ? highlight : entry),
-  })))
-}
+const isEmpty = computed(() => scope.value === 'highlights' ? !groups.value.length : !rows.value.length)
 
 // "Search everything" only makes sense with a query.
 watch(query, (value) => { if (!value.trim() && scope.value === 'all') scope.value = 'read' })
