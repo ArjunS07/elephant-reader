@@ -355,6 +355,8 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 	if strings.TrimSpace(input.ID) == "" {
 		input.ID = model.NewID("item_")
 	}
+	excerpt := Excerpt(plain, input.ContentMarkdown, meta, input.Excerpt, input.Title)
+	input.Title = readableTitle(input.Title, excerpt, plain)
 	return db.PreparedItem{
 		Write: db.ItemWrite{
 			ID:              strings.TrimSpace(input.ID),
@@ -370,7 +372,7 @@ func (s *Service) prepare(input model.IngestItem) (db.PreparedItem, error) {
 			ActionURL:       input.ActionURL,
 			ContentMarkdown: input.ContentMarkdown,
 			PlainText:       plain,
-			Excerpt:         Excerpt(plain, input.ContentMarkdown, meta, input.Excerpt, input.Title),
+			Excerpt:         excerpt,
 			Metadata:        meta,
 		},
 		Initial: input.InitialState,

@@ -1,9 +1,6 @@
 package db
 
-import (
-	"time"
-	"unicode"
-)
+import "time"
 
 // AddPick stores a one-on-one pick and returns how many there are.
 func (s *Store) AddPick(winner, loser string, ms int) (int, error) {
@@ -65,10 +62,9 @@ type PickCandidate struct {
 
 // PickCandidates returns items published since the given time that you
 // haven't acted on or seen in a pick, so each pick asks something new.
-// Items whose title says nothing, such as ".", are left out.
 func (s *Store) PickCandidates(since time.Time) ([]PickCandidate, error) {
 	rows, err := s.SQL.Query(`
-SELECT i.id, i.source_id, i.title FROM items i
+SELECT i.id, i.source_id FROM items i
 JOIN sources src ON src.id = i.source_id AND src.enabled = 1
 LEFT JOIN user_item_state st ON st.item_id = i.id
 WHERE i.published_at >= ?
@@ -81,27 +77,10 @@ WHERE i.published_at >= ?
 	var out []PickCandidate
 	for rows.Next() {
 		var c PickCandidate
-		var title string
-		if err := rows.Scan(&c.ID, &c.SourceID, &title); err != nil {
+		if err := rows.Scan(&c.ID, &c.SourceID); err != nil {
 			return nil, err
 		}
-		if pickable(title) {
-			out = append(out, c)
-		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
-}
-
-// pickable reports whether a title has enough to judge: at least three
-// letters or digits.
-func pickable(title string) bool {
-	n := 0
-	for _, r := range title {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			if n++; n >= 3 {
-				return true
-			}
-		}
-	}
-	return false
 }
