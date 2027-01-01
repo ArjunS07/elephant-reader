@@ -108,16 +108,17 @@ private struct KeepsPlace<Places: PlaceKeeper>: ViewModifier {
         // Nothing is recorded until the list is back in place, or its top
         // would overwrite where it was.
         tracker.record = nil
+        tracker.pending = nil
         tracker.anchor = { [weak places] in places?.anchor(for: list) }
         if let target {
             if !tracker.isAligned(target) {
                 proxy.scrollTo(target.id, anchor: .top)
                 // Rows get their real heights as they appear, which moves
                 // the ones below them, so settle over a few frames.
-                for _ in 0..<15 {
-                    if tracker.align(target) { break }
-                    try? await Task.sleep(for: .milliseconds(16))
-                    if Task.isCancelled { return }
+                if await !tracker.settle(target), !Task.isCancelled {
+                    // Covered by an article reopened at launch, the list has
+                    // no rows to measure until it's back on screen.
+                    tracker.pending = target
                 }
             }
         } else if settled != nil, settled?.list != list {
@@ -226,6 +227,8 @@ private final class ScrollTracker {
     /// moves it.
     var anchor: (() -> ScrollAnchor?)?
     private var lastInset: CGFloat = 0
+    /// A place still to be put back, once there are rows to measure.
+    var pending: ScrollAnchor.Row?
 
     #if canImport(UIKit)
     /// Someone is scrolling.
@@ -237,6 +240,15 @@ private final class ScrollTracker {
 
     func attach(_ mark: MarkView) {
         marks.add(mark)
+        if let row = pending {
+            pending = nil
+            let record = record
+            self.record = nil
+            Task {
+                _ = await settle(row)
+                if self.record == nil { self.record = record }
+            }
+        }
         guard let found = mark.scrollView, found !== scroll else { return }
         scroll = found
         lastInset = inset
@@ -301,6 +313,16 @@ private final class ScrollTracker {
         let before = top
         if abs(distance) >= 1 { move(to: before + distance) }
         return abs(top - before) < 1
+    }
+
+    /// Aligns a row over a few frames. False if it never could.
+    func settle(_ row: ScrollAnchor.Row) async -> Bool {
+        for _ in 0..<15 {
+            if align(row) { return true }
+            try? await Task.sleep(for: .milliseconds(16))
+            if Task.isCancelled { return false }
+        }
+        return false
     }
 
     /// Brings a whole row into view if it has been built.
