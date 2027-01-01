@@ -1,5 +1,6 @@
 import AppKit
 import ElephantKit
+import ElephantUI
 import SwiftUI
 
 /// An item in the reader: the article, its toolbar, and the highlights
@@ -84,12 +85,13 @@ struct ReaderView: View {
         } else if let detail = model.detail {
             LinkCard(row: detail.row)
         } else if let error = model.error {
-            RetryView(message: error) { Task { await model.load() } }
+            ListStatusView(.failed(error), symbol: "") { Task { await model.load() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let row {
             // The list already has the title; show it while the text loads.
             LinkCard(row: row, loading: true)
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            LoadingView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -214,7 +216,7 @@ private struct LinkCard: View {
                         .textSelection(.enabled)
                 }
                 if loading {
-                    ProgressView().controlSize(.small).padding(.top, 8)
+                    LoadingView().controlSize(.small).padding(.top, 8)
                 } else {
                     HStack(spacing: 10) {
                         if row.item.isPodcast, let overcast = row.overcastURL {

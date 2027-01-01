@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"elephant/internal/content"
@@ -34,8 +33,6 @@ const (
 	defaultSyncEvery  = 30 * time.Minute
 	minSyncEvery      = 5 * time.Minute
 	freshnessCheck    = 15 * time.Minute
-	// WakeDelay lets the requests that woke the server go before a sync.
-	WakeDelay = 10 * time.Second
 )
 
 // errYouTubeShort tells callers to drop the item. Shorts are not stored.
@@ -82,9 +79,6 @@ type Service struct {
 	// sources. It fills item embeddings so a sync tracked by the status
 	// endpoint stays running until they are stored.
 	AfterSync func(ctx context.Context)
-
-	// When freshness was last checked, in Unix seconds.
-	checked atomic.Int64
 
 	hosts *hostGate
 	mu    sync.Mutex
@@ -189,22 +183,17 @@ func (s *Service) background() {
 // CatchUp starts a background sync when background sync is enabled and the
 // newest successful fetch is missing or older than SyncInterval.
 func (s *Service) CatchUp() {
-	s.checked.Store(time.Now().Unix())
 	s.syncIfStale(true)
 }
 
-// Awake notes that the server is in use, and runs CatchUp's check if none ran
-// in the last 15 minutes. Every request calls it. A timer would not do: the
-// host suspends the machine when nobody uses it, and a timer's clock stops
-// with it, while the first request after waking sees the real time. The sync
-// itself waits a little, so it doesn't compete with the lists being opened.
-func (s *Service) Awake() {
-	now := time.Now().Unix()
-	last := s.checked.Load()
-	if now-last < int64(freshnessCheck/time.Second) || !s.checked.CompareAndSwap(last, now) {
-		return
+// KeepFresh runs CatchUp's check every 15 minutes for as long as the server
+// runs, so feeds stay current while the machine is awake.
+func (s *Service) KeepFresh() {
+	ticker := time.NewTicker(freshnessCheck)
+	defer ticker.Stop()
+	for range ticker.C {
+		s.syncIfStale(false)
 	}
-	time.AfterFunc(WakeDelay, func() { s.syncIfStale(false) })
 }
 
 func (s *Service) syncIfStale(logSkips bool) {

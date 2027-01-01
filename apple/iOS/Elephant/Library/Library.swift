@@ -15,9 +15,12 @@ final class Library {
     /// As last seen here, so the app opens in them without a connection.
     var preferences = AccountStore.defaults.data(forKey: "preferences")
         .flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? .standard
-    var sources: [Source] = []
-    /// Inbox first, then the user's folders in their order.
-    var folders: [Folder] = []
+    let catalog = Catalog()
+    var sources: [Source] {
+        get { catalog.sources }
+        set { catalog.sources = newValue }
+    }
+    var folders: [Folder] { catalog.folders }
     var lastError: String?
     /// The item trashed last, for the Undo bar.
     var lastTrashed: TrashedNotice?
@@ -68,6 +71,7 @@ final class Library {
         ResponseCache.clear()
         downloads.clear()
         changes.clear()
+        catalog.clear()
         lastTrashed = nil
         signedIn = false
     }
@@ -76,10 +80,8 @@ final class Library {
         guard let client else { return }
         let asked = Date.now
         if let prefs = try? await client.preferences() { apply(changes.preferences(prefs, asked: asked)) }
-        async let sourceList = try? client.sources()
-        async let folderList = try? client.folders()
-        if let list = await sourceList { sources = list }
-        if let list = await folderList { folders = list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) } }
+        // Sources says so itself if this fails.
+        try? await catalog.refresh(client)
     }
 
     func setPreference(_ key: String, _ value: JSONValue) {
@@ -133,10 +135,11 @@ final class Library {
         if let action = Shelf.toggle(state(id: id, fallback: fallback), .favorite, .unfavorite) { perform(id, action, from: fallback) }
     }
 
-    func report(_ error: Error) {
+    /// inPlace: the list on screen says it itself, where its rows would be.
+    func report(_ error: Error, inPlace: Bool = false) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }
-        lastError = error.localizedDescription
+        if !inPlace { lastError = error.localizedDescription }
     }
 }
 

@@ -16,7 +16,7 @@ kill_timeout = "15s"
   STATIC_DIR = "/app/dist"
   DATABASE_PATH = "/data/elephant.db"
   ELEPHANT_TIMEZONE = "America/Los_Angeles"
-  GOMEMLIMIT = "400MiB"
+  GOMEMLIMIT = "180MiB"
 
 [mounts]
   source = "elephant_data"
@@ -26,9 +26,7 @@ kill_timeout = "15s"
 [http_service]
   internal_port = 8080
   force_https = true
-  # Suspended, the machine wakes in a few hundred milliseconds with the app
-  # already running; stopped, it boots for seconds while a list waits.
-  auto_stop_machines = "suspend"
+  auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
 
@@ -41,5 +39,5 @@ kill_timeout = "15s"
 
 [[vm]]
   size = "shared-cpu-1x"
-  # Fly only suspends machines without swap, so the room swap gave is memory.
-  memory = "512mb"
+  memory = "256mb"
+  swap_size_mb = 256

@@ -20,8 +20,9 @@ final class Library {
            let saved = try? JSONDecoder().decode(Preferences.self, from: data) { prefs = saved }
         return prefs
     }()
-    var sources: [Source] = []
-    var folders: [Folder] = []
+    let catalog = Catalog()
+    var sources: [Source] { catalog.sources }
+    var folders: [Folder] { catalog.folders }
     var signedIn = AccountStore.isConfigured
     var lastError: String?
     let downloads = Downloads()
@@ -69,8 +70,7 @@ final class Library {
         ResponseCache.clear()
         downloads.clear()
         changes.clear()
-        sources = []
-        folders = []
+        catalog.clear()
         signedIn = false
     }
 
@@ -79,16 +79,15 @@ final class Library {
         guard let client else { return }
         let asked = Date.now
         async let prefs = try? client.preferences()
-        async let sourceList = try? client.sources()
-        async let folderList = try? client.folders()
+        // Sources says so itself if this fails.
+        async let list: Void? = try? catalog.refresh(client)
         if let prefs = await prefs { apply(changes.preferences(prefs, asked: asked)) }
-        if let list = await sourceList { sources = list }
-        if let list = await folderList { folders = list.sorted { ($0.isInbox ? -1 : $0.position) < ($1.isInbox ? -1 : $1.position) } }
+        _ = await list
     }
 
     func reloadSources() async {
         guard let client else { return }
-        do { sources = try await client.sources() } catch { report(error) }
+        do { try await catalog.refreshSources(client) } catch { report(error, inPlace: sources.isEmpty) }
     }
 
     func setNeedsRefresh() { refreshGeneration += 1 }
@@ -243,10 +242,11 @@ final class Library {
 
     // MARK: Errors
 
-    func report(_ error: Error) {
+    /// inPlace: the list on screen says it itself, where its rows would be.
+    func report(_ error: Error, inPlace: Bool = false) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }
-        lastError = error.localizedDescription
+        if !inPlace { lastError = error.localizedDescription }
     }
 }
 

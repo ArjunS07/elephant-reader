@@ -102,19 +102,55 @@ final class Navigator {
     /// Selected rows. One selected row shows in the reader; several allow
     /// batch actions from the menu.
     var selection: Set<String> = []
-    /// The rows as fetched, when they were requested, and for what list.
-    /// Changes made here since show on top (visibleRows).
-    private(set) var rows: [ItemRow] = []
-    private var asked = Date.distantPast
-    /// What the rows were asked for, searches included.
-    private var rowsKey: String?
+    /// The list as fetched. Changes made here since show on top
+    /// (visibleRows, highlightGroups).
+    private var loaded = Loaded<Request, [ItemRow]>()
+    /// What the list on screen asks the server for.
+    private struct Request: Hashable {
+        var sidebar: SidebarItem
+        var day: String?
+        var order = APIClient.FeedOrder.mixed
+        var scope = APIClient.ReadScope.read
+        var color: String?
+        var search = ""
+        /// Names the list on disk and for its scroll position. Searches have
+        /// none.
+        var key: String? {
+            guard search.isEmpty else { return nil }
+            switch sidebar {
+            case .feed(let folder): return "feed-\(folder)-\(day ?? "latest")-\(order.rawValue)"
+            case .later: return "later"
+            case .read, .favorites, .trash: return "read-\(sidebar.readScope?.rawValue ?? "read")"
+            case .highlights: return "highlights" + (color.map { "-\($0)" } ?? "")
+            case .sources: return nil
+            }
+        }
+    }
+    private var request: Request {
+        switch sidebar {
+        case .feed: return Request(sidebar: sidebar, day: day, order: order)
+        case .read: return Request(sidebar: sidebar, scope: readScope, search: search)
+        case .favorites, .trash: return Request(sidebar: sidebar, search: search)
+        case .highlights: return Request(sidebar: sidebar, color: highlightColor, search: search)
+        case .later, .sources: return Request(sidebar: sidebar)
+        }
+    }
+
+    /// The rows fetched for this list; until a search or a color answers,
+    /// the same section's last ones.
+    var rows: [ItemRow] {
+        let request = request
+        return loaded.shown(for: request, standIn: { $0.sidebar == request.sidebar && $0.day == request.day }) ?? []
+    }
+    private var asked: Date { loaded.asked }
     /// Names the list the rows belong to, for its scroll position; nil until
     /// they load, and for searches.
-    private(set) var listKey: String?
+    var listKey: String? { loaded.answers(request) ? request.key : nil }
     /// Changes each time rows are loaded.
-    private(set) var revision = 0
-    private(set) var loading = false
-    private(set) var error: String?
+    var revision: Int { loaded.revision }
+    var status: ListStatus {
+        loaded.status(for: request, isEmpty: sidebar == .highlights ? highlightGroups.isEmpty : visibleRows.isEmpty)
+    }
 
     // Feed
     /// The day shown, or nil for the newest.
@@ -137,7 +173,9 @@ final class Navigator {
     // Highlights. The list's selection holds highlight ids, not item ids.
     private var fetchedGroups: [HighlightGroup] = []
     var highlightGroups: [HighlightGroup] {
-        library.changes.groups(fetchedGroups, color: highlightColor, asked: asked, whole: search.isEmpty)
+        let request = request
+        guard loaded.shown(for: request, standIn: { $0.sidebar == request.sidebar }) != nil else { return [] }
+        return library.changes.groups(fetchedGroups, color: highlightColor, asked: asked, whole: search.isEmpty)
     }
     /// Only highlights of this color, or all of them.
     var highlightColor: String? {
@@ -201,10 +239,6 @@ final class Navigator {
         selection = section.selection
         day = section.day
         search = ""
-        rows = []
-        listKey = nil
-        rowsKey = nil
-        fetchedGroups = []
         Task { await load() }
     }
 
@@ -395,83 +429,41 @@ final class Navigator {
 
     // MARK: Loading
 
-    private func cacheKey() -> String? {
-        switch sidebar {
-        case .feed(let folder): return "feed-\(folder)-\(day ?? "latest")-\(order.rawValue)"
-        case .later: return "later"
-        case .read, .favorites, .trash:
-            return search.isEmpty ? "read-\(sidebar.readScope?.rawValue ?? "read")" : nil
-        case .highlights: return search.isEmpty && highlightColor == nil ? "highlights" : nil
-        case .sources: return nil
-        }
-    }
-
-    /// The rows now belong to the list with this key.
-    private func loaded(_ key: String?) {
-        listKey = key
-        revision += 1
-    }
-
     /// Fetches the current list. Shows the cached copy first, so the window
     /// fills at once while a sleeping server wakes.
     func load() async {
         requestID += 1
         let id = requestID
         guard let client = library.client, sidebar.isList else { return }
-        let key = cacheKey()
-        if let key {
-            switch sidebar {
-            case .feed:
-                if let cached = ResponseCache.load(FeedPage.self, key: key), page == nil || rows.isEmpty {
-                    page = cached
-                    show(cached.items, asked: ResponseCache.asked(key: key), key: key)
-                }
-            case .highlights:
-                if fetchedGroups.isEmpty, let cached = ResponseCache.load([HighlightGroup].self, key: key) {
-                    fetchedGroups = cached
-                    show(cached.map(\.row), asked: ResponseCache.asked(key: key), key: key)
-                }
-            default:
-                if rows.isEmpty, let cached = ResponseCache.load([ItemRow].self, key: key) {
-                    show(cached, asked: ResponseCache.asked(key: key), key: key)
-                }
-                // The system can clear the saved list, but not the downloads.
-                if rows.isEmpty, sidebar == .later, !library.downloads.ids.isEmpty {
-                    show(DownloadStore.shared.rows(), asked: .distantPast, key: key)
-                }
-            }
-        }
-        if !rows.isEmpty, listKey == nil { loaded(key) }
-        loading = true
-        error = nil
-        defer { if id == requestID { loading = false } }
+        let request = request
+        if !loaded.answers(request) { showSaved(request) }
+        loaded.start(request)
         let asked = Date.now
         do {
-            switch sidebar {
+            switch request.sidebar {
             case .feed(let folder):
-                let next = try await client.feed(day: day, folder: folder, order: order)
+                let next = try await client.feed(day: request.day, folder: folder, order: request.order)
                 guard id == requestID else { return }
                 page = next
-                show(next.items, asked: asked, key: key)
-                if let key { ResponseCache.save(next, key: key, asked: asked) }
+                show(next.items, for: request, asked: asked)
+                if let key = request.key { ResponseCache.save(next, key: key, asked: asked) }
             case .later:
                 let next = try await client.later()
                 guard id == requestID else { return }
-                show(next, asked: asked, key: key)
+                show(next, for: request, asked: asked)
                 library.downloads.sync(next, asked: asked)
-                if let key { ResponseCache.save(next, key: key, asked: asked) }
+                if let key = request.key { ResponseCache.save(next, key: key, asked: asked) }
             case .read, .favorites, .trash:
-                let scope: APIClient.ReadScope = sidebar == .read ? readScope : (sidebar.readScope ?? .read)
-                let next = try await client.read(query: search, scope: scope)
+                let scope = request.sidebar == .read ? request.scope : (request.sidebar.readScope ?? .read)
+                let next = try await client.read(query: request.search, scope: scope)
                 guard id == requestID else { return }
-                show(next, asked: asked, key: key)
-                if let key { ResponseCache.save(next, key: key, asked: asked) }
+                show(next, for: request, asked: asked)
+                if let key = request.key { ResponseCache.save(next, key: key, asked: asked) }
             case .highlights:
-                let next = try await client.highlights(query: search, color: highlightColor)
+                let next = try await client.highlights(query: request.search, color: request.color)
                 guard id == requestID else { return }
-                fetchedGroups = next
-                show(next.map(\.row), asked: asked, key: key)
-                if let key { ResponseCache.save(next, key: key, asked: asked) }
+                show(next, for: request, asked: asked)
+                if let key = request.key { ResponseCache.save(next, key: key, asked: asked) }
                 let ids = Set(allHighlights.map(\.id))
                 selection = selection.filter { ids.contains($0) }
                 return
@@ -483,18 +475,44 @@ final class Navigator {
         } catch is CancellationError {
         } catch {
             guard id == requestID else { return }
-            if rows.isEmpty { self.error = error.localizedDescription } else { library.report(error) }
+            loaded.fail(error.localizedDescription, for: request)
+            library.report(error, inPlace: status != .rows)
         }
     }
 
-    private func show(_ next: [ItemRow], asked: Date, key: String?) {
+    private func showSaved(_ request: Request) {
+        guard let key = request.key else { return }
+        switch request.sidebar {
+        case .feed:
+            guard let saved = ResponseCache.load(FeedPage.self, key: key) else { return }
+            page = saved
+            show(saved.items, for: request, asked: ResponseCache.asked(key: key), saved: true)
+        case .highlights:
+            // A color never picked before is in the list of them all.
+            for key in [key, "highlights"] {
+                guard let saved = ResponseCache.load([HighlightGroup].self, key: key) else { continue }
+                return show(saved, for: request, asked: ResponseCache.asked(key: key), saved: true)
+            }
+        default:
+            if let saved = ResponseCache.load([ItemRow].self, key: key) {
+                show(saved, for: request, asked: ResponseCache.asked(key: key), saved: true)
+            } else if request.sidebar == .later, !library.downloads.ids.isEmpty {
+                // The system can clear the saved list, but not the downloads.
+                show(DownloadStore.shared.rows(), for: request, asked: .distantPast, saved: true)
+            }
+        }
+    }
+
+    private func show(_ next: [HighlightGroup], for request: Request, asked: Date, saved: Bool = false) {
+        fetchedGroups = next
+        show(next.map(\.row), for: request, asked: asked, saved: saved)
+    }
+
+    private func show(_ next: [ItemRow], for request: Request, asked: Date, saved: Bool = false) {
         library.remember(next, asked: asked)
         // The same list again: a row trashed here can still be undone.
-        let request = key ?? "\(readScope.rawValue)|\(highlightColor ?? "")|\(search)"
-        rows = request == rowsKey ? library.changes.keeping(rows, in: next, asked: asked) : next
-        rowsKey = request
-        self.asked = asked
-        loaded(key)
+        let rows = loaded.answers(request) ? library.changes.keeping(loaded.value ?? [], in: next, asked: asked) : next
+        loaded.show(rows, for: request, asked: asked, saved: saved)
     }
 }
 

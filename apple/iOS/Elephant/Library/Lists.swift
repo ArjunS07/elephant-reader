@@ -47,23 +47,21 @@ final class FeedList {
     var order = APIClient.FeedOrder(rawValue: UserDefaults.standard.string(forKey: "feedOrder") ?? "") ?? .mixed {
         didSet { UserDefaults.standard.set(order.rawValue, forKey: "feedOrder") }
     }
-    private(set) var loading = false
-    private(set) var error: String?
     private(set) var syncing = false
     /// Changes each time a page is loaded.
     private(set) var revision = 0
 
-    private struct Loaded {
+    private struct Day {
         /// As the server sent it.
-        var page: FeedPage
-        var asked: Date
+        var page = Loaded<String, FeedPage>()
         /// Its rows, and those it lost to a change made here (an undo brings
         /// them back).
-        var rows: [ItemRow]
+        var rows: [ItemRow] = []
     }
 
-    /// Pages fetched this session, by "day|folder|order".
-    private var pages: [String: Loaded] = [:]
+    /// Pages fetched this session, by "day|folder|order"; an empty day is
+    /// the newest, until it says which that is.
+    private var pages: [String: Day] = [:]
     /// The days laid out so far, oldest first. Grows by one at either end
     /// as you reach it, so the next swipe always has a page to show.
     private(set) var days: [String] = []
@@ -78,10 +76,16 @@ final class FeedList {
     var folder: String { router.place.feedFolder }
 
     func key(_ day: String) -> String { "\(day)|\(folder)|\(order.rawValue)" }
-    func page(_ day: String) -> FeedPage? { pages[key(day)]?.page }
+    func page(_ day: String) -> FeedPage? { pages[key(day)]?.page.value }
     /// The day's rows that belong in the feed now.
     func rows(_ day: String) -> [ItemRow] {
-        pages[key(day)].map { library.changes.rows($0.rows, in: .feed, asked: $0.asked) } ?? []
+        pages[key(day)].map { library.changes.rows($0.rows, in: .feed, asked: $0.page.asked) } ?? []
+    }
+    /// What the day shows in place of rows; nil for the newest, before any
+    /// day is laid out.
+    func status(_ day: String?) -> ListStatus {
+        let key = key(day ?? "")
+        return pages[key]?.page.status(for: key, isEmpty: day.map { rows($0).isEmpty } ?? true) ?? .loading
     }
     var page: FeedPage? { visible.flatMap(page) }
 
@@ -94,12 +98,14 @@ final class FeedList {
 
     /// Lays out the strip around a day (nil for the newest).
     func start(at day: String?) async {
-        loading = true
-        defer { loading = false }
         guard let first = await fetch(day) else { return }
-        days = [first.day]
-        visible = first.day
-        await settle(on: first.day)
+        await layOut(first)
+    }
+
+    private func layOut(_ page: FeedPage) async {
+        days = [page.day]
+        visible = page.day
+        await settle(on: page.day)
     }
 
     /// Just the day on screen. A strip that comes back on screen with days
@@ -114,7 +120,7 @@ final class FeedList {
         guard let page = await fetch(day), visible == day else { return }
         router.setQueue(.feed, page.items)
         router.place.feedDay = page.nextDay == nil ? nil : page.day
-        if page.nextDay != nil, let asked = pages[key(day)]?.asked { ResponseCache.save(page, key: diskKey(newest: false), asked: asked) }
+        if page.nextDay != nil, let asked = pages[key(day)]?.page.asked { ResponseCache.save(page, key: diskKey(newest: false), asked: asked) }
         // Adding a page before the visible one keeps the visible one in
         // place: the scroll view holds its position by id.
         if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
@@ -130,53 +136,65 @@ final class FeedList {
         visible = day
     }
 
-    /// A day's page from this session's pages, else the server.
+    /// A day's page from this session's pages, else the copy on disk while
+    /// the server is asked again, else the server.
     @discardableResult
     func fetch(_ day: String?) async -> FeedPage? {
-        if let day, let cached = page(day) { return cached }
-        guard let client = library.client else { return nil }
-        if pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey(newest: day == nil)), day == nil || day == cached.day {
-            store(cached, asked: ResponseCache.asked(key: diskKey(newest: day == nil)))
+        if let day, let known = page(day) { return known }
+        // The newest day first loads from disk, then always fresh.
+        let first = !pages.keys.contains { $0.hasSuffix(key("")) && $0 != key("") }
+        for newest in [true, false] where day != nil || (newest && first) {
+            let file = diskKey(newest: newest)
+            guard let saved = ResponseCache.load(FeedPage.self, key: file), day == nil || day == saved.day else { continue }
+            store(saved, asked: ResponseCache.asked(key: file), saved: true)
             Task { await refresh(day) }
-            return cached
+            return saved
         }
+        return await request(day)
+    }
+
+    /// Asks the server for a day (nil for the newest).
+    private func request(_ day: String?) async -> FeedPage? {
+        guard let client = library.client else { return nil }
+        let folder = folder, order = order, key = key(day ?? "")
+        pages[key, default: Day()].page.start(key)
         do {
             let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
+            // Another folder was picked meanwhile: this page isn't its.
+            guard folder == self.folder, order == self.order else { return nil }
+            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
             store(next, asked: asked)
-            error = nil
             return next
         } catch is CancellationError {
             return nil
         } catch {
-            self.error = error.localizedDescription
-            library.report(error)
+            pages[key, default: Day()].page.fail(error.localizedDescription, for: key)
+            library.report(error, inPlace: day.map { rows($0).isEmpty } ?? days.isEmpty)
             return nil
         }
     }
 
-    private func store(_ page: FeedPage, asked: Date) {
+    private func store(_ page: FeedPage, asked: Date, saved: Bool = false) {
         library.remember(page.items, asked: asked)
-        let rows = library.changes.keeping(pages[key(page.day)]?.rows ?? [], in: page.items, asked: asked)
-        pages[key(page.day)] = Loaded(page: page, asked: asked, rows: rows)
+        let key = key(page.day)
+        var day = pages[key] ?? Day()
+        day.page.show(page, for: key, asked: asked, saved: saved)
+        day.rows = library.changes.keeping(day.rows, in: page.items, asked: asked)
+        pages[key] = day
         revision += 1
         if visible == page.day { router.setQueue(.feed, page.items) }
     }
 
-    /// Pull to refresh: fetch the day again, in place.
+    /// Fetches the day again, in place.
     func refresh(_ day: String?) async {
-        guard let client = library.client else { return }
-        do {
-            let asked = Date.now
-            let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
-            store(next, asked: asked)
-            if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
-        } catch is CancellationError {
-        } catch {
-            library.report(error)
+        guard let next = await request(day) else { return }
+        if day == nil, !days.contains(next.day) {
+            // A day began since the saved copy. Go to it, unless you're
+            // already reading something from the old one.
+            if router.current == nil { await layOut(next) } else { days.append(next.day) }
         }
+        if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
     }
 
     func syncAll() async {
@@ -189,18 +207,19 @@ final class FeedList {
                 try await Task.sleep(for: .seconds(2))
                 status = try await client.syncStatus()
             }
-            pages = [:]
-            await start(at: nil)
         } catch {
-            library.report(error)
+            return library.report(error)
         }
+        // What's on screen stays until the new page is here.
+        guard let next = await request(nil) else { return }
+        pages = pages.filter { $0.key == key(next.day) }
+        await layOut(next)
     }
 
     func reset() {
         pages = [:]
         days = []
         visible = nil
-        error = nil
     }
 }
 
@@ -209,11 +228,9 @@ final class FeedList {
 final class LaterList {
     private let library: Library
     private let router: Router
-    private var rows: [ItemRow] = []
-    /// When the rows were requested. Changes made since show on top.
-    private var asked = Date.distantPast
-    private(set) var loaded = false
-    private(set) var revision = 0
+    private static let name = "later"
+    private var loaded = Loaded<String, [ItemRow]>()
+    var revision: Int { loaded.revision }
 
     init(library: Library, router: Router) {
         self.library = library
@@ -223,25 +240,24 @@ final class LaterList {
     private var downloadedOnly: Bool { router.place.laterDownloadedOnly }
 
     /// Names the list for its scroll position; nil until it has loaded.
-    var key: String? { loaded ? (downloadedOnly ? "later|downloaded" : "later") : nil }
+    var key: String? { loaded.answers(Self.name) ? (downloadedOnly ? "later|downloaded" : "later") : nil }
 
     /// Items leave and join the list as soon as they change.
     var visible: [ItemRow] {
-        library.changes.rows(rows, in: .later, asked: asked).filter { !downloadedOnly || library.downloads.contains($0.id) }
+        library.changes.rows(loaded.value ?? [], in: .later, asked: loaded.asked).filter { !downloadedOnly || library.downloads.contains($0.id) }
     }
+
+    var status: ListStatus { loaded.status(for: Self.name, isEmpty: visible.isEmpty) }
 
     /// The system can clear the saved list, but not the downloads.
     private var downloadedRows: [ItemRow]? {
         library.downloads.ids.isEmpty ? nil : DownloadStore.shared.rows()
     }
 
-    private func show(_ next: [ItemRow], asked: Date) {
+    private func show(_ next: [ItemRow], asked: Date, saved: Bool = false) {
         library.remember(next, asked: asked)
-        rows = next
-        self.asked = asked
+        loaded.show(next, for: Self.name, asked: asked, saved: saved)
         queue()
-        loaded = true
-        revision += 1
     }
 
     /// Next Article follows the list as filtered.
@@ -249,29 +265,28 @@ final class LaterList {
 
     func load() async {
         guard let client = library.client else { return }
-        if !loaded {
-            if let cached = ResponseCache.load([ItemRow].self, key: "later") {
-                show(cached, asked: ResponseCache.asked(key: "later"))
+        if loaded.value == nil {
+            if let cached = ResponseCache.load([ItemRow].self, key: Self.name) {
+                show(cached, asked: ResponseCache.asked(key: Self.name), saved: true)
             } else if let downloadedRows {
-                show(downloadedRows, asked: .distantPast)
+                show(downloadedRows, asked: .distantPast, saved: true)
             }
         }
+        loaded.start(Self.name)
         do {
             let asked = Date.now
             let next = try await client.later()
-            ResponseCache.save(next, key: "later", asked: asked)
+            ResponseCache.save(next, key: Self.name, asked: asked)
             show(next, asked: asked)
             library.downloads.sync(next, asked: asked)
+        } catch is CancellationError {
         } catch {
-            loaded = true
-            library.report(error)
+            loaded.fail(error.localizedDescription, for: Self.name)
+            library.report(error, inPlace: visible.isEmpty)
         }
     }
 
-    func reset() {
-        rows = []
-        loaded = false
-    }
+    func reset() { loaded = Loaded() }
 }
 
 @MainActor
@@ -299,15 +314,9 @@ final class ReadList {
 
     private let library: Library
     private let router: Router
-    private var rows: [ItemRow] = []
-    private var rowsAsked = Date.distantPast
-    private var fetchedGroups: [HighlightGroup] = []
-    private var groupsAsked = Date.distantPast
-    /// The request the rows answer, and the one that last finished, rows or
-    /// not.
-    private var shown: Request?
-    private var finished: Request?
-    private(set) var revision = 0
+    private var rows = Loaded<Request, [ItemRow]>()
+    private var quotes = Loaded<Request, [HighlightGroup]>()
+    var revision: Int { rows.revision + quotes.revision }
 
     init(library: Library, router: Router) {
         self.library = library
@@ -321,9 +330,10 @@ final class ReadList {
 
     /// Names the list for its scroll position; nil while another's rows are
     /// still showing.
-    var key: String? { shown == request ? request.key : nil }
-    /// Whether an empty list really is empty.
-    var loaded: Bool { finished == request }
+    var key: String? {
+        let request = request
+        return (request.scope == .highlights ? quotes.answers(request) : rows.answers(request)) ? request.key : nil
+    }
 
     /// The list the scope shows. Everything is a search, so it needs a query.
     var list: Shelf.List {
@@ -337,13 +347,19 @@ final class ReadList {
     }
 
     /// Rows leave and join the list as soon as they change: marked unread in
-    /// Read, unfavorited in Favorites, restored from Trash.
+    /// Read, unfavorited in Favorites, restored from Trash. Until a search
+    /// answers, the last one's results stay.
     var visible: [ItemRow] {
-        library.changes.rows(rows, in: list, asked: rowsAsked, whole: request.query.isEmpty)
+        let request = request
+        guard let fetched = rows.shown(for: request, standIn: { $0.scope == request.scope }) else { return [] }
+        return library.changes.rows(fetched, in: list, asked: rows.asked, whole: request.query.isEmpty)
     }
 
+    /// Until a color's own answer comes, the quotes here in that color.
     var groups: [HighlightGroup] {
-        library.changes.groups(fetchedGroups, color: request.color, asked: groupsAsked, whole: request.query.isEmpty)
+        let request = request
+        guard let fetched = quotes.shown(for: request, standIn: { _ in true }) else { return [] }
+        return library.changes.groups(fetched, color: request.color, asked: quotes.asked, whole: request.query.isEmpty)
     }
 
     /// What the list's rows are called: quotes in Highlights, else items.
@@ -351,27 +367,33 @@ final class ReadList {
         request.scope == .highlights ? groups.flatMap(\.highlights).map(\.id) : visible.map(\.id)
     }
 
-    var isEmpty: Bool { request.scope == .highlights ? groups.isEmpty : visible.isEmpty }
+    var status: ListStatus {
+        let request = request
+        return request.scope == .highlights
+            ? quotes.status(for: request, isEmpty: groups.isEmpty)
+            : rows.status(for: request, isEmpty: visible.isEmpty)
+    }
 
-    private func show(_ next: [ItemRow], for request: Request, asked: Date) {
+    private func show(_ next: [ItemRow], for request: Request, asked: Date, saved: Bool = false) {
         library.remember(next, asked: asked)
-        rows = next
-        rowsAsked = asked
-        finish(next, request)
+        rows.show(next, for: request, asked: asked, saved: saved)
+        router.setQueue(.read, next)
     }
 
-    private func show(_ next: [HighlightGroup], for request: Request, asked: Date) {
+    private func show(_ next: [HighlightGroup], for request: Request, asked: Date, saved: Bool = false) {
         library.remember(next.map(\.row), asked: asked)
-        fetchedGroups = next
-        groupsAsked = asked
-        finish(next.map(\.row), request)
+        quotes.show(next, for: request, asked: asked, saved: saved)
+        router.setQueue(.read, next.map(\.row))
     }
 
-    private func finish(_ rows: [ItemRow], _ request: Request) {
-        router.setQueue(.read, rows)
-        shown = request
-        finished = request
-        revision += 1
+    var symbol: String {
+        if !request.query.isEmpty { return "magnifyingglass" }
+        switch request.scope {
+        case .read, .all: return "checkmark.circle"
+        case .favorites: return "star"
+        case .highlights: return "highlighter"
+        case .trash: return "trash"
+        }
     }
 
     /// The copy on disk, read off the main thread: it holds whole articles.
@@ -382,36 +404,43 @@ final class ReadList {
     func load() async {
         guard let client = library.client else { return }
         let current = request
-        let cached = shown == current ? nil : current.key
+        let file = key == nil ? current.key : nil
+        rows.start(current)
+        quotes.start(current)
         do {
             if current.scope == .highlights {
-                if let cached, let saved = await saved([HighlightGroup].self, cached), current == request {
-                    show(saved, for: current, asked: ResponseCache.asked(key: cached))
+                // A color never picked before is in the list of them all.
+                for file in [file, "highlights"].compactMap({ $0 }) where self.key == nil && current.key != nil {
+                    guard let saved = await saved([HighlightGroup].self, file), current == request else { continue }
+                    show(saved, for: current, asked: ResponseCache.asked(key: file), saved: true)
                 }
                 let asked = Date.now
                 let next = try await client.highlights(query: current.query, color: current.color)
                 if let key = current.key { ResponseCache.save(next, key: key, asked: asked) }
                 if current == request { show(next, for: current, asked: asked) }
             } else {
-                if let cached, let saved = await saved([ItemRow].self, cached), current == request {
-                    show(saved, for: current, asked: ResponseCache.asked(key: cached))
+                if let file, let saved = await saved([ItemRow].self, file), current == request {
+                    show(saved, for: current, asked: ResponseCache.asked(key: file), saved: true)
                 }
                 let asked = Date.now
                 let next = try await client.read(query: current.query, scope: current.scope.server)
                 if let key = current.key { ResponseCache.save(next, key: key, asked: asked) }
                 if current == request { show(next, for: current, asked: asked) }
             }
+        } catch is CancellationError {
         } catch {
             guard current == request else { return }
-            finished = current
-            library.report(error)
+            if current.scope == .highlights {
+                quotes.fail(error.localizedDescription, for: current)
+            } else {
+                rows.fail(error.localizedDescription, for: current)
+            }
+            library.report(error, inPlace: status != .rows)
         }
     }
 
     func reset() {
-        rows = []
-        fetchedGroups = []
-        shown = nil
-        finished = nil
+        rows = Loaded()
+        quotes = Loaded()
     }
 }

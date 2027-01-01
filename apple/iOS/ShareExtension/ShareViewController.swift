@@ -223,11 +223,8 @@ struct ShareView: View {
 
     @ViewBuilder private var status: some View {
         switch model.phase {
-        case .loading:
+        case .loading, .sending:
             ProgressView().frame(maxWidth: .infinity)
-        case .sending(let mode):
-            Label(mode == .later ? "Saving…" : "Opening…", systemImage: "arrow.up.circle")
-                .font(.footnote).foregroundStyle(palette.secondary)
         case .saved(let mode, _):
             Label(mode == .later ? "Saved to Later" : "Saved", systemImage: "checkmark.circle.fill")
                 .font(.footnote.weight(.medium)).foregroundStyle(palette.accent)

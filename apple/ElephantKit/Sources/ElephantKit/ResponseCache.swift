@@ -51,6 +51,21 @@ public enum ResponseCache {
         DownloadStore.shared.update(detail, asked: asked)
     }
 
+    /// Fetches the lists this device has no copy of yet, so the first visit
+    /// to each already has rows to show. Failures wait for the next launch.
+    public static func fill(from client: APIClient) async {
+        func fetch<List: Encodable>(_ key: String, _ get: () async throws -> List) async {
+            guard !has(key: key), !Task.isCancelled else { return }
+            let asked = Date.now
+            if let list = try? await get() { save(list, key: key, asked: asked) }
+        }
+        await fetch("highlights") { try await client.highlights() }
+        await fetch("later") { try await client.later() }
+        for scope in [APIClient.ReadScope.read, .favorites, .trash] {
+            await fetch("read-\(scope.rawValue)") { try await client.read(scope: scope) }
+        }
+    }
+
     public static func clear() {
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -45,11 +45,7 @@ struct FeedView: View {
         }
         .overlay {
             if feed.days.isEmpty {
-                if let error = feed.error {
-                    emptyRow(error, action: "Try Again") { Task { await feed.start(at: nil) } }
-                } else if feed.loading {
-                    ProgressView()
-                }
+                ListStatusView(feed.status(nil), symbol: "newspaper", color: palette.secondary) { Task { await feed.start(at: nil) } }
             }
         }
         // The day on screen, even before its page arrives, and nothing
@@ -75,21 +71,13 @@ struct FeedView: View {
         .accessibilityAction(named: "Next Day") { step(older: false) }
     }
 
-    /// One day's list, or a spinner while it loads.
+    /// One day's list, or its status while there is none.
     @ViewBuilder private func dayList(_ day: String) -> some View {
         if let page = feed.page(day) {
             let rows = feed.rows(day)
             List {
                 ForEach(rows) { row in
                     ItemListRow(row: row, context: .feed)
-                }
-                if page.items.isEmpty {
-                    // Empty in a folder: the way out is the whole message.
-                    if folder != Folder.inboxID {
-                        emptyRow(nil, action: "Show All") { router.place.feedFolder = Folder.inboxID }
-                    } else {
-                        emptyRow("Empty")
-                    }
                 }
                 dayFooter(page)
             }
@@ -100,11 +88,16 @@ struct FeedView: View {
             .scrollsToTop(on: .feed, firstID: page.items.first?.id)
             .keepsPlace(in: "feed|\(feed.key(day))", revision: feed.revision, ids: rows.map(\.id), keeper: router)
             .refreshable { await feed.refresh(day) }
+            .overlay { dayStatus(day) }
         } else {
-            ProgressView()
+            dayStatus(day)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: feed.key(day)) { await feed.fetch(day) }
         }
+    }
+
+    private func dayStatus(_ day: String) -> some View {
+        ListStatusView(feed.status(day), symbol: "newspaper", color: palette.secondary) { Task { await feed.fetch(day) } }
     }
 
     /// Scrolls to the day before or after, as the footer buttons and
@@ -165,7 +158,7 @@ struct FeedView: View {
                     Button { go(to: latest) } label: { Label("Jump to Latest", systemImage: "arrow.uturn.forward") }
                 }
                 Button { Task { await feed.syncAll() } } label: {
-                    Label(feed.syncing ? "Syncing…" : "Sync Feeds", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Sync Feeds", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(feed.syncing)
             } label: {
@@ -204,26 +197,6 @@ struct FeedView: View {
         .padding(.vertical, 14)
         .listRowBackground(palette.bg)
         .listRowSeparator(.hidden)
-    }
-
-    private func emptyRow(_ text: String?, action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
-        VStack(spacing: 10) {
-            if let text {
-                Text(text)
-                    .font(.subheadline)
-                    .foregroundStyle(palette.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            if let action {
-                Button(action, action: perform)
-                    .font(.subheadline.weight(.medium))
-                    .buttonStyle(.borderless)
-            }
-        }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 48)
-            .listRowBackground(palette.bg)
-            .listRowSeparator(.hidden)
     }
 }
 

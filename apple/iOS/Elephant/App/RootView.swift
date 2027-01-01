@@ -26,7 +26,10 @@ struct RootView: View {
                 .sheet(isPresented: $router.showSettings) {
                     SettingsView()
                 }
-                .task { await library.refreshPreferences() }
+                .task {
+                    await library.refreshPreferences()
+                    if let client = library.client { await ResponseCache.fill(from: client) }
+                }
                 // Reopened on an article: its list is under it and not on
                 // screen to load itself, but Next Article needs it.
                 .task { if router.current != nil { await lists.load(router.tab) } }

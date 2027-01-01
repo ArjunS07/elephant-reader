@@ -670,7 +670,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
 }
 
 func WithStatic(api http.Handler, dir string) http.Handler {
-	return compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w)
 		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/v1" {
 			api.ServeHTTP(w, r)
@@ -698,7 +698,7 @@ func WithStatic(api http.Handler, dir string) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, index)
-	}))
+	})
 }
 
 func setStaticCache(w http.ResponseWriter, requestPath, target string) {

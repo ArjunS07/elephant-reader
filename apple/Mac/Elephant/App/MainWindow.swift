@@ -59,7 +59,10 @@ struct MainWindow: View {
         .focusedSceneValue(\.navigator, navigator)
         .navigationTitle(navigator.title)
         .navigationSubtitle(navigator.subtitle)
-        .task { await library.refreshAccount() }
+        .task {
+            await library.refreshAccount()
+            if let client = library.client { await ResponseCache.fill(from: client) }
+        }
         .task(id: library.refreshGeneration) { await navigator.load() }
         .onChange(of: navigator.focusMode) { _, focus in
             withAnimation { columns = focus ? .detailOnly : .all }
@@ -159,19 +162,5 @@ struct ErrorBanner: View {
                 }
             }
         }
-    }
-}
-
-/// A failed load: one retry button; the reason is in its tooltip.
-struct RetryView: View {
-    let message: String
-    let retry: () -> Void
-
-    var body: some View {
-        Button(action: retry) {
-            Label("Retry", systemImage: "arrow.clockwise")
-        }
-        .help(message)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

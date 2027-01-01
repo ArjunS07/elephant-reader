@@ -28,6 +28,22 @@ public struct Loaded<Request: Hashable, Value> {
     /// Whether the value answers this request.
     public func answers(_ request: Request) -> Bool { value != nil && self.request == request }
 
+    /// What to show for a request: its own answer, or until that comes, one
+    /// that stands in for it (a search's last results while you type). Once
+    /// the request has failed, nothing stands in.
+    public func shown(for request: Request, standIn: (Request) -> Bool = { _ in false }) -> Value? {
+        if answers(request) { return value }
+        guard failure?.request != request, let held = self.request, standIn(held) else { return nil }
+        return value
+    }
+
+    /// Changes the value in place: an edit made here, not an answer.
+    public mutating func edit(_ change: (inout Value) -> Void) {
+        guard var next = value else { return }
+        change(&next)
+        value = next
+    }
+
     /// A request went out: a failure before it no longer counts.
     public mutating func start(_ request: Request) {
         if failure?.request == request { failure = nil }
@@ -47,13 +63,11 @@ public struct Loaded<Request: Hashable, Value> {
         failure = (request, message)
     }
 
-    /// isEmpty is whether the list has no rows once filtered as shown.
+    /// isEmpty is whether the list shows no rows, however they were filtered.
     /// Only an answer from the server to this very request makes it `empty`.
     public func status(for request: Request, isEmpty: Bool) -> ListStatus {
-        if answers(request) {
-            if !isEmpty { return .rows }
-            if confirmed { return .empty }
-        }
+        if !isEmpty { return .rows }
+        if confirmed, answers(request) { return .empty }
         if let failure, failure.request == request { return .failed(failure.message) }
         return .loading
     }

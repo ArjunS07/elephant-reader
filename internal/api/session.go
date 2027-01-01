@@ -85,7 +85,6 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		s.Ingest.Awake()
 		if publicRoute(r) || s.authorized(r) {
 			next.ServeHTTP(w, r)
 			return

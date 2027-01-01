@@ -20,16 +20,6 @@ struct LaterView: View {
             ForEach(visible) { row in
                 ItemListRow(row: row, context: .later, marksDownload: marks)
             }
-            if later.loaded && visible.isEmpty {
-                Text("Empty")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
-                    .listRowBackground(palette.bg)
-                    .listRowSeparator(.hidden)
-            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -39,7 +29,7 @@ struct LaterView: View {
         .navigationTitle("Later")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if !later.loaded { ProgressView() }
+            ListStatusView(later.status, symbol: downloadedOnly ? "arrow.down.circle" : "bookmark", color: palette.secondary) { Task { await later.load() } }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !visible.isEmpty {
@@ -118,19 +108,13 @@ struct ReadView: View {
                     ItemListRow(row: row, context: read.list)
                 }
             }
-            if read.loaded && read.isEmpty {
-                Text(query.isEmpty ? "Empty" : "No matches")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
-                    .listRowBackground(palette.bg)
-                    .listRowSeparator(.hidden)
-            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.bg)
+        .overlay {
+            ListStatusView(read.status, symbol: read.symbol, color: palette.secondary) { Task { await read.load() } }
+        }
         .scrollsToTop(on: .read, firstID: read.ids.first)
         .keepsPlace(in: read.key, revision: read.revision, ids: read.ids, keeper: router)
         .animation(.snappy(duration: 0.2), value: visible.map(\.id))

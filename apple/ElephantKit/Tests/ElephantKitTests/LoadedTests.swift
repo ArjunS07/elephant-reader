@@ -36,6 +36,18 @@ struct LoadedTests {
         #expect(list.status(for: "later", isEmpty: true) == .failed("offline"))
     }
 
+    @Test func anotherAnswerStandsInOnlyUntilAFailure() {
+        var list = List()
+        list.show([1, 2], for: "sea", asked: .now)
+        #expect(list.shown(for: "seas") == nil)
+        #expect(list.shown(for: "seas", standIn: { $0.hasPrefix("sea") }) == [1, 2])
+        // None of them match: still waiting, not empty.
+        #expect(list.status(for: "seas", isEmpty: true) == .loading)
+        list.fail("offline", for: "seas")
+        #expect(list.shown(for: "seas", standIn: { _ in true }) == nil)
+        #expect(list.shown(for: "sea") == [1, 2])
+    }
+
     @Test func aRefreshKeepsWhatIsKnown() {
         var list = List()
         list.show([], for: "later", asked: .now)

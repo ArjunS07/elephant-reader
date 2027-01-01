@@ -1,4 +1,5 @@
 import ElephantKit
+import ElephantUI
 import SwiftUI
 import UIKit
 
@@ -52,12 +53,12 @@ struct ReaderScreen: View {
                         if barsHidden { statusBarScrim.transition(.opacity) }
                     }
             } else if let error {
-                VStack(spacing: 12) {
-                    Text(error).foregroundStyle(palette.secondary)
-                    Button("Try Again") { Task { await load() } }
+                ListStatusView(.failed(error), symbol: "", color: palette.secondary) {
+                    self.error = nil
+                    Task { await load() }
                 }
             } else {
-                ProgressView()
+                LoadingView()
             }
         }
         .navigationTitle("")

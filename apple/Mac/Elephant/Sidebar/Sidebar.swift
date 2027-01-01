@@ -71,7 +71,7 @@ private struct SyncFooter: View {
                 ProgressView(value: Double(sync.completed), total: Double(max(sync.total, 1)))
                     .progressViewStyle(.circular)
                     .controlSize(.small)
-                Text("Syncing \(sync.completed) of \(sync.total)")
+                    .help("\(sync.completed) of \(sync.total)")
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(updatedText(now: context.date))

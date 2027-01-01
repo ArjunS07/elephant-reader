@@ -41,7 +41,9 @@ struct SignInView: View {
             Button {
                 Task { await submit() }
             } label: {
-                Text(working ? "Connecting…" : "Connect")
+                Text("Connect")
+                    .opacity(working ? 0 : 1)
+                    .overlay { if working { ProgressView() } }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             }

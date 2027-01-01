@@ -230,19 +230,6 @@ func TestBackgroundSyncAndCatchUp(t *testing.T) {
 	if hits.Load() < 2 {
 		t.Fatalf("stale catch-up did not run: %d", hits.Load())
 	}
-
-	// Checked just now, so requests don't check again.
-	at := svc.checked.Load()
-	svc.Awake()
-	if svc.checked.Load() != at {
-		t.Fatal("checked twice")
-	}
-	// Suspended for an hour, then a request.
-	svc.checked.Store(at - 3600)
-	svc.Awake()
-	if svc.checked.Load() < at {
-		t.Fatal("waking did not check")
-	}
 }
 
 func TestSyncOptionsFromEnv(t *testing.T) {

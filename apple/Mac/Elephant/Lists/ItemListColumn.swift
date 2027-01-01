@@ -51,25 +51,12 @@ struct ItemListColumn: View {
             }
         }
         .keepsPlace(in: key, revision: navigator.revision, ids: rows.map(\.id), keeper: navigator)
-        .overlay { emptyState(rows.isEmpty) }
+        .overlay {
+            ListStatusView(navigator.status, symbol: navigator.search.isEmpty ? navigator.sidebar.systemImage : "magnifyingglass") { Task { await navigator.load() } }
+        }
         .toolbar { toolbar }
         .modifier(SearchModifier(enabled: navigator.sidebar.readScope != nil))
     }
-
-    @ViewBuilder private func emptyState(_ empty: Bool) -> some View {
-        if empty {
-            if navigator.loading {
-                ProgressView()
-            } else if let error = navigator.error {
-                RetryView(message: error) { Task { await navigator.load() } }
-            } else {
-                Image(systemName: navigator.search.isEmpty ? navigator.sidebar.systemImage : "magnifyingglass")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.quaternary)
-            }
-        }
-    }
-
 
     // MARK: Swipes
 

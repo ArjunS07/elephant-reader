@@ -55,7 +55,9 @@ struct HighlightsColumn: View {
             }
         }
         .keepsPlace(in: navigator.listKey, revision: navigator.revision, ids: navigator.allHighlights.map(\.id), keeper: navigator)
-        .overlay { emptyState(groups.isEmpty) }
+        .overlay {
+            ListStatusView(navigator.status, symbol: navigator.search.isEmpty ? "highlighter" : "magnifyingglass") { Task { await navigator.load() } }
+        }
         .toolbar { toolbar }
         .modifier(SearchModifier(enabled: true))
     }
@@ -81,20 +83,6 @@ struct HighlightsColumn: View {
             Divider()
             Button(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights", role: .destructive) {
                 navigator.delete(highlights, undo: undo)
-            }
-        }
-    }
-
-    @ViewBuilder private func emptyState(_ empty: Bool) -> some View {
-        if empty {
-            if navigator.loading {
-                ProgressView()
-            } else if let error = navigator.error {
-                RetryView(message: error) { Task { await navigator.load() } }
-            } else {
-                Image(systemName: navigator.search.isEmpty ? "highlighter" : "magnifyingglass")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.quaternary)
             }
         }
     }

@@ -112,7 +112,8 @@ func serve(store *db.Store) error {
 		EmbedModel: embedder.ModelName(),
 	}), env("STATIC_DIR", "dist"))
 	// Starting means someone just opened the app: answer them first.
-	time.AfterFunc(ingest.WakeDelay, svc.CatchUp)
+	time.AfterFunc(10*time.Second, svc.CatchUp)
+	go svc.KeepFresh()
 	return listen(newHTTPServer(port, handler))
 }
 
