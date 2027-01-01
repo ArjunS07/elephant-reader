@@ -11,6 +11,14 @@ public protocol PlaceKeeper: AnyObject {
     func remember(_ anchor: ScrollAnchor?, for list: String)
 }
 
+/// Asks a list to bring a row fully into view. A new one each time, so the
+/// same row can be asked for again.
+public struct Reveal: Equatable {
+    public let id: String
+    private let request = UUID()
+    public init(id: String) { self.id = id }
+}
+
 extension View {
     /// Opens a List where it was last left, and holds it there when a refresh
     /// adds rows above. The list's rows need `scrollMark(_:)`.
@@ -18,8 +26,9 @@ extension View {
     ///   - list: Names the list whose rows are showing; nil while there are
     ///     none, or for one not worth remembering (search results).
     ///   - revision: Changes each time the rows are loaded.
-    public func keepsPlace(in list: String?, revision: Int = 0, ids: [String], keeper: some PlaceKeeper) -> some View {
-        modifier(KeepsPlace(list: list, revision: revision, ids: ids, places: keeper))
+    ///   - reveal: A row to scroll to, when the selection moves by itself.
+    public func keepsPlace(in list: String?, revision: Int = 0, ids: [String], reveal: Reveal? = nil, keeper: some PlaceKeeper) -> some View {
+        modifier(KeepsPlace(list: list, revision: revision, ids: ids, reveal: reveal, places: keeper))
     }
 
     /// Lets the enclosing `keepsPlace` list find this row.
@@ -32,6 +41,7 @@ private struct KeepsPlace<Places: PlaceKeeper>: ViewModifier {
     let list: String?
     let revision: Int
     let ids: [String]
+    let reveal: Reveal?
     let places: Places
     @State private var tracker = ScrollTracker()
     /// The list whose place has been put back, and the rows it was for.
@@ -60,6 +70,22 @@ private struct KeepsPlace<Places: PlaceKeeper>: ViewModifier {
                 // Covered by an article, the list still moves as the bars
                 // change; that isn't anyone scrolling.
                 .onDisappear { tracker.record = nil }
+                .onChange(of: reveal) { _, reveal in
+                    guard let id = reveal?.id else { return }
+                    Task { await show(id, proxy) }
+                }
+        }
+    }
+
+    /// Scrolls just far enough to show a whole row. SwiftUI's own scrollTo
+    /// goes by estimated heights and can leave it cut off, so it only brings
+    /// a row that isn't built yet close enough to measure.
+    private func show(_ id: String, _ proxy: ScrollViewProxy) async {
+        if tracker.reveal(id) { return }
+        proxy.scrollTo(id)
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .milliseconds(16))
+            if tracker.reveal(id) { return }
         }
     }
 
@@ -82,16 +108,16 @@ private struct KeepsPlace<Places: PlaceKeeper>: ViewModifier {
         // Nothing is recorded until the list is back in place, or its top
         // would overwrite where it was.
         tracker.record = nil
+        tracker.anchor = { [weak places] in places?.anchor(for: list) }
         if let target {
             if !tracker.isAligned(target) {
                 proxy.scrollTo(target.id, anchor: .top)
                 // Rows get their real heights as they appear, which moves
                 // the ones below them, so settle over a few frames.
-                var steady = 0
-                for _ in 0..<15 where steady < 2 {
+                for _ in 0..<15 {
+                    if tracker.align(target) { break }
                     try? await Task.sleep(for: .milliseconds(16))
                     if Task.isCancelled { return }
-                    steady = tracker.align(target) ? steady + 1 : 0
                 }
             }
         } else if settled != nil, settled?.list != list {
@@ -196,15 +222,24 @@ private final class ScrollTracker {
     private weak var scroll: NativeScrollView?
     private var moves: AnyCancellable?
     private var waiting = false
-    private var movedAt = Date.distantPast
+    /// Where the list should be, for when something other than scrolling
+    /// moves it.
+    var anchor: (() -> ScrollAnchor?)?
+    private var lastInset: CGFloat = 0
 
-    /// Someone is scrolling, as opposed to the list being put back.
+    #if canImport(UIKit)
+    /// Someone is scrolling.
+    var isMoving: Bool { scroll.map { $0.isTracking || $0.isDecelerating } ?? false }
+    #else
+    private var movedAt = Date.distantPast
     var isMoving: Bool { Date.now.timeIntervalSince(movedAt) < 0.3 }
+    #endif
 
     func attach(_ mark: MarkView) {
         marks.add(mark)
         guard let found = mark.scrollView, found !== scroll else { return }
         scroll = found
+        lastInset = inset
         #if canImport(UIKit)
         moves = found.publisher(for: \.contentOffset).dropFirst()
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.moved() } }
@@ -216,8 +251,22 @@ private final class ScrollTracker {
     }
 
     private func moved() {
+        // A bar came or went, and the system moved the list by its height:
+        // coming back from an article reopened at launch, the list was put
+        // in place before it ever had a bar.
+        if inset != lastInset {
+            lastInset = inset
+            if !isMoving, let rows = anchor?()?.rows {
+                Task {
+                    if !isMoving, let row = rows.first(where: { distance($0) != nil }) { _ = align(row) }
+                }
+                return
+            }
+        }
         guard record != nil else { return }
+        #if !canImport(UIKit)
         movedAt = .now
+        #endif
         guard !waiting else { return }
         waiting = true
         Task {
@@ -254,6 +303,17 @@ private final class ScrollTracker {
         return abs(top - before) < 1
     }
 
+    /// Brings a whole row into view if it has been built.
+    func reveal(_ id: String) -> Bool {
+        guard let frame = frames().first(where: { $0.id == id })?.frame.insetBy(dx: 0, dy: -12) else { return false }
+        if frame.minY < top + inset {
+            move(to: frame.minY - inset, animated: true)
+        } else if frame.maxY > top + height {
+            move(to: min(frame.maxY - height, frame.minY - inset), animated: true)
+        }
+        return true
+    }
+
     func scrollToTop() { move(to: -inset) }
 
     private func frames() -> [(id: String, frame: CGRect)] {
@@ -270,10 +330,10 @@ private final class ScrollTracker {
     private var inset: CGFloat { scroll?.adjustedContentInset.top ?? 0 }
     private var height: CGFloat { scroll.map { $0.bounds.height - $0.adjustedContentInset.bottom } ?? 0 }
 
-    private func move(to y: CGFloat) {
+    private func move(to y: CGFloat, animated: Bool = false) {
         guard let scroll else { return }
         let end = max(-inset, scroll.contentSize.height - height)
-        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(-inset, y), end)), animated: false)
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(-inset, y), end)), animated: animated)
     }
     #else
     private var content: NSView? { scroll?.documentView }
@@ -281,11 +341,19 @@ private final class ScrollTracker {
     private var inset: CGFloat { scroll?.contentInsets.top ?? 0 }
     private var height: CGFloat { scroll.map { $0.contentView.bounds.height - $0.contentInsets.bottom } ?? 0 }
 
-    private func move(to y: CGFloat) {
+    private func move(to y: CGFloat, animated: Bool = false) {
         guard let scroll, let content else { return }
         let end = max(-inset, content.frame.height - height)
         let clip = scroll.contentView
-        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(-inset, y), end)))
+        let origin = NSPoint(x: clip.bounds.minX, y: min(max(-inset, y), end))
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                clip.animator().setBoundsOrigin(origin)
+            }
+        } else {
+            clip.scroll(to: origin)
+        }
         scroll.reflectScrolledClipView(clip)
     }
     #endif

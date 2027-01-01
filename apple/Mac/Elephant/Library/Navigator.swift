@@ -188,11 +188,6 @@ final class Navigator {
     /// A row to scroll to: one selected by stepping or a link rather than
     /// by clicking it where it is.
     private(set) var reveal: Reveal?
-    struct Reveal: Equatable {
-        let id: String
-        private let request = UUID()
-        init(id: String) { self.id = id }
-    }
 
     /// The source selected in Sources.
     var sourceSelection: Set<String> = []

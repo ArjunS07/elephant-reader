@@ -17,40 +17,32 @@ struct ItemListColumn: View {
         let rows = navigator.visibleRows
         let marks = navigator.marksDownloads
         let key = navigator.listKey.map { navigator.sidebar == .later && navigator.downloadedOnly ? $0 + "-downloaded" : $0 }
-        ScrollViewReader { proxy in
-            List(selection: $navigator.selection) {
-                ForEach(rows) { row in
-                    ItemRowView(row: row, state: library.state(for: row), list: navigator.list ?? .feed, marksDownload: marks)
-                        .scrollMark(row.id)
-                        .tag(row.id)
-                        .draggable(row.id) {
-                            Label(row.item.title, systemImage: "doc.text").padding(6)
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingSwipe(row) }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailingSwipe(row) }
-                }
-            }
-            .listStyle(.inset)
-            .alternatingRowBackgrounds(.disabled)
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: library.palette.list).ignoresSafeArea())
-            .contextMenu(forSelectionType: String.self) { ids in
-                ItemMenu(rows: navigator.rows(ids))
-            } primaryAction: { ids in
-                for id in ids { openWindow(id: "reader", value: id) }
-            }
-            .onKeyPress(characters: .init(charactersIn: "jk")) { press in
-                navigator.step(press.characters == "j" ? 1 : -1)
-                return .handled
-            }
-            .onChange(of: navigator.reveal) { _, reveal in
-                guard let id = reveal?.id else { return }
-                // After the table finishes its own selection change; scrolling
-                // inside it is a reentrant table operation.
-                DispatchQueue.main.async { withAnimation { proxy.scrollTo(id) } }
+        List(selection: $navigator.selection) {
+            ForEach(rows) { row in
+                ItemRowView(row: row, state: library.state(for: row), list: navigator.list ?? .feed, marksDownload: marks)
+                    .scrollMark(row.id)
+                    .tag(row.id)
+                    .draggable(row.id) {
+                        Label(row.item.title, systemImage: "doc.text").padding(6)
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingSwipe(row) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailingSwipe(row) }
             }
         }
-        .keepsPlace(in: key, revision: navigator.revision, ids: rows.map(\.id), keeper: navigator)
+        .listStyle(.inset)
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: library.palette.list).ignoresSafeArea())
+        .contextMenu(forSelectionType: String.self) { ids in
+            ItemMenu(rows: navigator.rows(ids))
+        } primaryAction: { ids in
+            for id in ids { openWindow(id: "reader", value: id) }
+        }
+        .onKeyPress(characters: .init(charactersIn: "jk")) { press in
+            navigator.step(press.characters == "j" ? 1 : -1)
+            return .handled
+        }
+        .keepsPlace(in: key, revision: navigator.revision, ids: rows.map(\.id), reveal: navigator.reveal, keeper: navigator)
         .overlay {
             ListStatusView(navigator.status, symbol: navigator.search.isEmpty ? navigator.sidebar.systemImage : "magnifyingglass") { Task { await navigator.load() } }
         }

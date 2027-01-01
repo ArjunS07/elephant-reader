@@ -27,7 +27,6 @@ struct FeedView: View {
             // outside the list) slid across the bar's own text.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .onAppear { feed.recenter() }
             // First load, and again for each folder, staying on the same day.
             .task(id: "\(folder)|\(feed.order.rawValue)") { await feed.start() }
             .onChange(of: feed.visible) { _, day in
@@ -54,10 +53,10 @@ struct FeedView: View {
                 }
             }
             .scrollTargetLayout()
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minX } action: { _ in feed.moved() }
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $feed.visible)
+        .id(feed.strip)
         .scrollIndicators(.hidden)
         .background(palette.bg)
         // Folders stay put under the title, outside the pages.
@@ -122,7 +121,7 @@ struct FeedView: View {
     }
 
     private func go(to day: String) {
-        if feed.days.contains(day) {
+        if day == page?.prevDay || day == page?.nextDay {
             withAnimation(.snappy(duration: 0.35)) { feed.visible = day }
         } else {
             // Far away (the calendar).

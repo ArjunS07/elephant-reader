@@ -35,7 +35,7 @@ final class Lists {
     }
 }
 
-/// The feed's days: a strip of them around the one on screen, and the pages
+/// The feed's days: a strip of them all, the one on screen, and the pages
 /// fetched this session.
 @MainActor
 @Observable
@@ -62,10 +62,10 @@ final class FeedList {
     /// Pages fetched this session, by "day|folder|order"; an empty day is
     /// the newest, until it says which that is.
     private var pages: [String: Day] = [:]
-    /// The days laid out so far, oldest first. Grows by one at either end
-    /// as you reach it, so the next swipe always has a page to show.
+    /// Every day with items, oldest first.
     private(set) var days: [String] = []
-    @ObservationIgnored private var extending: Task<Void, Never>?
+    /// The strip's identity: changes when it has to open at its day afresh.
+    private(set) var strip = 0
     @ObservationIgnored private var requests: [String: Task<FeedPage?, Never>] = [:]
     /// The day on screen, kept in step with the scroll view.
     var visible: String?
@@ -98,60 +98,51 @@ final class FeedList {
     /// The day to open on; nil for the newest.
     var opening: String? { visible ?? router.place.feedDay }
 
-    /// Lays out the strip around the day you're on.
+    /// Opens the day you're on.
     func start() async { await start(at: opening) }
 
-    /// Lays out the strip around a day (nil for the newest).
+    /// Opens a day (nil for the newest).
     func start(at day: String?) async {
         guard let first = await fetch(day) else { return }
-        await layOut(first)
+        await open(first)
     }
 
-    private func layOut(_ page: FeedPage) async {
-        days = [page.day]
+    private func open(_ page: FeedPage) async {
+        layOut(page)
         visible = page.day
         await settle(on: page.day)
     }
 
-    /// Just the day on screen. A strip that comes back on screen with days
-    /// before this one would open on the oldest.
-    func recenter() {
-        if let visible, days.count > 1 { days = [visible] }
+    /// Every day is in the strip from the start, loaded or not, so the ones
+    /// before the day on screen never arrive later and push it along: the
+    /// scroll view keeps its distance, not its page. When the days do change
+    /// other than at the end (another folder), the strip is made anew.
+    private func layOut(_ page: FeedPage) {
+        let next = Set(page.counts.keys).union([page.day, visible ?? page.day]).sorted()
+        guard next != days else { return }
+        if days.isEmpty || !next.starts(with: days) { strip += 1 }
+        days = next
     }
 
-    /// A day came on screen: make it the reader's queue and lay out its
+    /// A day came on screen: make it the reader's queue and load its
     /// neighbors, so the next swipe in either direction lands on a page.
     func settle(on day: String) async {
         guard let page = await fetch(day), visible == day else { return }
         router.setQueue(.feed, page.items)
         router.place.feedDay = page.nextDay == nil ? nil : page.day
         if page.nextDay != nil, let asked = pages[key(day)]?.page.asked { ResponseCache.save(page, key: diskKey(newest: false), asked: asked) }
-        moved()
+        layOut(page)
         for neighbor in [page.prevDay, page.nextDay].compactMap({ $0 }) {
             _ = await fetch(neighbor)
         }
     }
 
-    /// The strip scrolled. Its next days are laid out once it's still: a page
-    /// added before the visible one in the middle of a swipe carries the
-    /// swipe a day too far, while at rest the scroll view holds its place.
-    func moved() {
-        extending?.cancel()
-        extending = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            if !Task.isCancelled { extend() }
-        }
-    }
-
-    private func extend() {
-        guard let page, days.contains(page.day) else { return }
-        if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
-        if let newer = page.nextDay, !days.contains(newer) { days.append(newer) }
-    }
-
-    /// Starts a new strip at a far away day.
+    /// Goes straight to a far away day, which may have no items.
     func jump(to day: String) {
-        days = [day]
+        if !days.contains(day) {
+            days = (days + [day]).sorted()
+            strip += 1
+        }
         visible = day
     }
 
@@ -222,12 +213,13 @@ final class FeedList {
     /// Fetches the day again, in place.
     func refresh(_ day: String?, byUser: Bool = false) async {
         guard let next = await request(day, byUser: byUser) else { return }
-        if day == nil, !days.contains(next.day) {
-            // A day began since the saved copy. Go to it, unless you're
-            // already reading something from the old one.
-            if router.current == nil { await layOut(next) } else { days.append(next.day) }
+        // A day began since the saved copy. Go to it, unless you're already
+        // reading something from the old one.
+        if day == nil, !days.contains(next.day), router.current == nil {
+            await open(next)
+        } else {
+            layOut(next)
         }
-        if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
     }
 
     func syncAll() async {
@@ -246,11 +238,10 @@ final class FeedList {
         // What's on screen stays until the new page is here.
         guard let next = await request(nil, byUser: true) else { return }
         pages = pages.filter { $0.key == key(next.day) }
-        await layOut(next)
+        await open(next)
     }
 
     func reset() {
-        extending?.cancel()
         requests = [:]
         pages = [:]
         days = []
