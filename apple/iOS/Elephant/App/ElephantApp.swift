@@ -26,7 +26,9 @@ struct ElephantApp: App {
                     router.handle(url)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { openPending() }
+                    guard phase == .active else { return }
+                    openPending()
+                    Task { await library.refreshDownloads() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .elephantOpenPending)) { _ in openPending() }
                 .onReceive(NotificationCenter.default.publisher(for: .elephantOpenTab)) { note in

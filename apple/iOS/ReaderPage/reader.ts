@@ -16,6 +16,8 @@ interface RenderInput {
   source: Source
   state: UserItemState
   highlights: Highlight[]
+  /** Addresses of the images the app has downloaded, as in the Markdown. */
+  images: string[]
   theme: string
   font: string
   fontSize: number
@@ -77,15 +79,37 @@ function applyAppearance(input: Pick<RenderInput, 'theme' | 'font' | 'fontSize' 
   root.style.setProperty('--reading-tracking', `${input.letterSpacing ?? 0}em`)
 }
 
+// Points downloaded images at the app's copies, so they show offline. The
+// app serves them (DownloadedImages in ReaderWebView.swift); one it can't,
+// because the download was just removed, loads from its address after all.
+function useDownloads(content: DocumentFragment, id: string, images: string[]) {
+  if (!images.length) return
+  const stored = new Map<string, string>()
+  for (const address of images) {
+    const url = address.replace(/^http:\/\//, 'https://')
+    if (URL.canParse(url)) stored.set(new URL(url).href, address)
+  }
+  for (const image of content.querySelectorAll('img')) {
+    const remote = image.src
+    const address = stored.get(remote)
+    if (address == null) continue
+    image.addEventListener('error', () => { image.src = remote }, { once: true })
+    image.src = `elephant-download://image?${new URLSearchParams({ id, url: address }).toString().replaceAll('+', '%20')}`
+  }
+}
+
 function render(input: RenderInput) {
   applyAppearance(input)
   const article = document.getElementById('article')!
   article.className = input.item.metadata.kind === 'paper' ? 'article paper' : 'article'
-  article.innerHTML = [
+  const template = document.createElement('template')
+  template.innerHTML = [
     `<header class="article-header"><h1><span>${escapeHtml(input.item.title)}</span></h1></header>`,
     `<div class="article-prose">${articleHtml(input.item, input.source)}</div>`,
     commentaryHtml(input.item),
   ].join('')
+  useDownloads(template.content, input.item.id, input.images)
+  article.replaceChildren(template.content)
   prose = article.querySelector<HTMLElement>('.article-prose')
   if (prose) applyHighlights(prose, input.highlights)
   markNotes()

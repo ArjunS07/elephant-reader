@@ -7,16 +7,24 @@ struct LaterView: View {
     @Environment(\.palette) private var palette
     @State private var rows: [ItemRow] = []
     @State private var loaded = false
+    @State private var downloadedOnly = false
 
     /// Items leave the list as soon as they no longer belong in it.
     private var visible: [ItemRow] {
-        rows.filter { Shelf.List.later.contains(library.state(for: $0)) }
+        rows.filter { Shelf.List.later.contains(library.state(for: $0)) && (!downloadedOnly || library.downloads.contains($0.id)) }
+    }
+
+    /// Rows mark their downloads only where they can differ: not when the
+    /// filter or the setting has made them all the same.
+    private var marksDownloads: Bool {
+        !downloadedOnly && (!library.downloadsLater || visible.contains { $0.item.readsInApp && !library.downloads.contains($0.id) })
     }
 
     var body: some View {
         List {
+            let marks = marksDownloads
             ForEach(visible) { row in
-                ItemListRow(row: row, context: .later)
+                ItemListRow(row: row, context: .later, marksDownload: marks)
             }
             if loaded && visible.isEmpty {
                 Text("Empty")
@@ -55,31 +63,46 @@ struct LaterView: View {
                     .accessibilityLabel("Settings")
                     .keyboardShortcut(",", modifiers: .command)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { downloadedOnly.toggle() } label: {
+                    Image(systemName: downloadedOnly ? "arrow.down.circle.fill" : "arrow.down.circle")
+                }
+                .accessibilityLabel("Downloaded")
+                .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
+            }
         }
         .refreshable { await load() }
         .task { await load() }
+        // Next Article follows the list as filtered.
+        .onChange(of: downloadedOnly) { router.setQueue(.later, visible) }
         .onChange(of: router.tab) { _, tab in
             if tab == .later { Task { await load() } }
         }
         .animation(.snappy(duration: 0.2), value: visible.map(\.id))
     }
 
+    /// The system can clear the saved list, but not the downloads.
+    private var downloadedRows: [ItemRow]? {
+        library.downloads.isEmpty ? nil : DownloadStore.shared.rows()
+    }
+
     private func load() async {
         guard let client = library.client else { return }
-        if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") {
+        if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") ?? downloadedRows {
             library.remember(cached)
             rows = cached
-            router.setQueue(.later, cached)
+            router.setQueue(.later, visible)
             loaded = true
         }
         do {
+            let asked = Date.now
             let next = try await client.later()
             ResponseCache.save(next, key: "later")
             library.remember(next)
             rows = next
-            router.setQueue(.later, next)
+            router.setQueue(.later, visible)
             loaded = true
-            library.prefetch(next)
+            library.syncDownloads(next, asked: asked)
         } catch {
             loaded = true
             library.report(error)

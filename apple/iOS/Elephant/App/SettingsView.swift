@@ -16,6 +16,13 @@ struct SettingsView: View {
                     section("Reading") {
                         ReaderAppearanceSheet(inset: false)
                     }
+                    section("Downloads") {
+                        @Bindable var library = library
+                        Toggle("Everything in Later", isOn: $library.downloadsLater)
+                            .foregroundStyle(palette.fg)
+                            .padding(.vertical, 8)
+                            .padding(.trailing, 2)
+                    }
                     section("Account") {
                         row {
                             Text("Server").foregroundStyle(palette.fg)

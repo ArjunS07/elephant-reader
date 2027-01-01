@@ -16,6 +16,8 @@ struct ReaderScreen: View {
 
     @State private var detail: ItemDetail?
     @State private var highlights: [Highlight] = []
+    /// Addresses of the images this device has.
+    @State private var images: [String] = []
     @State private var error: String?
     /// Scroll position from the page, several times a second. Kept out of
     /// SwiftUI state so scrolling doesn't re-render the screen.
@@ -88,7 +90,7 @@ struct ReaderScreen: View {
     private func payload(_ detail: ItemDetail, _ state: ItemState) -> ReaderPayload {
         let prefs = library.preferences
         return ReaderPayload(
-            item: detail.item, source: detail.source, state: state, highlights: highlights,
+            item: detail.item, source: detail.source, state: state, highlights: highlights, images: images,
             // The resolved palette, so "auto" arrives as warm or dark.
             theme: library.palette.name, font: prefs.fontFamily,
             fontSize: Self.scaled(prefs.fontSize, for: dynamicTypeSize), lineHeight: prefs.lineHeight,
@@ -173,7 +175,9 @@ struct ReaderScreen: View {
                 }
                 Menu {
                     // iPhone: Aa, Later and this menu fit beside the time
-                    // left; the menu goes on from Later in the same order.
+                    // left; the menu goes on from Later in the same order,
+                    // starting with Download, which goes right after Later.
+                    DownloadButton(item: detail.item, state: state)
                     if !router.split, !Shelf.can(state, .restore) {
                         Button { library.toggleFavorite(id, from: detail.state) } label: {
                             Label(state.isFavorite ? "Unfavorite" : "Favorite", systemImage: state.isFavorite ? "star.slash" : "star")
@@ -220,10 +224,10 @@ struct ReaderScreen: View {
             error = "Not signed in"
             return
         }
-        // An article opened before, or saved for later, opens at once and
+        // An article downloaded, or opened before, opens at once and
         // offline; the server's copy replaces it when it arrives.
         let key = ResponseCache.detailKey(route.id)
-        if detail == nil, let cached = ResponseCache.load(ItemDetail.self, key: key) {
+        if detail == nil, let cached = DownloadStore.shared.detail(route.id) ?? ResponseCache.load(ItemDetail.self, key: key) {
             show(cached)
         }
         do {
@@ -235,6 +239,7 @@ struct ReaderScreen: View {
                 return
             }
             ResponseCache.save(next, key: key)
+            DownloadStore.shared.update(next)
             // Don't re-render an article you're already reading for a copy
             // that only differs in state the library already tracks.
             if detail?.item != next.item || detail?.highlights != next.highlights { show(next) }
@@ -248,11 +253,14 @@ struct ReaderScreen: View {
     }
 
     private func show(_ next: ItemDetail) {
-        library.remember(id: next.item.id, state: next.state)
+        // A saved copy's state is from when it was saved; the lists know better.
+        if library.states[next.item.id] == nil { library.remember(id: next.item.id, state: next.state) }
+        let progress = library.state(id: next.item.id, fallback: next.state).readProgress
+        images = DownloadStore.shared.images(next.item.id)
         scroll.words = next.item.wordCount
-        minutesLeft = Formatting.minutesLeft(words: scroll.words, progress: next.state.readProgress)
+        minutesLeft = Formatting.minutesLeft(words: scroll.words, progress: progress)
         highlights = next.highlights
-        if detail == nil { scroll.saved = next.state.readProgress }
+        if detail == nil { scroll.saved = progress }
         detail = next
         error = nil
     }

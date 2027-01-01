@@ -20,6 +20,8 @@ struct ReaderPayload: Encodable, Equatable {
     var source: Source
     var state: ItemState
     var highlights: [Highlight]
+    /// Addresses of the images to load from DownloadedImages.
+    var images: [String]
     var theme: String
     var font: String
     var fontSize: Double
@@ -50,6 +52,7 @@ struct ReaderWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(WeakHandler(context.coordinator), name: "elephant")
         config.dataDetectorTypes = []
+        config.setURLSchemeHandler(DownloadedImages(), forURLScheme: DownloadedImages.scheme)
         let webView = HighlightingWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         // Opaque, so WebKit's tiles composite without blending over the
@@ -213,6 +216,28 @@ struct ReaderWebView: UIViewRepresentable {
             }
         }
     }
+}
+
+/// Serves a downloaded article's images to the reader page, which asks for
+/// elephant-download://image?id=<item>&url=<address> (see reader.ts).
+private final class DownloadedImages: NSObject, WKURLSchemeHandler {
+    static let scheme = "elephant-download"
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard let url = task.request.url,
+              let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let id = query.first(where: { $0.name == "id" })?.value,
+              let address = query.first(where: { $0.name == "url" })?.value,
+              let image = DownloadStore.shared.image(id, url: address) else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        task.didReceive(URLResponse(url: url, mimeType: image.type, expectedContentLength: image.data.count, textEncodingName: nil))
+        task.didReceive(image.data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
 }
 
 /// Adds Highlight to the text selection menu.
