@@ -14,7 +14,7 @@ func TestBareTitlesGetTitlesFromTheirText(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
-		"https://good.store - Sale ends in just a few hours. Use the code SHAREGOOD25 - All profit to charity!": "Sale ends in just a few hours.",
+		"https://good.store - Sale ends in just a few hours. Use the code SHAREGOOD25 - All profit to charity!":       "Sale ends in just a few hours.",
 		"Hi. This one sentence is long enough to need cutting because it keeps on going well past eighty characters.": "This one sentence is long enough to need cutting because it keeps on going well…",
 		"https://x.com": "",
 	} {
