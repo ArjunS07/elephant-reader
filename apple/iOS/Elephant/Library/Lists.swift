@@ -53,8 +53,17 @@ final class FeedList {
     /// Changes each time a page is loaded.
     private(set) var revision = 0
 
+    private struct Loaded {
+        /// As the server sent it.
+        var page: FeedPage
+        var asked: Date
+        /// Its rows, and those it lost to a change made here (an undo brings
+        /// them back).
+        var rows: [ItemRow]
+    }
+
     /// Pages fetched this session, by "day|folder|order".
-    private var pages: [String: FeedPage] = [:]
+    private var pages: [String: Loaded] = [:]
     /// The days laid out so far, oldest first. Grows by one at either end
     /// as you reach it, so the next swipe always has a page to show.
     private(set) var days: [String] = []
@@ -69,7 +78,11 @@ final class FeedList {
     var folder: String { router.place.feedFolder }
 
     func key(_ day: String) -> String { "\(day)|\(folder)|\(order.rawValue)" }
-    func page(_ day: String) -> FeedPage? { pages[key(day)] }
+    func page(_ day: String) -> FeedPage? { pages[key(day)]?.page }
+    /// The day's rows that belong in the feed now.
+    func rows(_ day: String) -> [ItemRow] {
+        pages[key(day)].map { library.changes.rows($0.rows, in: .feed, asked: $0.asked) } ?? []
+    }
     var page: FeedPage? { visible.flatMap(page) }
 
     /// The newest day, and the older one on screen, are also kept on disk,
@@ -101,7 +114,7 @@ final class FeedList {
         guard let page = await fetch(day), visible == day else { return }
         router.setQueue(.feed, page.items)
         router.place.feedDay = page.nextDay == nil ? nil : page.day
-        if page.nextDay != nil { ResponseCache.save(page, key: diskKey(newest: false)) }
+        if page.nextDay != nil, let asked = pages[key(day)]?.asked { ResponseCache.save(page, key: diskKey(newest: false), asked: asked) }
         // Adding a page before the visible one keeps the visible one in
         // place: the scroll view holds its position by id.
         if let older = page.prevDay, !days.contains(older) { days.insert(older, at: 0) }
@@ -123,14 +136,15 @@ final class FeedList {
         if let day, let cached = page(day) { return cached }
         guard let client = library.client else { return nil }
         if pages.isEmpty, let cached = ResponseCache.load(FeedPage.self, key: diskKey(newest: day == nil)), day == nil || day == cached.day {
-            store(cached)
+            store(cached, asked: ResponseCache.asked(key: diskKey(newest: day == nil)))
             Task { await refresh(day) }
             return cached
         }
         do {
+            let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil { ResponseCache.save(next, key: diskKey(newest: true)) }
-            store(next)
+            if day == nil { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
+            store(next, asked: asked)
             error = nil
             return next
         } catch is CancellationError {
@@ -142,9 +156,10 @@ final class FeedList {
         }
     }
 
-    private func store(_ page: FeedPage) {
-        library.remember(page.items)
-        pages[key(page.day)] = page
+    private func store(_ page: FeedPage, asked: Date) {
+        library.remember(page.items, asked: asked)
+        let rows = library.changes.keeping(pages[key(page.day)]?.rows ?? [], in: page.items, asked: asked)
+        pages[key(page.day)] = Loaded(page: page, asked: asked, rows: rows)
         revision += 1
         if visible == page.day { router.setQueue(.feed, page.items) }
     }
@@ -153,9 +168,10 @@ final class FeedList {
     func refresh(_ day: String?) async {
         guard let client = library.client else { return }
         do {
+            let asked = Date.now
             let next = try await client.feed(day: day, folder: folder, order: order)
-            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true)) }
-            store(next)
+            if day == nil || day == next.latest { ResponseCache.save(next, key: diskKey(newest: true), asked: asked) }
+            store(next, asked: asked)
             if let newer = next.nextDay, !days.contains(newer) { days.append(newer) }
         } catch is CancellationError {
         } catch {
@@ -194,6 +210,8 @@ final class LaterList {
     private let library: Library
     private let router: Router
     private var rows: [ItemRow] = []
+    /// When the rows were requested. Changes made since show on top.
+    private var asked = Date.distantPast
     private(set) var loaded = false
     private(set) var revision = 0
 
@@ -207,9 +225,9 @@ final class LaterList {
     /// Names the list for its scroll position; nil until it has loaded.
     var key: String? { loaded ? (downloadedOnly ? "later|downloaded" : "later") : nil }
 
-    /// Items leave the list as soon as they no longer belong in it.
+    /// Items leave and join the list as soon as they change.
     var visible: [ItemRow] {
-        rows.filter { Shelf.List.later.contains(library.state(for: $0)) && (!downloadedOnly || library.downloads.contains($0.id)) }
+        library.changes.rows(rows, in: .later, asked: asked).filter { !downloadedOnly || library.downloads.contains($0.id) }
     }
 
     /// The system can clear the saved list, but not the downloads.
@@ -217,9 +235,10 @@ final class LaterList {
         library.downloads.ids.isEmpty ? nil : DownloadStore.shared.rows()
     }
 
-    private func show(_ next: [ItemRow]) {
-        library.remember(next)
+    private func show(_ next: [ItemRow], asked: Date) {
+        library.remember(next, asked: asked)
         rows = next
+        self.asked = asked
         queue()
         loaded = true
         revision += 1
@@ -230,12 +249,18 @@ final class LaterList {
 
     func load() async {
         guard let client = library.client else { return }
-        if !loaded, let cached = ResponseCache.load([ItemRow].self, key: "later") ?? downloadedRows { show(cached) }
+        if !loaded {
+            if let cached = ResponseCache.load([ItemRow].self, key: "later") {
+                show(cached, asked: ResponseCache.asked(key: "later"))
+            } else if let downloadedRows {
+                show(downloadedRows, asked: .distantPast)
+            }
+        }
         do {
             let asked = Date.now
             let next = try await client.later()
-            ResponseCache.save(next, key: "later")
-            show(next)
+            ResponseCache.save(next, key: "later", asked: asked)
+            show(next, asked: asked)
             library.downloads.sync(next, asked: asked)
         } catch {
             loaded = true
@@ -275,7 +300,9 @@ final class ReadList {
     private let library: Library
     private let router: Router
     private var rows: [ItemRow] = []
-    var groups: [HighlightGroup] = []
+    private var rowsAsked = Date.distantPast
+    private var fetchedGroups: [HighlightGroup] = []
+    private var groupsAsked = Date.distantPast
     /// The request the rows answer, and the one that last finished, rows or
     /// not.
     private var shown: Request?
@@ -309,11 +336,14 @@ final class ReadList {
         }
     }
 
-    /// Rows leave the list as soon as they no longer belong in it: marked
-    /// unread in Read, unfavorited in Favorites, restored from Trash.
+    /// Rows leave and join the list as soon as they change: marked unread in
+    /// Read, unfavorited in Favorites, restored from Trash.
     var visible: [ItemRow] {
-        let list = list
-        return rows.filter { list.contains(library.state(for: $0)) }
+        library.changes.rows(rows, in: list, asked: rowsAsked, whole: request.query.isEmpty)
+    }
+
+    var groups: [HighlightGroup] {
+        library.changes.groups(fetchedGroups, color: request.color, asked: groupsAsked, whole: request.query.isEmpty)
     }
 
     /// What the list's rows are called: quotes in Highlights, else items.
@@ -323,21 +353,24 @@ final class ReadList {
 
     var isEmpty: Bool { request.scope == .highlights ? groups.isEmpty : visible.isEmpty }
 
-    private func show(_ next: [ItemRow], for asked: Request) {
-        library.remember(next)
+    private func show(_ next: [ItemRow], for request: Request, asked: Date) {
+        library.remember(next, asked: asked)
         rows = next
-        finish(next, asked)
+        rowsAsked = asked
+        finish(next, request)
     }
 
-    private func show(_ next: [HighlightGroup], for asked: Request) {
-        groups = next
-        finish(next.map(\.row), asked)
+    private func show(_ next: [HighlightGroup], for request: Request, asked: Date) {
+        library.remember(next.map(\.row), asked: asked)
+        fetchedGroups = next
+        groupsAsked = asked
+        finish(next.map(\.row), request)
     }
 
-    private func finish(_ rows: [ItemRow], _ asked: Request) {
+    private func finish(_ rows: [ItemRow], _ request: Request) {
         router.setQueue(.read, rows)
-        shown = asked
-        finished = asked
+        shown = request
+        finished = request
         revision += 1
     }
 
@@ -348,30 +381,36 @@ final class ReadList {
 
     func load() async {
         guard let client = library.client else { return }
-        let asked = request
-        let cached = shown == asked ? nil : asked.key
+        let current = request
+        let cached = shown == current ? nil : current.key
         do {
-            if asked.scope == .highlights {
-                if let cached, let saved = await saved([HighlightGroup].self, cached), asked == request { show(saved, for: asked) }
-                let next = try await client.highlights(query: asked.query, color: asked.color)
-                if let key = asked.key { ResponseCache.save(next, key: key) }
-                if asked == request { show(next, for: asked) }
+            if current.scope == .highlights {
+                if let cached, let saved = await saved([HighlightGroup].self, cached), current == request {
+                    show(saved, for: current, asked: ResponseCache.asked(key: cached))
+                }
+                let asked = Date.now
+                let next = try await client.highlights(query: current.query, color: current.color)
+                if let key = current.key { ResponseCache.save(next, key: key, asked: asked) }
+                if current == request { show(next, for: current, asked: asked) }
             } else {
-                if let cached, let saved = await saved([ItemRow].self, cached), asked == request { show(saved, for: asked) }
-                let next = try await client.read(query: asked.query, scope: asked.scope.server)
-                if let key = asked.key { ResponseCache.save(next, key: key) }
-                if asked == request { show(next, for: asked) }
+                if let cached, let saved = await saved([ItemRow].self, cached), current == request {
+                    show(saved, for: current, asked: ResponseCache.asked(key: cached))
+                }
+                let asked = Date.now
+                let next = try await client.read(query: current.query, scope: current.scope.server)
+                if let key = current.key { ResponseCache.save(next, key: key, asked: asked) }
+                if current == request { show(next, for: current, asked: asked) }
             }
         } catch {
-            guard asked == request else { return }
-            finished = asked
+            guard current == request else { return }
+            finished = current
             library.report(error)
         }
     }
 
     func reset() {
         rows = []
-        groups = []
+        fetchedGroups = []
         shown = nil
         finished = nil
     }

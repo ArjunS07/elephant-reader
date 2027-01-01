@@ -102,7 +102,12 @@ final class Navigator {
     /// Selected rows. One selected row shows in the reader; several allow
     /// batch actions from the menu.
     var selection: Set<String> = []
+    /// The rows as fetched, when they were requested, and for what list.
+    /// Changes made here since show on top (visibleRows).
     private(set) var rows: [ItemRow] = []
+    private var asked = Date.distantPast
+    /// What the rows were asked for, searches included.
+    private var rowsKey: String?
     /// Names the list the rows belong to, for its scroll position; nil until
     /// they load, and for searches.
     private(set) var listKey: String?
@@ -130,7 +135,10 @@ final class Navigator {
     var downloadedOnly = false
 
     // Highlights. The list's selection holds highlight ids, not item ids.
-    private(set) var highlightGroups: [HighlightGroup] = []
+    private var fetchedGroups: [HighlightGroup] = []
+    var highlightGroups: [HighlightGroup] {
+        library.changes.groups(fetchedGroups, color: highlightColor, asked: asked, whole: search.isEmpty)
+    }
     /// Only highlights of this color, or all of them.
     var highlightColor: String? {
         didSet { if highlightColor != oldValue { Task { await load() } } }
@@ -195,7 +203,8 @@ final class Navigator {
         search = ""
         rows = []
         listKey = nil
-        highlightGroups = []
+        rowsKey = nil
+        fetchedGroups = []
         Task { await load() }
     }
 
@@ -215,7 +224,7 @@ final class Navigator {
     var selectedID: String? { selection.count == 1 ? selection.first : nil }
     var selectedRow: ItemRow? {
         if sidebar == .highlights { return selectedHighlight.flatMap { group(for: $0.id)?.row } }
-        return selectedID.flatMap { id in rows.first { $0.id == id } }
+        return selectedID.flatMap(row)
     }
 
     /// Every listed highlight, in list order.
@@ -225,7 +234,16 @@ final class Navigator {
     func group(for highlightID: String) -> HighlightGroup? {
         highlightGroups.first { $0.highlights.contains { $0.id == highlightID } }
     }
-    var selectedRows: [ItemRow] { rows.filter { selection.contains($0.id) } }
+    var selectedRows: [ItemRow] { rows(selection) }
+
+    /// Rows by id, in list order. Includes one that has just left the list,
+    /// which the reader keeps open.
+    func rows(_ ids: Set<String>) -> [ItemRow] {
+        let listed = visibleRows.filter { ids.contains($0.id) }
+        let shown = Set(listed.map(\.id))
+        return listed + rows.filter { ids.contains($0.id) && !shown.contains($0.id) }
+    }
+    private func row(_ id: String) -> ItemRow? { rows([id]).first }
 
     /// The list on screen. Read searching everything is a search, which
     /// only exists with a query.
@@ -241,12 +259,14 @@ final class Navigator {
         }
     }
 
-    /// The rows the list shows: rows that left this list since it loaded
-    /// (trashed, read from Later, unread in Read) drop out at once.
+    /// The rows the list shows: what left this list since it loaded (trashed,
+    /// read from Later, unread in Read) drops out at once, and what joined it
+    /// (an undo, or saved from another window) appears.
     var visibleRows: [ItemRow] {
         guard let list else { return [] }
         let filtered = list == .later && downloadedOnly
-        return rows.filter { list.contains(library.state(for: $0)) && (!filtered || library.downloads.contains($0.id)) }
+        return library.changes.rows(rows, in: list, asked: asked, whole: search.isEmpty)
+            .filter { !filtered || library.downloads.contains($0.id) }
     }
 
     var marksDownloads: Bool { list == .later && !downloadedOnly && library.downloads.marks(visibleRows) }
@@ -292,66 +312,18 @@ final class Navigator {
 
     // MARK: Highlights
 
-    /// Recolors highlights in the list, then tells open readers.
     func recolor(_ highlights: [Highlight], _ color: String) {
-        for highlight in highlights where highlight.color != color {
-            var recolored = highlight
-            recolored.color = color
-            replace(recolored)
-            let id = highlight.id
-            Task {
-                do {
-                    _ = try await library.client?.patchHighlight(id, color: color)
-                    library.highlightsChanged()
-                } catch {
-                    replace(highlight)
-                    library.report(error)
-                }
-            }
-        }
+        for highlight in highlights where highlight.color != color { library.changes.edit(highlight, color: color) }
     }
 
-    /// Removes highlights. Undo puts each back as a new highlight with the
-    /// same passage, note and color, like the reader's Remove Highlight.
     func delete(_ highlights: [Highlight], undo: UndoManager?) {
         guard !highlights.isEmpty else { return }
         let ids = Set(highlights.map(\.id))
         // Select the quote after the last one removed, so ⌫ can repeat.
         let list = allHighlights.map(\.id)
         let after = list.lastIndex { ids.contains($0) }.flatMap { index in list[(index + 1)...].first { !ids.contains($0) } }
-        removeLocally(ids)
+        library.remove(highlights, undo: undo)
         if let after { select(id: after) } else { selection = [] }
-        for highlight in highlights {
-            Task {
-                do {
-                    try await library.client?.deleteHighlight(highlight.id)
-                    library.highlightsChanged()
-                } catch {
-                    library.report(error)
-                    await load()
-                }
-            }
-        }
-        undo?.registerUndo(withTarget: self) { navigator in
-            navigator.restore(highlights, undo: undo)
-        }
-        undo?.setActionName(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights")
-    }
-
-    private func restore(_ highlights: [Highlight], undo: UndoManager?) {
-        let copies = highlights.map { highlight in
-            var copy = highlight
-            copy.id = UUID().uuidString.lowercased()
-            return copy
-        }
-        Task {
-            for copy in copies {
-                do { _ = try await library.client?.createHighlight(copy) } catch { library.report(error) }
-            }
-            library.highlightsChanged()
-        }
-        undo?.registerUndo(withTarget: self) { navigator in navigator.delete(copies, undo: undo) }
-        undo?.setActionName(highlights.count == 1 ? "Remove Highlight" : "Remove Highlights")
     }
 
     /// The highlights as Markdown, grouped by article, for Copy and drags.
@@ -362,23 +334,6 @@ final class Navigator {
             return picked.isEmpty ? nil : group.markdown(picked)
         }
         .joined(separator: "\n\n")
-    }
-
-    private func replace(_ highlight: Highlight) {
-        for g in highlightGroups.indices {
-            if let h = highlightGroups[g].highlights.firstIndex(where: { $0.id == highlight.id }) {
-                highlightGroups[g].highlights[h] = highlight
-            }
-        }
-    }
-
-    private func removeLocally(_ ids: Set<String>) {
-        highlightGroups = highlightGroups.compactMap { group in
-            var group = group
-            group.highlights.removeAll { ids.contains($0.id) }
-            return group.highlights.isEmpty ? nil : group
-        }
-        rows = highlightGroups.map(\.row)
     }
 
     // MARK: Days
@@ -469,58 +424,54 @@ final class Navigator {
             case .feed:
                 if let cached = ResponseCache.load(FeedPage.self, key: key), page == nil || rows.isEmpty {
                     page = cached
-                    rows = cached.items
+                    show(cached.items, asked: ResponseCache.asked(key: key), key: key)
                 }
             case .highlights:
-                if highlightGroups.isEmpty, let cached = ResponseCache.load([HighlightGroup].self, key: key) {
-                    highlightGroups = cached
-                    rows = cached.map(\.row)
+                if fetchedGroups.isEmpty, let cached = ResponseCache.load([HighlightGroup].self, key: key) {
+                    fetchedGroups = cached
+                    show(cached.map(\.row), asked: ResponseCache.asked(key: key), key: key)
                 }
             default:
-                if rows.isEmpty, let cached = ResponseCache.load([ItemRow].self, key: key) { rows = cached }
+                if rows.isEmpty, let cached = ResponseCache.load([ItemRow].self, key: key) {
+                    show(cached, asked: ResponseCache.asked(key: key), key: key)
+                }
                 // The system can clear the saved list, but not the downloads.
-                if rows.isEmpty, sidebar == .later { rows = DownloadStore.shared.rows() }
+                if rows.isEmpty, sidebar == .later, !library.downloads.ids.isEmpty {
+                    show(DownloadStore.shared.rows(), asked: .distantPast, key: key)
+                }
             }
         }
         if !rows.isEmpty, listKey == nil { loaded(key) }
         loading = true
         error = nil
         defer { if id == requestID { loading = false } }
+        let asked = Date.now
         do {
             switch sidebar {
             case .feed(let folder):
                 let next = try await client.feed(day: day, folder: folder, order: order)
                 guard id == requestID else { return }
                 page = next
-                rows = next.items
-                loaded(key)
-                library.remember(next.items)
-                if let key { ResponseCache.save(next, key: key) }
+                show(next.items, asked: asked, key: key)
+                if let key { ResponseCache.save(next, key: key, asked: asked) }
             case .later:
-                let asked = Date.now
                 let next = try await client.later()
                 guard id == requestID else { return }
-                rows = next
-                loaded(key)
-                library.remember(next)
+                show(next, asked: asked, key: key)
                 library.downloads.sync(next, asked: asked)
-                if let key { ResponseCache.save(next, key: key) }
+                if let key { ResponseCache.save(next, key: key, asked: asked) }
             case .read, .favorites, .trash:
                 let scope: APIClient.ReadScope = sidebar == .read ? readScope : (sidebar.readScope ?? .read)
                 let next = try await client.read(query: search, scope: scope)
                 guard id == requestID else { return }
-                rows = next
-                loaded(key)
-                library.remember(next)
-                if let key { ResponseCache.save(next, key: key) }
+                show(next, asked: asked, key: key)
+                if let key { ResponseCache.save(next, key: key, asked: asked) }
             case .highlights:
                 let next = try await client.highlights(query: search, color: highlightColor)
                 guard id == requestID else { return }
-                highlightGroups = next
-                rows = next.map(\.row)
-                loaded(key)
-                library.remember(rows)
-                if let key { ResponseCache.save(next, key: key) }
+                fetchedGroups = next
+                show(next.map(\.row), asked: asked, key: key)
+                if let key { ResponseCache.save(next, key: key, asked: asked) }
                 let ids = Set(allHighlights.map(\.id))
                 selection = selection.filter { ids.contains($0) }
                 return
@@ -528,12 +479,22 @@ final class Navigator {
                 break
             }
             // Keep the selection only for rows still in the list.
-            selection = selection.filter { id in rows.contains { $0.id == id } }
+            selection = selection.filter { row($0) != nil }
         } catch is CancellationError {
         } catch {
             guard id == requestID else { return }
             if rows.isEmpty { self.error = error.localizedDescription } else { library.report(error) }
         }
+    }
+
+    private func show(_ next: [ItemRow], asked: Date, key: String?) {
+        library.remember(next, asked: asked)
+        // The same list again: a row trashed here can still be undone.
+        let request = key ?? "\(readScope.rawValue)|\(highlightColor ?? "")|\(search)"
+        rows = request == rowsKey ? library.changes.keeping(rows, in: next, asked: asked) : next
+        rowsKey = request
+        self.asked = asked
+        loaded(key)
     }
 }
 

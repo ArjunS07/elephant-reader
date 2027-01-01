@@ -47,7 +47,7 @@ struct Sidebar: View {
 
     /// Rows dragged from the list onto Later, Read, Favorites or Trash.
     private func drop(_ ids: [String], on item: SidebarItem) {
-        let rows = navigator.rows.filter { ids.contains($0.id) }
+        let rows = navigator.rows(ids)
         let undo = NSApp.keyWindow?.undoManager
         for row in rows {
             switch item {

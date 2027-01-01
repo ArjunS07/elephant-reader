@@ -78,7 +78,7 @@ struct FeedView: View {
     /// One day's list, or a spinner while it loads.
     @ViewBuilder private func dayList(_ day: String) -> some View {
         if let page = feed.page(day) {
-            let rows = page.items.filter { !library.state(for: $0).isTrashed }
+            let rows = feed.rows(day)
             List {
                 ForEach(rows) { row in
                     ItemListRow(row: row, context: .feed)

@@ -35,7 +35,7 @@ struct ItemListColumn: View {
             .scrollContentBackground(.hidden)
             .background(Color(nsColor: library.palette.list).ignoresSafeArea())
             .contextMenu(forSelectionType: String.self) { ids in
-                ItemMenu(rows: navigator.rows.filter { ids.contains($0.id) })
+                ItemMenu(rows: navigator.rows(ids))
             } primaryAction: { ids in
                 for id in ids { openWindow(id: "reader", value: id) }
             }

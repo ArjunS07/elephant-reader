@@ -59,9 +59,7 @@ struct ReaderView: View {
             }
             .focusedSceneValue(\.readerItem, current)
             .modifier(WindowTitle(title: navigator == nil ? model.detail?.item.title : nil))
-            // Again whenever a highlight changes elsewhere (the highlights
-            // list, another window), so this one shows it.
-            .task(id: library.highlightRevision) { await model.load() }
+            .task { await model.load() }
             .onChange(of: reveal, initial: true) { _, id in
                 if let id { model.reveal(id) }
             }

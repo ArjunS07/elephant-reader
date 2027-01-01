@@ -89,7 +89,6 @@ struct ReadView: View {
 
     var body: some View {
         @Bindable var router = router
-        @Bindable var read = read
         let scope = router.place.readScope
         let query = router.place.readQuery
         let visible = read.visible
@@ -113,7 +112,7 @@ struct ReadView: View {
                 .listRowSeparator(.hidden, edges: .top)
             }
             if scope == .highlights {
-                HighlightSections(groups: $read.groups)
+                HighlightSections(groups: read.groups)
             } else {
                 ForEach(visible) { row in
                     ItemListRow(row: row, context: read.list)

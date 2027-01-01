@@ -83,6 +83,7 @@ func NewOptions(store *db.Store, opt Options) http.Handler {
 	mux.HandleFunc("GET /v1/later", s.later)
 	mux.HandleFunc("GET /v1/read", s.read)
 	mux.HandleFunc("GET /v1/items/{id}", s.item)
+	mux.HandleFunc("POST /v1/changes", s.changes)
 	mux.HandleFunc("PATCH /v1/items/{id}/state", s.patchState)
 	mux.HandleFunc("POST /v1/items/read", s.markRead)
 	mux.HandleFunc("POST /v1/items/{id}/highlights", s.addHighlight)
@@ -317,56 +318,11 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
-	var body map[string]json.RawMessage
+	var body statePatch
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	patch := db.StatePatch{}
-	if raw, ok := body["inLater"]; ok {
-		var v bool
-		if err := json.Unmarshal(raw, &v); err != nil {
-			writeError(w, http.StatusBadRequest, "inLater must be a boolean")
-			return
-		}
-		patch.InLater = &v
-	}
-	if raw, ok := body["readAt"]; ok {
-		patch.ReadAtSet = true
-		if string(raw) != "null" {
-			var v string
-			if err := json.Unmarshal(raw, &v); err != nil {
-				writeError(w, http.StatusBadRequest, "readAt must be a string or null")
-				return
-			}
-			patch.ReadAt = &v
-		}
-	}
-	if raw, ok := body["favorite"]; ok {
-		var v bool
-		if err := json.Unmarshal(raw, &v); err != nil {
-			writeError(w, http.StatusBadRequest, "favorite must be a boolean")
-			return
-		}
-		patch.Favorite = &v
-	}
-	if raw, ok := body["trash"]; ok {
-		var v bool
-		if err := json.Unmarshal(raw, &v); err != nil {
-			writeError(w, http.StatusBadRequest, "trash must be a boolean")
-			return
-		}
-		patch.Trash = &v
-	}
-	if raw, ok := body["readProgress"]; ok {
-		var v float64
-		if err := json.Unmarshal(raw, &v); err != nil {
-			writeError(w, http.StatusBadRequest, "readProgress must be a number")
-			return
-		}
-		patch.ProgressSet = true
-		patch.ReadProgress = v
-	}
-	state, err := s.Store.PatchState(r.PathValue("id"), patch)
+	state, err := s.Store.PatchState(r.PathValue("id"), db.StatePatch(body))
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -375,40 +331,12 @@ func (s *Server) patchState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) addHighlight(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		ID     string `json:"id"`
-		Quote  string `json:"quote"`
-		Prefix string `json:"prefix"`
-		Suffix string `json:"suffix"`
-		Note   string `json:"note"`
-		Color  string `json:"color"`
-	}
+	var body newHighlight
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if strings.TrimSpace(body.Quote) == "" {
-		writeError(w, http.StatusBadRequest, "quote is required")
-		return
-	}
-	if body.ID == "" {
-		body.ID = model.NewID("hl_")
-	}
-	if body.Color == "" {
-		body.Color = "amber"
-	}
-	if !validHighlightColor(body.Color) {
-		writeError(w, http.StatusBadRequest, "invalid highlight color")
-		return
-	}
-	highlight, err := s.Store.AddHighlight(model.Highlight{
-		ID:     body.ID,
-		ItemID: r.PathValue("id"),
-		Quote:  body.Quote,
-		Prefix: body.Prefix,
-		Suffix: body.Suffix,
-		Note:   body.Note,
-		Color:  body.Color,
-	})
+	body.ItemID = r.PathValue("id")
+	highlight, err := s.saveHighlight(body, time.Time{})
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -459,11 +387,7 @@ func (s *Server) patchHighlight(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Color != nil && !validHighlightColor(*body.Color) {
-		writeError(w, http.StatusBadRequest, "invalid highlight color")
-		return
-	}
-	highlight, err := s.Store.PatchHighlight(r.PathValue("id"), body.Note, body.Color)
+	highlight, err := s.editHighlight(r.PathValue("id"), body.Note, body.Color, time.Time{})
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -733,61 +657,11 @@ func (s *Server) getPrefs(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request) {
-	current, err := s.Store.GetPreferences()
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	var body struct {
-		Theme         *string  `json:"theme"`
-		FontFamily    *string  `json:"fontFamily"`
-		FontSize      *float64 `json:"fontSize"`
-		LineHeight    *float64 `json:"lineHeight"`
-		ColumnWidth   *string  `json:"columnWidth"`
-		Align         *string  `json:"align"`
-		LetterSpacing *float64 `json:"letterSpacing"`
-	}
+	var body preferencesPatch
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Theme != nil {
-		if !model.ValidTheme(*body.Theme) {
-			writeError(w, http.StatusBadRequest, "invalid theme")
-			return
-		}
-		current.Theme = *body.Theme
-	}
-	if body.FontFamily != nil {
-		if !model.ValidFont(*body.FontFamily) {
-			writeError(w, http.StatusBadRequest, "invalid font")
-			return
-		}
-		current.FontFamily = *body.FontFamily
-	}
-	if body.FontSize != nil {
-		current.FontSize = min(max(*body.FontSize, 15), 26)
-	}
-	if body.LineHeight != nil {
-		current.LineHeight = roundStep(min(max(*body.LineHeight, 1.5), 1.85), 0.05)
-	}
-	if body.ColumnWidth != nil {
-		if !model.ValidWidth(*body.ColumnWidth) {
-			writeError(w, http.StatusBadRequest, "invalid width")
-			return
-		}
-		current.ColumnWidth = *body.ColumnWidth
-	}
-	if body.LetterSpacing != nil {
-		current.LetterSpacing = roundStep(min(max(*body.LetterSpacing, -0.02), 0.08), 0.01)
-	}
-	if body.Align != nil {
-		if !model.ValidAlign(*body.Align) {
-			writeError(w, http.StatusBadRequest, "invalid align")
-			return
-		}
-		current.Align = *body.Align
-	}
-	saved, err := s.Store.SavePreferences(current)
+	saved, err := s.savePreferences(body, time.Time{})
 	if err != nil {
 		writeStoreError(w, err)
 		return
