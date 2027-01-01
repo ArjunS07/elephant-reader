@@ -1435,3 +1435,46 @@ func MinPoints(config map[string]any) int {
 	}
 	return 50
 }
+
+// ItemTitle is an item's id and title.
+type ItemTitle struct{ ID, Title string }
+
+// ItemTitles lists every item's title.
+func (s *Store) ItemTitles() ([]ItemTitle, error) {
+	rows, err := s.SQL.Query(`SELECT id, title FROM items`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ItemTitle
+	for rows.Next() {
+		var t ItemTitle
+		if err := rows.Scan(&t.ID, &t.Title); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ItemText returns an item's excerpt and plain text.
+func (s *Store) ItemText(id string) (excerpt, plain string, err error) {
+	err = s.SQL.QueryRow(`SELECT IFNULL(excerpt, ''), plain_text FROM items WHERE id = ?`, id).Scan(&excerpt, &plain)
+	return
+}
+
+// SetTitle changes an item's title and its search index.
+func (s *Store) SetTitle(id, title string) error {
+	tx, err := s.SQL.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE items SET title = ? WHERE id = ?`, title, id); err != nil {
+		return err
+	}
+	if err := reindexTx(tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -93,6 +93,11 @@ func serve(store *db.Store) error {
 		port = ":" + port
 	}
 	svc := ingest.New(store)
+	if n, err := ingest.RepairBareTitles(store); err != nil {
+		log.Printf("repair titles: %v", err)
+	} else if n > 0 {
+		log.Printf("repaired %d bare titles", n)
+	}
 	embedder := embed.FromEnv()
 	svc.AfterSync = fillEmbeddings(store, embedder)
 	handler := api.WithStatic(api.NewOptions(store, api.Options{
