@@ -63,12 +63,21 @@ func bearerToken(r *http.Request) (string, bool) {
 	return token, true
 }
 
+// inboundPath also takes HTTP Basic auth with InboundToken, the one scheme
+// mail services can send.
+const inboundPath = "/v1/inbound/email"
+
 func (s *Server) authorized(r *http.Request) bool {
 	if !s.authRequired() {
 		return true
 	}
 	if token, ok := bearerToken(r); ok && s.Token != "" && secretEqual(token, s.Token) {
 		return true
+	}
+	if r.URL.Path == inboundPath {
+		if _, password, ok := r.BasicAuth(); ok && secretEqual(password, s.InboundToken) {
+			return true
+		}
 	}
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {

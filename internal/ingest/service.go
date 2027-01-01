@@ -3,8 +3,6 @@ package ingest
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -802,69 +800,6 @@ func requestHost(endpoint string) string {
 		return strings.ToLower(endpoint)
 	}
 	return strings.ToLower(parsed.Host)
-}
-
-func (s *Service) InboundEmail(to, from, subject, htmlBody, text, receivedAt string) (model.IngestResult, error) {
-	var source model.Source
-	var found bool
-	for _, address := range Emails(to) {
-		match, err := s.Store.FindSourceByAlias(address)
-		if err == nil {
-			source = match
-			found = true
-			break
-		}
-		if !errors.Is(err, db.ErrNotFound) {
-			return model.IngestResult{}, err
-		}
-	}
-	if !found {
-		return model.IngestResult{}, fmt.Errorf("no newsletter source matches %q", to)
-	}
-	markdown := strings.TrimSpace(text)
-	plain := PlainFromMarkdown(markdown)
-	if strings.TrimSpace(htmlBody) != "" {
-		// Email is a whole page: extract the letter from the layout and footer.
-		if article, err := content.FromPage(htmlBody, ""); err == nil && article.Markdown != "" {
-			markdown = article.Markdown
-			plain = article.Text
-		}
-	}
-	// The email's web copy, when it links one, is what "Open original" opens.
-	// Without one the item keeps its placeholder URL, which the apps hide.
-	actionURL := content.BrowserLink(htmlBody)
-	if strings.TrimSpace(subject) == "" {
-		subject = "(no subject)"
-	}
-	if plain == "" {
-		plain = subject
-	}
-	when := receivedAt
-	if strings.TrimSpace(when) == "" {
-		when = time.Now().UTC().Format(time.RFC3339)
-	}
-	sum := sha256.Sum256([]byte(strings.ToLower(source.EmailAlias) + "\n" + subject + "\n" + when))
-	id := hex.EncodeToString(sum[:8])
-	author := from
-	if emails := Emails(from); len(emails) > 0 {
-		author = emails[0]
-	}
-	if author == "" {
-		author = source.Name
-	}
-	return s.ingestOne(model.IngestItem{
-		SourceID:        source.ID,
-		ExternalID:      "email-" + id,
-		CanonicalURL:    "https://newsletter.local/" + source.ID + "/" + id,
-		Title:           subject,
-		Author:          author,
-		PublishedAt:     when,
-		OpenMode:        source.DefaultOpenMode,
-		ActionURL:       actionURL,
-		ContentMarkdown: markdown,
-		PlainText:       plain,
-		Metadata:        json.RawMessage(`{"kind":"generic"}`),
-	})
 }
 
 // fetchable reports whether sync has anything to fetch for a source:

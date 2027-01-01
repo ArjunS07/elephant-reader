@@ -146,8 +146,9 @@ export function deleteHighlight(id: string): Promise<void> {
   return request(`/v1/highlights/${id}`, { method: 'DELETE' })
 }
 
-export function sources(): Promise<Source[]> {
-  return request<{ sources: Source[] }>('/v1/sources').then((body) => body.sources)
+// inbox is the address newsletters are sent to, empty when none is set up.
+export function sources(): Promise<{ sources: Source[]; inbox: string }> {
+  return request('/v1/sources')
 }
 
 export function patchSource(id: string, patch: Record<string, unknown>): Promise<Source> {
