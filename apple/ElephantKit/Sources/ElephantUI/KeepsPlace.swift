@@ -112,14 +112,11 @@ private struct KeepsPlace<Places: PlaceKeeper>: ViewModifier {
         tracker.anchor = { [weak places] in places?.anchor(for: list) }
         if let target {
             if !tracker.isAligned(target) {
-                proxy.scrollTo(target.id, anchor: .top)
-                // Rows get their real heights as they appear, which moves
-                // the ones below them, so settle over a few frames.
-                if await !tracker.settle(target), !Task.isCancelled {
-                    // Covered by an article reopened at launch, the list has
-                    // no rows to measure until it's back on screen.
-                    tracker.pending = target
-                }
+                // Only for a row that isn't built yet: SwiftUI scrolls a moment
+                // later, over any place set in between.
+                if !tracker.isBuilt(target) { proxy.scrollTo(target.id, anchor: .top) }
+                tracker.pending = target
+                await tracker.settle()
             }
         } else if settled != nil, settled?.list != list {
             // Another list in the same view starts at its own top.
@@ -227,8 +224,10 @@ private final class ScrollTracker {
     /// moves it.
     var anchor: (() -> ScrollAnchor?)?
     private var lastInset: CGFloat = 0
-    /// A place still to be put back, once there are rows to measure.
+    /// The place still to be put back. It waits here while there are no rows
+    /// to measure, as when an article reopened at launch covers the list.
     var pending: ScrollAnchor.Row?
+    private var settling = false
 
     #if canImport(UIKit)
     /// Someone is scrolling.
@@ -240,15 +239,7 @@ private final class ScrollTracker {
 
     func attach(_ mark: MarkView) {
         marks.add(mark)
-        if let row = pending {
-            pending = nil
-            let record = record
-            self.record = nil
-            Task {
-                _ = await settle(row)
-                if self.record == nil { self.record = record }
-            }
-        }
+        defer { resume() }
         guard let found = mark.scrollView, found !== scroll else { return }
         scroll = found
         lastInset = inset
@@ -263,6 +254,7 @@ private final class ScrollTracker {
     }
 
     private func moved() {
+        resume()
         // A bar came or went, and the system moved the list by its height:
         // coming back from an article reopened at launch, the list was put
         // in place before it ever had a bar.
@@ -289,7 +281,7 @@ private final class ScrollTracker {
     }
 
     private func capture() {
-        guard let record, let scroll, scroll.window != nil else { return }
+        guard let record, pending == nil, let scroll, scroll.window != nil else { return }
         if top + inset <= 1 { return record(nil) }
         // The rows showing below any bars.
         let rows = frames().filter { $0.frame.maxY > top + inset + 1 && $0.frame.minY < top + height }
@@ -301,6 +293,8 @@ private final class ScrollTracker {
     private func distance(_ row: ScrollAnchor.Row) -> CGFloat? {
         frames().first { $0.id == row.id }.map { $0.frame.minY - top - CGFloat(row.top) }
     }
+
+    func isBuilt(_ row: ScrollAnchor.Row) -> Bool { distance(row) != nil }
 
     func isAligned(_ row: ScrollAnchor.Row) -> Bool {
         distance(row).map { abs($0) < 1 } ?? false
@@ -315,14 +309,25 @@ private final class ScrollTracker {
         return abs(top - before) < 1
     }
 
-    /// Aligns a row over a few frames. False if it never could.
-    func settle(_ row: ScrollAnchor.Row) async -> Bool {
-        for _ in 0..<15 {
-            if align(row) { return true }
-            try? await Task.sleep(for: .milliseconds(16))
-            if Task.isCancelled { return false }
+    /// Puts the pending place back. Rows get their real heights as they
+    /// appear, which moves the ones below them, so it takes a few frames.
+    func settle() async {
+        guard !settling else { return }
+        settling = true
+        defer { settling = false }
+        for frame in 0...15 {
+            guard let row = pending else { return }
+            if align(row) { return pending = nil }
+            if frame < 15 { try? await Task.sleep(for: .milliseconds(16)) }
         }
-        return false
+    }
+
+    /// Tries a pending place again, now that something has changed.
+    private func resume() {
+        guard pending != nil, !settling else { return }
+        // Someone scrolling takes over.
+        if isMoving { return pending = nil }
+        Task { await settle() }
     }
 
     /// Brings a whole row into view if it has been built.
