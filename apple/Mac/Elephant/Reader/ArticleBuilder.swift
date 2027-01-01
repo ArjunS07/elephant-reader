@@ -521,7 +521,7 @@ final class ArticleBuilder {
             let parts = title.dropFirst(5).split(separator: "x").compactMap { Double($0) }
             if parts.count == 2, parts[0] > 0, parts[1] > 0 { size = CGSize(width: parts[0], height: parts[1]) }
         }
-        let attachment = RemoteImageAttachment(url: url, size: size, alt: image.plainText, placeholder: palette.surface)
+        let attachment = RemoteImageAttachment(itemID: item.id, url: url, size: size, alt: image.plainText, placeholder: palette.surface)
         outsideAnchor {
             out.append(NSAttributedString(attachment: attachment))
         }

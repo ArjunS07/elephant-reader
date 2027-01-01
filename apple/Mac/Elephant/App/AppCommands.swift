@@ -73,6 +73,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(read.rows.isEmpty)
 
+            DownloadCommand(rows: targets, library: library)
             Divider()
             Button("Highlight Selection") {
                 NSApp.sendAction(#selector(ArticleTextView.highlightSelection(_:)), to: nil, from: nil)

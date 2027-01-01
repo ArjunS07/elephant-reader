@@ -9,12 +9,6 @@ enum OpenTarget {
     case web(URL)
 }
 
-extension Item {
-    /// Podcasts open their show notes in the reader, including rows saved
-    /// with the retired "deeplink" mode.
-    var readsInApp: Bool { opensInReader || isPodcast }
-}
-
 extension ItemRow {
     var openTarget: OpenTarget {
         if item.readsInApp { return .reader }

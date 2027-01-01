@@ -14,10 +14,11 @@ struct ItemListColumn: View {
     var body: some View {
         @Bindable var navigator = navigator
         let rows = navigator.visibleRows
+        let marks = navigator.marksDownloads
         ScrollViewReader { proxy in
             List(selection: $navigator.selection) {
                 ForEach(rows) { row in
-                    ItemRowView(row: row, state: library.state(for: row), list: navigator.list ?? .feed)
+                    ItemRowView(row: row, state: library.state(for: row), list: navigator.list ?? .feed, marksDownload: marks)
                         .tag(row.id)
                         .draggable(row.id) {
                             Label(row.item.title, systemImage: "doc.text").padding(6)
@@ -117,6 +118,15 @@ struct ItemListColumn: View {
                 }
                 .toolbarMenuMargins()
                 .help("Order")
+            }
+        }
+        if navigator.sidebar == .later {
+            ToolbarItem {
+                Button { navigator.downloadedOnly.toggle() } label: {
+                    Label("Downloaded", systemImage: navigator.downloadedOnly ? "arrow.down.circle.fill" : "arrow.down.circle")
+                }
+                .help("Downloaded")
+                .accessibilityAddTraits(navigator.downloadedOnly ? .isSelected : [])
             }
         }
         // Everything is a search, so it only appears with a query.

@@ -31,7 +31,7 @@ final class ReaderModel {
     init(itemID: String, library: Library) {
         self.itemID = itemID
         self.library = library
-        if let cached = ResponseCache.load(ItemDetail.self, key: ResponseCache.detailKey(itemID)) {
+        if let cached = DownloadStore.shared.detail(itemID) ?? ResponseCache.load(ItemDetail.self, key: ResponseCache.detailKey(itemID)) {
             show(cached)
         }
     }
@@ -49,6 +49,7 @@ final class ReaderModel {
         do {
             let next = try await client.item(itemID)
             ResponseCache.save(next, key: ResponseCache.detailKey(itemID))
+            DownloadStore.shared.update(next)
             // Don't rebuild an article you're reading for a copy that only
             // differs in state the library already tracks.
             if detail?.item != next.item || detail?.highlights != next.highlights { show(next) }
@@ -62,11 +63,12 @@ final class ReaderModel {
     }
 
     private func show(_ next: ItemDetail) {
-        library.remember(id: next.item.id, state: next.state)
+        // A saved copy's state is from when it was saved; the lists know better.
+        if library.states[next.item.id] == nil { library.remember(id: next.item.id, state: next.state) }
         highlights = next.highlights
         if detail == nil {
-            savedProgress = next.state.readProgress
-            lastSent = next.state.readProgress
+            savedProgress = library.state(id: next.item.id, fallback: next.state).readProgress
+            lastSent = savedProgress
         }
         detail = next
         words = next.item.wordCount

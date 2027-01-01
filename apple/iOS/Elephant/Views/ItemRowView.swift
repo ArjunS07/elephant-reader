@@ -111,7 +111,7 @@ struct ItemRowView: View {
         if library.downloads.contains(row.id) {
             return Text("   ") + Text(Image(systemName: "arrow.down.circle.fill")).accessibilityLabel("Downloaded")
         }
-        if library.isDownloading(row.id) {
+        if library.downloads.isWaiting(row.id) {
             return Text("   ") + Text(Image(systemName: "arrow.down.circle.dotted")).accessibilityLabel("Downloading")
         }
         return Text("")
@@ -239,9 +239,9 @@ struct DownloadButton: View {
     var body: some View {
         if state.inLater, !state.isTrashed, item.readsInApp {
             if !library.downloads.contains(item.id) {
-                Button { library.download(item.id) } label: { Label("Download", systemImage: "arrow.down.circle") }
-            } else if !library.downloadsLater {
-                Button { library.removeDownload(item.id) } label: { Label("Remove Download", systemImage: "xmark.circle") }
+                Button { library.downloads.download(item.id) } label: { Label("Download", systemImage: "arrow.down.circle") }
+            } else if !library.downloads.everything {
+                Button { library.downloads.remove(item.id) } label: { Label("Remove Download", systemImage: "xmark.circle") }
             }
         }
     }

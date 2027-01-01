@@ -52,6 +52,11 @@ public struct DownloadStore: Sendable {
         return (data, image.type)
     }
 
+    /// The image the article loads from url, if it was downloaded.
+    public func image(_ id: String, loading url: URL) -> Data? {
+        images(id).first { Self.secure($0) == url }.flatMap { image(id, url: $0)?.data }
+    }
+
     // MARK: Writing
 
     /// Replaces a downloaded article's text with a newer copy. Does nothing

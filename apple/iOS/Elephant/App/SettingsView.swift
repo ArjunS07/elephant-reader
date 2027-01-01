@@ -17,8 +17,8 @@ struct SettingsView: View {
                         ReaderAppearanceSheet(inset: false)
                     }
                     section("Downloads") {
-                        @Bindable var library = library
-                        Toggle("Everything in Later", isOn: $library.downloadsLater)
+                        @Bindable var downloads = library.downloads
+                        Toggle("Everything in Later", isOn: $downloads.everything)
                             .foregroundStyle(palette.fg)
                             .padding(.vertical, 8)
                             .padding(.trailing, 2)
