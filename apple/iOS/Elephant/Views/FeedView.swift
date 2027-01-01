@@ -98,7 +98,7 @@ struct FeedView: View {
             .environment(\.defaultMinListRowHeight, 0)
             .scrollsToTop(on: .feed, firstID: page.items.first?.id)
             .keepsPlace(in: "feed|\(feed.key(day))", revision: feed.revision, ids: rows.map(\.id), keeper: router)
-            .refreshable { await feed.refresh(day) }
+            .refreshable { await feed.refresh(day, byUser: true) }
             .overlay { dayStatus(day) }
         } else {
             dayStatus(day)

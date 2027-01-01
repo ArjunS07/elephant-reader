@@ -6,6 +6,10 @@ public enum ListStatus: Hashable, Sendable {
     case loading
     case failed(String)
     case empty
+
+    public var isFailed: Bool {
+        if case .failed = self { true } else { false }
+    }
 }
 
 /// What was loaded, and the request it answers. A list asks this whether it

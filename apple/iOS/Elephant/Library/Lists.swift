@@ -156,8 +156,9 @@ final class FeedList {
         return await request(day)
     }
 
-    /// Asks the server for a day (nil for the newest).
-    private func request(_ day: String?) async -> FeedPage? {
+    /// Asks the server for a day (nil for the newest). byUser: you asked for
+    /// it, so a failure is worth interrupting for.
+    private func request(_ day: String?, byUser: Bool = false) async -> FeedPage? {
         guard let client = library.client else { return nil }
         let folder = folder, order = order, key = key(day ?? "")
         pages[key, default: Day()].page.start(key)
@@ -173,7 +174,7 @@ final class FeedList {
             return nil
         } catch {
             pages[key, default: Day()].page.fail(error.localizedDescription, for: key)
-            library.report(error, inPlace: day.map { rows($0).isEmpty } ?? days.isEmpty)
+            library.report(error, quietly: !byUser || status(day ?? visible).isFailed)
             return nil
         }
     }
@@ -190,8 +191,8 @@ final class FeedList {
     }
 
     /// Fetches the day again, in place.
-    func refresh(_ day: String?) async {
-        guard let next = await request(day) else { return }
+    func refresh(_ day: String?, byUser: Bool = false) async {
+        guard let next = await request(day, byUser: byUser) else { return }
         if day == nil, !days.contains(next.day) {
             // A day began since the saved copy. Go to it, unless you're
             // already reading something from the old one.
@@ -214,7 +215,7 @@ final class FeedList {
             return library.report(error)
         }
         // What's on screen stays until the new page is here.
-        guard let next = await request(nil) else { return }
+        guard let next = await request(nil, byUser: true) else { return }
         pages = pages.filter { $0.key == key(next.day) }
         await layOut(next)
     }
@@ -266,7 +267,7 @@ final class LaterList {
     /// Next Article follows the list as filtered.
     func queue() { router.setQueue(.later, visible) }
 
-    func load() async {
+    func load(byUser: Bool = false) async {
         guard let client = library.client else { return }
         if loaded.value == nil {
             if let cached = ResponseCache.load([ItemRow].self, key: Self.name) {
@@ -285,7 +286,7 @@ final class LaterList {
         } catch is CancellationError {
         } catch {
             loaded.fail(error.localizedDescription, for: Self.name)
-            library.report(error, inPlace: visible.isEmpty)
+            library.report(error, quietly: !byUser || status.isFailed)
         }
     }
 
@@ -404,7 +405,7 @@ final class ReadList {
         await Task.detached(priority: .userInitiated) { ResponseCache.load(type, key: key) }.value
     }
 
-    func load() async {
+    func load(byUser: Bool = false) async {
         guard let client = library.client else { return }
         let current = request
         let file = key == nil ? current.key : nil
@@ -438,7 +439,7 @@ final class ReadList {
             } else {
                 rows.fail(error.localizedDescription, for: current)
             }
-            library.report(error, inPlace: status != .rows)
+            library.report(error, quietly: !byUser || status.isFailed)
         }
     }
 

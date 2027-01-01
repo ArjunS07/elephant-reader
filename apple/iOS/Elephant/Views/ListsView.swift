@@ -56,7 +56,7 @@ struct LaterView: View {
                 .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
             }
         }
-        .refreshable { await later.load() }
+        .refreshable { await later.load(byUser: true) }
         .task { await later.load() }
         // Next Article follows the list as filtered.
         .onChange(of: downloadedOnly) { later.queue() }
@@ -139,7 +139,7 @@ struct ReadView: View {
                     .keyboardShortcut(",", modifiers: .command)
             }
         }
-        .refreshable { await read.load() }
+        .refreshable { await read.load(byUser: true) }
         .task(id: read.request) {
             // Debounce typing.
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }

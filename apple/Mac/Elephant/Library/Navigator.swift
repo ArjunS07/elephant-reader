@@ -476,7 +476,8 @@ final class Navigator {
         } catch {
             guard id == requestID else { return }
             loaded.fail(error.localizedDescription, for: request)
-            library.report(error, inPlace: status != .rows)
+            // Refresh syncs too, which reports for both.
+            library.report(error, quietly: true)
         }
     }
 

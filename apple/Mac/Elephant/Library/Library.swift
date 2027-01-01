@@ -87,7 +87,7 @@ final class Library {
 
     func reloadSources() async {
         guard let client else { return }
-        do { try await catalog.refreshSources(client) } catch { report(error, inPlace: sources.isEmpty) }
+        do { try await catalog.refreshSources(client) } catch { report(error, quietly: sources.isEmpty) }
     }
 
     func setNeedsRefresh() { refreshGeneration += 1 }
@@ -242,13 +242,14 @@ final class Library {
 
     // MARK: Errors
 
-    func report(_ error: Error) { report(error, inPlace: false) }
+    func report(_ error: Error) { report(error, quietly: false) }
 
-    /// inPlace: the list on screen says it itself, where its rows would be.
-    func report(_ error: Error, inPlace: Bool) {
+    /// quietly: nobody asked for what failed, or the list on screen says it
+    /// itself, where its rows would be.
+    func report(_ error: Error, quietly: Bool) {
         if error is CancellationError { return }
         if let api = error as? APIError, api.status == 401 { signedIn = false }
-        if !inPlace { lastError = error.localizedDescription }
+        if !quietly { lastError = error.localizedDescription }
     }
 }
 
