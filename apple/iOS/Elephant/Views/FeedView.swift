@@ -43,6 +43,7 @@ struct FeedView: View {
             .accessibilityAction(named: "Next Day") { step(older: false) }
     }
 
+    /// The days, side by side.
     private var strip: some View {
         @Bindable var feed = feed
         return ScrollView(.horizontal) {
